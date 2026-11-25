@@ -26,7 +26,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
     {
       to: '/profile',
       icon: User,
-      label: 'Hồ sơ & Hợp đồng lương',
+      label: 'Hồ sơ nhân viên',
       roles: ['vendor_link', 'shipping', 'exceptions', 'all'],
     },
   ];

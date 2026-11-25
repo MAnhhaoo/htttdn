@@ -1,18 +1,13 @@
-import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
   ShieldCheck,
-  DollarSign,
-  Eye,
-  EyeOff,
   Menu,
   Sun,
   Moon,
   Clock,
 } from 'lucide-react';
 import { SharedNotificationDropdown } from '@shared/components/common/NotificationDropdown';
-import { formatCurrency } from '@shared/utils/formatHelpers';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { notificationsApi } from '../../api/axiosClient';
@@ -22,7 +17,7 @@ function resolvePageTitle(pathname, search) {
     return 'Giao Hàng Nội Bộ (Bưu Tá)';
   }
   if (pathname.startsWith('/profile')) {
-    return 'Hồ Sơ & Hợp Đồng Lương';
+    return 'Hồ Sơ Nhân Sự';
   }
   const params = new URLSearchParams(search);
   const view = params.get('view');
@@ -36,7 +31,6 @@ export const Navbar = ({ onOpenSidebar, onOpenCheckIn }) => {
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
-  const [showSalary, setShowSalary] = useState(false);
 
   const pageTitle = resolvePageTitle(location.pathname, location.search);
   const scopeLabel = 'Đơn được phân công';
@@ -74,7 +68,7 @@ export const Navbar = ({ onOpenSidebar, onOpenCheckIn }) => {
         </div>
       </div>
 
-      {/* Right: Attendance, Salary Eye Toggle, Theme Toggle, Notifications */}
+      {/* Right: Attendance, Theme Toggle, Notifications */}
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
         {onOpenCheckIn && (
           <button
@@ -87,27 +81,6 @@ export const Navbar = ({ onOpenSidebar, onOpenCheckIn }) => {
             <span>Chấm công</span>
           </button>
         )}
-
-        {/* Quick Salary Pill + Eye Toggle */}
-        <button
-          type="button"
-          onClick={() => setShowSalary(!showSalary)}
-          title="Xem thông tin lương nhân viên"
-          className="flex items-center space-x-1.5 text-xs font-semibold bg-[#FBF7EC] dark:bg-[#C9A84C]/15 border border-[#C9A84C]/35 text-[#8C6B1F] dark:text-[#DEC47E] hover:bg-[#F5EBD0] dark:hover:bg-[#C9A84C]/25 px-2.5 py-1.5 rounded-xl transition cursor-pointer"
-        >
-          <DollarSign className="w-3.5 h-3.5 text-[#B08726] dark:text-[#DEC47E]" />
-          <span className="hidden sm:inline">
-            {showSalary ? formatCurrency(user?.salary || 0) : 'Lương: ••••••••'}
-          </span>
-          <span className="sm:hidden">
-            {showSalary ? formatCurrency(user?.salary || 0) : '••••'}
-          </span>
-          {showSalary ? (
-            <EyeOff className="w-3.5 h-3.5 opacity-80" />
-          ) : (
-            <Eye className="w-3.5 h-3.5 opacity-80" />
-          )}
-        </button>
 
         {/* Dark Mode Toggle */}
         <button

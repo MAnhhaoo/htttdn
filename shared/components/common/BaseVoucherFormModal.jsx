@@ -184,6 +184,26 @@ export function BaseVoucherFormModal({
     (p.name || '').toLowerCase().includes(productSearch.trim().toLowerCase()),
   );
 
+  const availableTargetProducts = filteredProducts.filter((p) => p.available !== false);
+  const isAllTargetProductsSelected =
+    availableTargetProducts.length > 0 &&
+    availableTargetProducts.every((p) => formData.productIds.includes(p.id));
+
+  const handleToggleAllProducts = () => {
+    const targetIds = availableTargetProducts.map((p) => p.id);
+    if (isAllTargetProductsSelected) {
+      setFormData((curr) => ({
+        ...curr,
+        productIds: curr.productIds.filter((id) => !targetIds.includes(id)),
+      }));
+    } else {
+      setFormData((curr) => ({
+        ...curr,
+        productIds: [...new Set([...curr.productIds, ...targetIds])].slice(0, 100),
+      }));
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (saving || (isVendorMode && (productsLoading || productsError))) return;
@@ -350,9 +370,20 @@ export function BaseVoucherFormModal({
 
           {isVendorMode && (
             <section className="md:col-span-2 space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800" aria-label="Sản phẩm áp dụng">
-              <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Sản phẩm áp dụng * ({formData.productIds.length}/100)
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Sản phẩm áp dụng * ({formData.productIds.length}/100)
+                </h3>
+                {availableTargetProducts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllProducts}
+                    className="text-xs font-semibold text-[#1A3A2C] dark:text-[#8BBAA1] hover:underline cursor-pointer"
+                  >
+                    {isAllTargetProductsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả sản phẩm'}
+                  </button>
+                )}
+              </div>
               <Input
                 aria-label="Tìm sản phẩm áp dụng"
                 placeholder="Tìm sản phẩm của shop..."
@@ -376,6 +407,20 @@ export function BaseVoucherFormModal({
                 </div>
               ) : (
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 p-2 space-y-1">
+                  {availableTargetProducts.length > 0 && (
+                    <label className="flex items-center gap-2 p-2 text-sm font-semibold border-b border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/90 sticky top-0 z-10 text-slate-800 dark:text-slate-100 cursor-pointer select-none rounded-t">
+                      <input
+                        type="checkbox"
+                        checked={isAllTargetProductsSelected}
+                        onChange={handleToggleAllProducts}
+                      />
+                      <span>
+                        {productSearch.trim()
+                          ? `Chọn tất cả kết quả tìm kiếm (${availableTargetProducts.length})`
+                          : 'Chọn tất cả các sản phẩm'}
+                      </span>
+                    </label>
+                  )}
                   {filteredProducts.map((product) => {
                     const checked = formData.productIds.includes(product.id);
                     return (
