@@ -89,7 +89,7 @@ export default function Vouchers() {
     return vouchers.filter((v) => {
       if (activeTab === 'collected' && !collectedIds.includes(v.id)) return false;
       if (activeTab === 'platform' && v.scope !== 'platform') return false;
-      if (activeTab === 'shop' && v.scope !== 'shop') return false;
+      if (activeTab === 'shop' && v.scope !== 'vendor') return false;
       if (q) {
         const hay = `${v.code || ''} ${v.name || ''} ${v.vendor?.storeName || ''} ${v.vendor?.fullName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;

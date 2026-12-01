@@ -69,4 +69,3 @@ export class ShippingController {
     return this.shippingService.randomAssignAll(user);
   }
 }
-

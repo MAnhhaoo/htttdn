@@ -1,36 +1,37 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException} from '@nestjs/common';
+  NotFoundException,
+} from '@nestjs/common';
 import { ProductStatus } from '@prisma/client';
 
 import { PrismaService } from 'src/common/prisma/prisma.service';
+import { PRODUCT_VARIANT_SUMMARY_SELECT } from 'src/common/prisma/prisma-selects.const';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 
 const cartInclude = {
   items: {
-    orderBy: { createdAt: 'asc' as const },
-    include: {
+    where: {
+      deletedAt: null,
       productVariant: {
-        include: {
-          productColor: {
-            include: {
-              product: {
-                include: {
-                  category: true,
-                  vendor: {
-                    select: {
-                      id: true,
-                      fullName: true,
-                      storeName: true,
-                      avatarUrl: true,
-                    },
-                  },
-                },
+        deletedAt: null,
+        productColor: {
+          is: {
+            deletedAt: null,
+            product: {
+              is: {
+                deletedAt: null,
+                status: ProductStatus.active,
               },
             },
           },
         },
+      },
+    },
+    orderBy: { createdAt: 'asc' as const },
+    include: {
+      productVariant: {
+        select: PRODUCT_VARIANT_SUMMARY_SELECT,
       },
     },
   },
@@ -45,7 +46,8 @@ export class CartService {
       where: { clientId },
       create: { clientId },
       update: { deletedAt: null },
-      include: cartInclude});
+      include: cartInclude,
+    });
     return this.format(cart);
   }
 
@@ -55,23 +57,47 @@ export class CartService {
       where: { clientId },
       create: { clientId },
       update: { deletedAt: null },
-      select: { id: true }});
+      select: { id: true },
+    });
     const current = await this.prisma.extended.cartItem.findUnique({
       where: {
         cartId_productVariantId: {
           cartId: cart.id,
-          productVariantId: dto.productVariantId}}});
-    const quantity = (current?.quantity ?? 0) + dto.quantity;
-    if (quantity > variant.stock) {
-      throw new BadRequestException('Số lượng vượt quá tồn kho');
-    }
-    await this.prisma.extended.cartItem.upsert({
-      where: {
-        cartId_productVariantId: {
+          productVariantId: dto.productVariantId,
+        },
+      },
+    });
+
+    if (current && current.deletedAt === null) {
+      const nextQty = current.quantity + dto.quantity;
+      if (nextQty > variant.stock) {
+        throw new BadRequestException('Số lượng vượt quá tồn kho');
+      }
+      await this.prisma.extended.cartItem.update({
+        where: { id: current.id },
+        data: { quantity: nextQty },
+      });
+    } else if (current && current.deletedAt !== null) {
+      const nextQty = dto.quantity;
+      if (nextQty > variant.stock) {
+        throw new BadRequestException('Số lượng vượt quá tồn kho');
+      }
+      await this.prisma.extended.cartItem.update({
+        where: { id: current.id },
+        data: { quantity: nextQty, deletedAt: null },
+      });
+    } else {
+      if (dto.quantity > variant.stock) {
+        throw new BadRequestException('Số lượng vượt quá tồn kho');
+      }
+      await this.prisma.extended.cartItem.create({
+        data: {
           cartId: cart.id,
-          productVariantId: dto.productVariantId}},
-      create: { cartId: cart.id, ...dto },
-      update: { quantity }});
+          productVariantId: dto.productVariantId,
+          quantity: dto.quantity,
+        },
+      });
+    }
     return this.get(clientId);
   }
 
@@ -82,21 +108,31 @@ export class CartService {
       throw new BadRequestException('Số lượng vượt quá tồn kho');
     }
     await this.prisma.extended.cartItem.update({
-      where: { id: itemId },
-      data: { quantity }});
+      where: { id: item.id },
+      data: { quantity },
+    });
     return this.get(clientId);
   }
 
   async remove(clientId: string, itemId: string) {
-    await this.getOwnedItem(clientId, itemId);
-    await this.prisma.extended.cartItem.delete({ where: { id: itemId } });
+    const item = await this.getOwnedItem(clientId, itemId);
+    await this.prisma.extended.cartItem.update({
+      where: { id: item.id },
+      data: { deletedAt: new Date() },
+    });
     return this.get(clientId);
   }
 
   async clear(clientId: string) {
-    const cart = await this.prisma.extended.cart.findUnique({ where: { clientId } });
-    if (cart)
-      await this.prisma.extended.cartItem.deleteMany({ where: { cartId: cart.id } });
+    const cart = await this.prisma.extended.cart.findUnique({
+      where: { clientId },
+    });
+    if (cart && !cart.deletedAt) {
+      await this.prisma.extended.cartItem.updateMany({
+        where: { cartId: cart.id, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+    }
     return this.get(clientId);
   }
 
@@ -108,7 +144,24 @@ export class CartService {
           deletedAt: null,
           productColor: {
             deletedAt: null,
-            product: { deletedAt: null, status: ProductStatus.active }}}})
+            product: {
+              deletedAt: null,
+              status: ProductStatus.active,
+              category: { deletedAt: null },
+              OR: [
+                { vendorId: null },
+                {
+                  vendor: {
+                    deletedAt: null,
+                    status: 'active',
+                    approvalStatus: 'approved',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      })
       .then((variant) => {
         if (!variant)
           throw new NotFoundException('Biến thể sản phẩm không tồn tại');
@@ -118,7 +171,13 @@ export class CartService {
 
   private getOwnedItem(clientId: string, itemId: string) {
     return this.prisma.extended.cartItem
-      .findFirst({ where: { id: itemId, cart: { clientId, deletedAt: null } } })
+      .findFirst({
+        where: {
+          id: itemId,
+          deletedAt: null,
+          cart: { clientId, deletedAt: null },
+        },
+      })
       .then((item) => {
         if (!item)
           throw new NotFoundException('Sản phẩm không có trong giỏ hàng');
@@ -143,6 +202,7 @@ export class CartService {
     return {
       ...cart,
       totalQuantity: cart.items.reduce((sum, item) => sum + item.quantity, 0),
-      subtotalAmount: subtotal.toFixed(2)};
+      subtotalAmount: subtotal.toFixed(2),
+    };
   }
 }

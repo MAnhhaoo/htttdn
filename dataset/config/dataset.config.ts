@@ -12,7 +12,7 @@ export const CONFIG = {
   /** Record counts (compact dataset for easy manual verification) */
   counts: {
     adminUsers: 2,
-    employeeUsers: 6,
+    employeeUsers: 20,
     vendorUsers: 5,
     customerUsers: 10,
     categories: 6,

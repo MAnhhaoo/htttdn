@@ -18,8 +18,9 @@ export class PrismaService
   constructor(private stringUtilService: StringUtilService) {
     super({
       transactionOptions: {
-        // This feature is not available on MongoDB, because MongoDB does not support isolation levels.
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        // Default ReadCommitted avoids unnecessary P2034 lock contention on normal writes;
+        // high-contention flows (checkout, refund decision, shipment updates) pass Serializable explicitly.
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
         maxWait: 5000,
         timeout: 10000,
       },
@@ -59,7 +60,18 @@ export class PrismaService
   }
 
   private isSoftDeletable(model: string) {
-    return !this.ACCOUNT_MODELS.includes(model) && this.hasField(model, 'deletedAt');
+    return (
+      !this.ACCOUNT_MODELS.includes(model) && this.hasField(model, 'deletedAt')
+    );
+  }
+
+  private hasExplicitDeletedAt(where: unknown): boolean {
+    return Boolean(
+      where &&
+      typeof where === 'object' &&
+      'deletedAt' in where &&
+      (where as { deletedAt?: unknown }).deletedAt !== undefined,
+    );
   }
 
   initExtended() {
@@ -68,20 +80,23 @@ export class PrismaService
       query: {
         $allModels: {
           findFirst: ({ args, query, model }) => {
-            if (this.isSoftDeletable(model)) {
+            if (
+              this.isSoftDeletable(model) &&
+              !this.hasExplicitDeletedAt(args.where)
+            ) {
               args.where = { ...args.where, deletedAt: null };
             }
             return query(args);
           },
           findMany: ({ args, query, model }) => {
-            if (this.isSoftDeletable(model)) {
+            if (
+              this.isSoftDeletable(model) &&
+              !this.hasExplicitDeletedAt(args.where)
+            ) {
               args.where = { ...args.where, deletedAt: null };
             }
-            if (!args.orderBy) {
-              const orderBy = ['updatedAt', 'createdAt']
-                .filter((field) => this.hasField(model, field))
-                .map((field) => ({ [field]: 'desc' as const }));
-              if (orderBy.length) args.orderBy = orderBy;
+            if (!args.orderBy && this.hasField(model, 'createdAt')) {
+              args.orderBy = { createdAt: 'desc' as const };
             }
             return query(args);
           },
@@ -104,7 +119,10 @@ export class PrismaService
             return query(args);
           },
           count: ({ args, query, model }) => {
-            if (this.isSoftDeletable(model)) {
+            if (
+              this.isSoftDeletable(model) &&
+              !this.hasExplicitDeletedAt(args.where)
+            ) {
               args.where = { ...args.where, deletedAt: null };
             }
             return query(args);
@@ -115,11 +133,41 @@ export class PrismaService
             return query(args);
           },
           delete: async ({ args, query, model }) => {
-            const record = await extended[model].findUnique({
+            const delegateName = model.charAt(0).toLowerCase() + model.slice(1);
+            const record = await (extended as any)[delegateName].findUnique({
               where: args.where,
             });
-            if (!record) {
+            if (!record || (this.isSoftDeletable(model) && record.deletedAt)) {
               throw new NotFoundException(`${model} not found for delete`);
+            }
+            if (this.hasField(model, 'deletedAt')) {
+              const isAccount = this.ACCOUNT_MODELS.includes(model);
+              const { where, ...restArgs } = args as any;
+              return (this as any)[delegateName].update({
+                ...restArgs,
+                where,
+                data: isAccount
+                  ? { status: 'inactive', deletedAt: null }
+                  : { deletedAt: new Date() },
+              });
+            }
+            return query(args);
+          },
+          deleteMany: async ({ args, query, model }) => {
+            if (this.hasField(model, 'deletedAt')) {
+              const delegateName =
+                model.charAt(0).toLowerCase() + model.slice(1);
+              const isAccount = this.ACCOUNT_MODELS.includes(model);
+              const where =
+                !isAccount && !this.hasExplicitDeletedAt(args.where)
+                  ? { ...args.where, deletedAt: null }
+                  : args.where;
+              return (this as any)[delegateName].updateMany({
+                where,
+                data: isAccount
+                  ? { status: 'inactive', deletedAt: null }
+                  : { deletedAt: new Date() },
+              });
             }
             return query(args);
           },

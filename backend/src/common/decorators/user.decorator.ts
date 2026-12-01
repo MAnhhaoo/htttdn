@@ -1,8 +1,5 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 
-
-
-
 /**
  * Thông tin người dùng được giải mã từ JWT token và gắn vào request.
  * Đồng bộ với `TokenPayload` trong `auth.service.ts` để đảm bảo

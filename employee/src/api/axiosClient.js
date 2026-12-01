@@ -1,39 +1,15 @@
-import axios from 'axios';
+import { createApiClient } from '@shared/api/createApiClient';
 
-export const axiosClient = axios.create({
-  baseURL: '/api',
-  withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json',
-    'x-app-role': 'employee',
+export const axiosClient = createApiClient({
+  role: 'employee',
+  timeout: 15000,
+  unwrapData: true,
+  onUnauthorized: () => {
+    localStorage.removeItem('employee_token');
+    localStorage.removeItem('employee_user');
+    window.dispatchEvent(new CustomEvent('miva:employee-unauthorized'));
   },
 });
-
-axiosClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('employee_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-axiosClient.interceptors.response.use(
-  (response) => response.data?.data !== undefined ? response.data.data : response.data,
-  (error) => {
-    if (!error.response) {
-      error.message = error.code === 'ECONNABORTED'
-        ? 'Yêu cầu quá thời gian. Vui lòng thử lại.'
-        : 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại.';
-    }
-    if (error.response?.status === 401) {
-      if (!window.location.pathname.includes('/login')) {
-        localStorage.removeItem('employee_token');
-        localStorage.removeItem('employee_user');
-      }
-    }
-    return Promise.reject(error);
-  }
-);
 
 export const authApi = {
   login: async (email, password) => {
@@ -54,8 +30,13 @@ export const ordersApi = {
   getById: async (id) => {
     return axiosClient.get(`/orders/${id}`);
   },
-  updateStatus: async (id, { status, note }) => {
-    return axiosClient.patch(`/orders/${id}/status`, { status, note });
+  updateStatus: async (id, { status, note, notifyTarget, title } = {}) => {
+    return axiosClient.patch(`/orders/${id}/status`, {
+      status,
+      ...(note !== undefined ? { note } : {}),
+      ...(notifyTarget ? { notifyTarget } : {}),
+      ...(title ? { title } : {}),
+    });
   },
   decideRefund: async (id, { action, note }) => {
     return axiosClient.post(`/orders/${id}/refund-decision`, { action, note });
@@ -109,29 +90,20 @@ export const payrollApi = {
   },
 };
 
-export const vendorsApi = {
-  getRegistrations: async (params = {}) => {
-    return axiosClient.get('/vendors/admin/registrations', { params });
-  },
-  approveRegistration: async (id, data = {}) => {
-    return axiosClient.patch(`/vendors/admin/registrations/${id}/approve`, data);
-  },
-  rejectRegistration: async (id, data = {}) => {
-    return axiosClient.patch(`/vendors/admin/registrations/${id}/reject`, data);
-  },
-};
-
 export const notificationsApi = {
-  getMyNotifications: async () => {
-    return axiosClient.get('/employees/notifications/mine');
+  getMyNotifications: async (params = {}) => {
+    return axiosClient.get('/employees/notifications/mine', { params });
   },
   markRead: async (notifId) => {
+    return axiosClient.patch(`/employees/notifications/${notifId}/read`);
+  },
+  markAsRead: async (notifId) => {
     return axiosClient.patch(`/employees/notifications/${notifId}/read`);
   },
   markAllRead: async () => {
     return axiosClient.patch('/employees/notifications/read-all');
   },
+  markAllAsRead: async () => {
+    return axiosClient.patch('/employees/notifications/read-all');
+  },
 };
-
-
-

@@ -47,6 +47,9 @@ export default function UserFormModal({ isOpen, onClose, userToEdit, onSave }) {
     }
     setSaving(true);
     try {
+      const targetRole = (userToEdit?.role || 'customer').toLowerCase();
+      const supportsPersonalFields =
+        targetRole === 'customer' || targetRole === 'client' || targetRole === 'employee';
       const payload = {
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
@@ -54,8 +57,12 @@ export default function UserFormModal({ isOpen, onClose, userToEdit, onSave }) {
         phone: formData.phone?.trim() || null,
         address: formData.address?.trim() || null,
         avatarUrl: formData.avatarUrl?.trim() || null,
-        gender: formData.gender || null,
-        dateOfBirth: formData.dateOfBirth || null,
+        ...(supportsPersonalFields
+          ? {
+              gender: formData.gender || null,
+              dateOfBirth: formData.dateOfBirth || null,
+            }
+          : {}),
       };
       if (!userToEdit) {
         payload.role = 'customer';
@@ -106,7 +113,7 @@ export default function UserFormModal({ isOpen, onClose, userToEdit, onSave }) {
           <Input 
             label="Mật khẩu ban đầu" 
             type="password"
-            placeholder="Tối thiểu 6 ký tự (mặc định: admin123)" 
+            placeholder="Tối thiểu 6 ký tự (để trống để tự sinh)" 
             value={formData.password || ''}
             onChange={e => setFormData({ ...formData, password: e.target.value })}
           />

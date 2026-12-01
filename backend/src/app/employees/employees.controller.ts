@@ -45,7 +45,10 @@ export class EmployeesController {
 
   @Post('notifications/send')
   @Roles('admin')
-  sendNotification(@User() user: UserInfo, @Body() body: SendEmployeeNotificationDto) {
+  sendNotification(
+    @User() user: UserInfo,
+    @Body() body: SendEmployeeNotificationDto,
+  ) {
     return this.employeesService.sendNotification(user.userID, {
       ...body,
       employeeId: body.employeeId ?? undefined,
@@ -144,7 +147,9 @@ export class EmployeesController {
 
   private assertSelfOrAdmin(id: string, user: UserInfo) {
     if (user.role !== 'admin' && id !== user.userID) {
-      throw new ForbiddenException('Bạn chỉ được xem hồ sơ và lịch sử lương của chính mình');
+      throw new ForbiddenException(
+        'Bạn chỉ được xem hồ sơ và lịch sử lương của chính mình',
+      );
     }
   }
 }

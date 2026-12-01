@@ -21,7 +21,9 @@ export class UpdatePayrollItemDto extends createZodDto(
 
 const isValidDate = (value: string) => !Number.isNaN(Date.parse(value));
 const dateString = (label: string) =>
-  z.string().refine(isValidDate, { message: `${label} không phải ngày giờ hợp lệ` });
+  z
+    .string()
+    .refine(isValidDate, { message: `${label} không phải ngày giờ hợp lệ` });
 const timeOfDay = z
   .string()
   .regex(/^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Giờ phải có dạng HH:mm');

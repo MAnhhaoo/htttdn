@@ -2,7 +2,8 @@ import {
   ArgumentMetadata,
   BadRequestException,
   Injectable,
-  PipeTransform} from '@nestjs/common';
+  PipeTransform,
+} from '@nestjs/common';
 import { UserStatus } from '@prisma/client';
 
 @Injectable()
@@ -18,18 +19,25 @@ export class ParseParamsPaginationPipe implements PipeTransform {
 
     // Validate enum role
     if (value.role !== undefined && value.role !== '') {
-      const validRoles = ['admin', 'client', 'vendor'];
+      const validRoles = ['admin', 'client', 'customer', 'vendor', 'employee'];
       if (!validRoles.includes(value.role as string)) {
         throw new BadRequestException(
           `role không hợp lệ. Giá trị hợp lệ: ${validRoles.join(', ')}`,
         );
+      }
+      if (value.role === 'customer') {
+        value.role = 'client';
       }
     } else if (value.role === '') {
       value.role = undefined;
     }
 
     // Validate enum status for user role if role is present
-    if (value.role !== undefined && value.status !== undefined && value.status !== '') {
+    if (
+      value.role !== undefined &&
+      value.status !== undefined &&
+      value.status !== ''
+    ) {
       const validStatuses = Object.values(UserStatus);
       if (!validStatuses.includes(value.status as UserStatus)) {
         throw new BadRequestException(

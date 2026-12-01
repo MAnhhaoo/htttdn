@@ -20,4 +20,8 @@ export const orderService = {
   requestRefund: async (id, reason) => {
     return await apiClient.post(`/orders/${id}/refund-request`, { reason });
   },
+
+  reorder: async (orderIds) => {
+    return await apiClient.post('/orders/reorder', { orderIds });
+  },
 };

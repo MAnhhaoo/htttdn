@@ -21,9 +21,16 @@ async function bootstrap() {
     NODE_ENV = 'development',
   } = process.env;
 
-  // Cho phép truy cập file trong thư mục uploads
+  // Cho phép truy cập file trong thư mục uploads kèm header chống thực thi script (XSS)
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads/',
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+      );
+    },
   });
 
   if (NODE_ENV !== 'production') {

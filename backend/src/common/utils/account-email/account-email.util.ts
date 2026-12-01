@@ -8,7 +8,12 @@ type AccountDb = Pick<
   'client' | 'vendor' | 'admin' | 'employee'
 >;
 
-export const ACCOUNT_ROLES: AccountRole[] = ['client', 'vendor', 'admin', 'employee'];
+export const ACCOUNT_ROLES: AccountRole[] = [
+  'client',
+  'vendor',
+  'admin',
+  'employee',
+];
 
 const emailWhere = (email: string) => ({
   email: { equals: email.trim(), mode: 'insensitive' as const },
@@ -46,7 +51,8 @@ export async function assertEmailAvailable(
   if (!email) return;
   const owners = await findAccountsByEmail(db, email);
   const conflict = owners.some(
-    ({ role, user }) => !(exclude && exclude.role === role && exclude.id === user.id),
+    ({ role, user }) =>
+      !(exclude && exclude.role === role && exclude.id === user.id),
   );
   if (conflict) {
     throw new BadRequestException('Email đã được sử dụng');

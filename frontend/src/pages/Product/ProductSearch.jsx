@@ -1,13 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { SlidersHorizontal, X, ChevronRight, RotateCcw, Search, Loader2, ArrowRight } from 'lucide-react';
+import { SlidersHorizontal, X, ChevronRight, ChevronDown, RotateCcw, Search } from 'lucide-react';
 import { useProducts } from '../../hooks/useProducts';
 import { useCategories } from '../../hooks/useCategories';
-import ProductCard from '../../components/product/ProductCard/ProductCard';
-import ProductCardSkeleton from '../../components/product/ProductCard/ProductCardSkeleton';
-import Pagination from '../../components/common/Pagination/Pagination';
+import ProductGrid from '../../components/product/ProductGrid/ProductGrid';
 
 const ITEMS_PER_PAGE = 12;
+const INITIAL_VISIBLE_CATEGORIES = 5;
 
 const PRICE_PRESETS = [
   { label: 'Dưới 200.000đ', min: '', max: 200000 },
@@ -19,6 +18,7 @@ const PRICE_PRESETS = [
 export default function ProductSearch() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const productGridRef = useRef(null);
 
   // Read URL params
@@ -38,7 +38,7 @@ export default function ProductSearch() {
     setInputMaxPrice(maxPrice);
   }, [minPrice, maxPrice]);
 
-  const { products, isLoading, isFetching, meta } = useProducts({
+  const { products, isLoading, isFetching, isError, refetch, meta } = useProducts({
     q,
     category,
     createdAfter,
@@ -50,6 +50,17 @@ export default function ProductSearch() {
 
   // Fetch all categories for filter sidebar
   const { categories, isLoading: isLoadingCategories } = useCategories({ itemPerPage: 100 });
+  const visibleCategories = categories.slice(0, INITIAL_VISIBLE_CATEGORIES);
+  const extraCategories = categories.slice(INITIAL_VISIBLE_CATEGORIES);
+
+  useEffect(() => {
+    if (
+      category &&
+      categories.slice(INITIAL_VISIBLE_CATEGORIES).some((c) => c.slug === category)
+    ) {
+      setShowAllCategories(true);
+    }
+  }, [category, categories]);
 
   // Get the active category name
   const activeCategoryName = category
@@ -131,8 +142,8 @@ export default function ProductSearch() {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
   };
 
-  // ── Filter Sidebar Content (shared desktop/mobile) ──
-  const FilterContent = () => (
+  // ── Filter Sidebar Content (shared desktop/mobile; rendered as element to avoid remounting & losing focus) ──
+  const filterContent = (
     <div className="space-y-6">
       {/* Section: Categories */}
       <div>
@@ -159,20 +170,85 @@ export default function ProductSearch() {
               ))}
             </div>
           ) : (
-            categories.map(cat => (
-              <label key={cat.id} className="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-light-surface dark:hover:bg-dark-surface transition-colors">
-                <input
-                  type="radio"
-                  name="category"
-                  checked={category === cat.slug}
-                  onChange={() => handleCategoryChange(cat.slug)}
-                  className="w-4 h-4 text-primary accent-primary"
-                />
-                <span className={`text-sm ${category === cat.slug ? 'font-semibold text-primary' : 'text-light-text dark:text-dark-text'}`}>
-                  {cat.name}
-                </span>
-              </label>
-            ))
+            <>
+              {visibleCategories.map((cat) => (
+                <label
+                  key={cat.id}
+                  className="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-light-surface dark:hover:bg-dark-surface transition-colors"
+                >
+                  <input
+                    type="radio"
+                    name="category"
+                    checked={category === cat.slug}
+                    onChange={() => handleCategoryChange(cat.slug)}
+                    className="w-4 h-4 shrink-0 text-primary accent-primary"
+                  />
+                  <span
+                    className={`text-sm leading-snug break-words ${
+                      category === cat.slug
+                        ? 'font-semibold text-primary'
+                        : 'text-light-text dark:text-dark-text'
+                    }`}
+                  >
+                    {cat.name}
+                  </span>
+                </label>
+              ))}
+
+              {extraCategories.length > 0 && (
+                <>
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                      showAllCategories
+                        ? 'grid-rows-[1fr] opacity-100'
+                        : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                    }`}
+                  >
+                    <div className="overflow-hidden space-y-1">
+                      {extraCategories.map((cat) => (
+                        <label
+                          key={cat.id}
+                          className="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-light-surface dark:hover:bg-dark-surface transition-colors"
+                        >
+                          <input
+                            type="radio"
+                            name="category"
+                            checked={category === cat.slug}
+                            onChange={() => handleCategoryChange(cat.slug)}
+                            className="w-4 h-4 shrink-0 text-primary accent-primary"
+                          />
+                          <span
+                            className={`text-sm leading-snug break-words ${
+                              category === cat.slug
+                                ? 'font-semibold text-primary'
+                                : 'text-light-text dark:text-dark-text'
+                            }`}
+                          >
+                            {cat.name}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCategories((prev) => !prev)}
+                    aria-expanded={showAllCategories}
+                    className="mt-1.5 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                  >
+                    <span>
+                      {showAllCategories ? 'Thu gọn' : `Xem thêm (${extraCategories.length})`}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-300 ease-out ${
+                        showAllCategories ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -366,57 +442,44 @@ export default function ProductSearch() {
                 <SlidersHorizontal className="w-4 h-4 text-primary" />
                 Bộ lọc
               </h3>
-              <FilterContent />
+              {filterContent}
             </div>
           </aside>
 
           {/* Product Grid Area */}
           <div className="flex-1 min-w-0">
-            {/* Loading overlay for page transitions */}
-            <div className={`relative ${isFetching && !isLoading ? 'opacity-60' : ''} transition-opacity`}>
-              {isFetching && !isLoading && (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-white dark:bg-dark-card px-4 py-2 rounded-full shadow-lg border border-light-border dark:border-dark-border flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                  <span className="text-sm text-light-muted dark:text-dark-muted">Đang tải...</span>
-                </div>
-              )}
-
-              {/* Product Grid */}
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
-                {isLoading ? (
-                  [...Array(ITEMS_PER_PAGE)].map((_, i) => <ProductCardSkeleton key={i} />)
-                ) : products.length > 0 ? (
-                  products.map((product) => (
-                    <ProductCard key={product.id} product={product} />
-                  ))
-                ) : (
-                  <div className="col-span-full py-20 text-center card-surface rounded-2xl border-dashed">
-                    <Search className="w-12 h-12 text-light-muted dark:text-dark-muted mx-auto mb-4 opacity-30" />
-                    <p className="text-lg font-medium text-light-text dark:text-dark-text mb-2">
-                      Không tìm thấy sản phẩm
-                    </p>
-                    <p className="text-sm text-light-muted dark:text-dark-muted mb-4">
-                      Thử thay đổi bộ lọc khoảng giá hoặc danh mục tìm kiếm
-                    </p>
-                    <button
-                      onClick={handleResetFilters}
-                      className="text-primary font-semibold hover:underline"
-                    >
-                      Xóa tất cả bộ lọc
-                    </button>
-                  </div>
-                )}
+            {isError ? (
+              <div className="card-surface rounded-2xl p-8 border border-rose-200 dark:border-rose-900 text-center space-y-3">
+                <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+                  Không thể tải danh sách sản phẩm. Vui lòng thử lại.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refetch?.()}
+                  className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-dark transition cursor-pointer"
+                >
+                  Thử lại
+                </button>
               </div>
-            </div>
-
-            {/* Pagination */}
-            {!isLoading && meta.totalPages > 1 && (
-              <Pagination
-                currentPage={page}
-                totalPages={meta.totalPages}
-                totalItems={meta.totalItems}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={handlePageChange}
+            ) : (
+              <ProductGrid
+                products={products}
+                isLoading={isLoading}
+                isFetching={isFetching}
+                skeletonCount={ITEMS_PER_PAGE}
+                gridClassName="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
+                emptyIcon={Search}
+                emptyTitle="Không tìm thấy sản phẩm"
+                emptyDescription="Thử thay đổi bộ lọc khoảng giá hoặc danh mục tìm kiếm"
+                emptyActionText={hasActiveFilters ? 'Xóa tất cả bộ lọc' : undefined}
+                onEmptyAction={hasActiveFilters ? handleResetFilters : undefined}
+                pagination={{
+                  currentPage: page,
+                  totalPages: meta.totalPages,
+                  totalItems: meta.totalItems,
+                  itemsPerPage: ITEMS_PER_PAGE,
+                  onPageChange: handlePageChange,
+                }}
               />
             )}
           </div>
@@ -443,7 +506,7 @@ export default function ProductSearch() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-5">
-              <FilterContent />
+              {filterContent}
             </div>
           </div>
         </div>

@@ -25,6 +25,7 @@ export const voucherService = {
       return [];
     }
   },
+  getCollectedVouchers: (userId) => voucherService.getCollectedIds(userId),
   collectVoucher: (userId, voucherId) => {
     if (!userId || !voucherId) return [];
     const current = voucherService.getCollectedIds(userId);

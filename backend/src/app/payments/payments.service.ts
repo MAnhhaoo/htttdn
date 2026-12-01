@@ -2,11 +2,13 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  NotFoundException} from '@nestjs/common';
+  NotFoundException,
+} from '@nestjs/common';
 import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
+import { PRODUCT_VARIANT_SUMMARY_SELECT } from 'src/common/prisma/prisma-selects.const';
 import { RealtimeService } from 'src/app/realtime/realtime.service';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
 
@@ -16,7 +18,27 @@ const paymentInclude = {
       details: {
         include: {
           productVariant: {
-            include: { productColor: { include: { product: true } } }}}}}}};
+            select: PRODUCT_VARIANT_SUMMARY_SELECT,
+          },
+        },
+      },
+    },
+  },
+};
+
+const paymentListInclude = {
+  order: {
+    select: {
+      id: true,
+      orderCode: true,
+      clientId: true,
+      status: true,
+      totalAmount: true,
+      receiverName: true,
+      createdAt: true,
+    },
+  },
+};
 
 @Injectable()
 export class PaymentsService {
@@ -25,40 +47,85 @@ export class PaymentsService {
     private readonly realtime: RealtimeService,
   ) {}
 
-  listAll() {
+  listAll(page?: number, itemPerPage?: number) {
+    const take = Math.min(Math.max(Number(itemPerPage) || 100, 1), 200);
+    const skip = page && page > 1 ? (page - 1) * take : 0;
     return this.prisma.extended.payment.findMany({
-      include: paymentInclude,
-      orderBy: { createdAt: 'desc' }});
+      include: paymentListInclude,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take,
+    });
   }
 
   async getByOrder(orderId: string, user: UserInfo) {
     const payment = await this.prisma.extended.payment.findUnique({
       where: { orderId },
-      include: paymentInclude});
+      include: paymentInclude,
+    });
     if (!payment) throw new NotFoundException('Thanh toán không tồn tại');
     this.assertAccess(payment.order, user);
+    if (user.role === 'vendor') {
+      return {
+        ...payment,
+        order: {
+          ...payment.order,
+          receiverName: 'Khách hàng MIVA (Bảo mật)',
+          receiverPhone: '09******** (Bảo mật sàn MIVA)',
+          shippingAddress: 'Địa chỉ người nhận được bảo mật bởi sàn MIVA',
+          details: (payment.order.details || []).filter(
+            (d: any) =>
+              d.productVariant?.productColor?.product?.vendorId === user.userID,
+          ),
+        },
+      };
+    }
     return payment;
   }
 
   async processDemoPayment(id: string, success: boolean, user: UserInfo) {
-    const payment = await this.prisma.extended.payment.findUnique({ where: { id }, include: paymentInclude });
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.ENABLE_DEMO_PAYMENT !== 'true'
+    ) {
+      throw new ForbiddenException(
+        'Cổng thanh toán thử nghiệm đã bị khóa trên môi trường production',
+      );
+    }
+    const payment = await this.prisma.extended.payment.findUnique({
+      where: { id },
+      include: paymentInclude,
+    });
     if (!payment) throw new NotFoundException('Thanh toán không tồn tại');
-    if (payment.order.clientId !== user.userID) throw new ForbiddenException('Bạn không có quyền thanh toán đơn hàng này');
-    if (payment.method === PaymentMethod.cod) throw new BadRequestException('Đơn COD được thanh toán khi giao hàng');
-    return this.updateStatus(id, { status: success ? PaymentStatus.paid : PaymentStatus.failed });
+    if (payment.order.clientId !== user.userID)
+      throw new ForbiddenException(
+        'Bạn không có quyền thanh toán đơn hàng này',
+      );
+    if (payment.method === PaymentMethod.cod)
+      throw new BadRequestException('Đơn COD được thanh toán khi giao hàng');
+    return this.updateStatus(id, {
+      status: success ? PaymentStatus.paid : PaymentStatus.failed,
+    });
   }
 
   async updateStatus(id: string, dto: UpdatePaymentStatusDto) {
     const current = await this.prisma.extended.payment.findUnique({
       where: { id },
-      include: paymentInclude});
+      include: paymentInclude,
+    });
     if (!current) throw new NotFoundException('Thanh toán không tồn tại');
     if (current.status === dto.status) return current;
     const transitions: Record<PaymentStatus, PaymentStatus[]> = {
-      pending: ['paid', 'failed', 'cancelled'], failed: ['pending', 'paid', 'cancelled'],
-      paid: ['refunded'], cancelled: [], refunded: [],
+      pending: ['paid', 'failed', 'cancelled'],
+      failed: ['pending', 'paid', 'cancelled'],
+      paid: ['refunded'],
+      cancelled: [],
+      refunded: [],
     };
-    if (!transitions[current.status].includes(dto.status)) throw new BadRequestException('Không thể chuyển trạng thái thanh toán này');
+    if (!transitions[current.status].includes(dto.status))
+      throw new BadRequestException(
+        'Không thể chuyển trạng thái thanh toán này',
+      );
     if (
       current.order.status === OrderStatus.cancelled &&
       dto.status === PaymentStatus.paid
@@ -90,13 +157,20 @@ export class PaymentsService {
       data: {
         ...dto,
         paidAt: dto.status === PaymentStatus.paid ? now : undefined,
-        failedAt: dto.status === PaymentStatus.failed ? now : undefined},
-      include: paymentInclude});
+        failedAt: dto.status === PaymentStatus.failed ? now : undefined,
+      },
+      include: paymentInclude,
+    });
     const payload = {
       paymentId: payment.id,
       orderId: payment.orderId,
-      status: payment.status};
-    this.realtime.emitToUser(payment.order.clientId, 'payment:updated', payload);
+      status: payment.status,
+    };
+    this.realtime.emitToUser(
+      payment.order.clientId,
+      'payment:updated',
+      payload,
+    );
     this.realtime.emitToAdmins('payment:updated', payload);
     this.realtime.emitToEmployees('payment:updated', payload);
     for (const vendorId of new Set(
