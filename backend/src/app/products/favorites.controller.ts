@@ -1,6 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
 
-
 import { User } from 'src/common/decorators/user.decorator';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { Roles } from 'src/common/guards/access-control/roles.decorator';

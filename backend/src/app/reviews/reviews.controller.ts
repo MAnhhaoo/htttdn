@@ -10,7 +10,6 @@ import {
   Query,
 } from '@nestjs/common';
 
-
 import { SkipAuth } from 'src/app/auth/auth.decorator';
 import { User } from 'src/common/decorators/user.decorator';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
@@ -29,6 +28,18 @@ export class ReviewsController {
   @SkipAuth()
   list(@Param('productId', ParseUUIDPipe) productId: string) {
     return this.reviewsService.listByProduct(productId);
+  }
+
+  @Get('vendor/mine')
+  @Roles('vendor')
+  listForVendor(
+    @User() user: UserInfo,
+    @Query('summaryOnly') summaryOnly?: string,
+  ) {
+    return this.reviewsService.listForVendor(
+      user.userID,
+      summaryOnly === 'true',
+    );
   }
 
   @Get('admin/all')

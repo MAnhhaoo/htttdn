@@ -1,11 +1,9 @@
 import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Sparkles, ShieldCheck, Truck, HeadphonesIcon, Gift, MoveRight, Flame } from 'lucide-react';
+import { ArrowRight, Sparkles, MoveRight, Flame } from 'lucide-react';
 import { useProducts, useBestSellingProducts } from '../../hooks/useProducts';
 import { useCategories } from '../../hooks/useCategories';
-import ProductCard from '../../components/product/ProductCard/ProductCard';
-import ProductCardSkeleton from '../../components/product/ProductCard/ProductCardSkeleton';
-import Pagination from '../../components/common/Pagination/Pagination';
+import ProductGrid from '../../components/product/ProductGrid/ProductGrid';
 
 export default function Home() {
   const [currentPage, setCurrentPage] = useState(1);
@@ -58,7 +56,7 @@ export default function Home() {
               Lựa chọn mới cho mỗi ngày
             </div>
 
-            <h1 className="text-6xl md:text-7xl lg:text-8xl font-serif text-[#1A3A2C] dark:text-dark-text leading-tight tracking-tight">
+            <h1 className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl font-serif text-[#1A3A2C] dark:text-dark-text leading-tight tracking-tight">
               Everything<br />
               <span className="italic text-[#2A5C4A]">You Need.</span>
             </h1>
@@ -82,14 +80,18 @@ export default function Home() {
             {/* Circle image container */}
             <div className="relative w-[300px] h-[400px] md:w-[450px] md:h-[550px] bg-[#E8DCD0] rounded-t-full overflow-hidden shadow-xl">
               <img 
-                src="https://images.unsplash.com/photo-1511511450040-677116ff389e?q=80&w=1473&auto=format&fit=crop" 
+                src="https://images.unsplash.com/photo-1511511450040-677116ff389e?q=80&w=900&auto=format&fit=crop" 
                 alt="Miva Lifestyle" 
+                width={450}
+                height={550}
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-full object-cover object-center opacity-90"
               />
             </div>
             
             {/* Floating badge */}
-            <div className="absolute top-10 -left-10 md:-left-16 bg-white p-4 py-3 shadow-lg flex items-center gap-4">
+            <div className="absolute top-10 left-2 sm:-left-10 md:-left-16 bg-white p-4 py-3 shadow-lg flex items-center gap-4">
               <div className="w-10 h-10 rounded-full bg-[#E2F2E9] text-[#2A5C4A] flex items-center justify-center">
                 <Sparkles className="w-5 h-5" />
               </div>
@@ -166,19 +168,15 @@ export default function Home() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 lg:gap-8">
-          {isLoadingBestSelling ? (
-            [...Array(4)].map((_, i) => <ProductCardSkeleton key={i} />)
-          ) : bestSellingProducts.length > 0 ? (
-            bestSellingProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))
-          ) : (
-            <div className="col-span-full py-20 text-center border-dashed border-2 border-gray-200">
-              <p className="text-gray-500">Chưa có sản phẩm nào.</p>
-            </div>
-          )}
-        </div>
+        <ProductGrid
+          products={bestSellingProducts}
+          isLoading={isLoadingBestSelling}
+          skeletonCount={4}
+          columns={4}
+          gridClassName="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 lg:gap-8"
+          emptyTitle="Chưa có sản phẩm nào"
+          emptyDescription="Danh sách sản phẩm nổi bật sẽ sớm được cập nhật."
+        />
       </section>
 
       {/* ── Member Promotion Banner ── */}
@@ -225,32 +223,22 @@ export default function Home() {
         </div>
 
         {/* Product Grid - 10 items displayed (2 rows of 5 on desktop) */}
-        <div className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 lg:gap-6 transition-opacity duration-200 ${isFetchingAllProducts && !isLoadingAllProducts ? 'opacity-60 pointer-events-none' : 'opacity-100'}`}>
-          {isLoadingAllProducts ? (
-            [...Array(10)].map((_, i) => <ProductCardSkeleton key={i} />)
-          ) : allProducts.length > 0 ? (
-            allProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))
-          ) : (
-            <div className="col-span-full py-20 text-center border-dashed border-2 border-gray-200 rounded-lg">
-              <p className="text-gray-500">Chưa có sản phẩm nào.</p>
-            </div>
-          )}
-        </div>
-
-        {/* Pagination */}
-        {!isLoadingAllProducts && allProductsMeta.totalPages > 1 && (
-          <div className="mt-12 border-t border-gray-200/80 dark:border-dark-border/80 pt-6">
-            <Pagination
-              currentPage={currentPage}
-              totalPages={allProductsMeta.totalPages}
-              totalItems={allProductsMeta.totalItems}
-              itemsPerPage={10}
-              onPageChange={handlePageChange}
-            />
-          </div>
-        )}
+        <ProductGrid
+          products={allProducts}
+          isLoading={isLoadingAllProducts}
+          isFetching={isFetchingAllProducts}
+          skeletonCount={10}
+          columns={5}
+          emptyTitle="Chưa có sản phẩm nào"
+          emptyDescription="Bộ sưu tập sản phẩm mới sẽ sớm được ra mắt."
+          pagination={{
+            currentPage,
+            totalPages: allProductsMeta.totalPages,
+            totalItems: allProductsMeta.totalItems,
+            itemsPerPage: 10,
+            onPageChange: handlePageChange,
+          }}
+        />
       </section>
 
     </div>

@@ -3,9 +3,9 @@
  * Handles proper escaping, array types, JSONB, enums, and NULL values.
  */
 
-/** Escape single quotes for PostgreSQL string literals */
+/** Escape single quotes for PostgreSQL standard_conforming_strings literals */
 export function escapeString(str: string): string {
-  return str.replace(/'/g, "''").replace(/\\/g, '\\\\');
+  return str.replace(/'/g, "''");
 }
 
 /** Convert a JavaScript value to a PostgreSQL literal */

@@ -6,8 +6,8 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
-
 
 import { User } from 'src/common/decorators/user.decorator';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
@@ -17,7 +17,9 @@ import { PaymentsService } from './payments.service';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
-class DemoPaymentDto extends createZodDto(z.object({ success: z.boolean() }).strict()) {}
+class DemoPaymentDto extends createZodDto(
+  z.object({ success: z.boolean() }).strict(),
+) {}
 
 @Controller('payments')
 export class PaymentsController {
@@ -25,8 +27,14 @@ export class PaymentsController {
 
   @Get('admin/all')
   @Roles('admin')
-  all() {
-    return this.paymentsService.listAll();
+  all(
+    @Query('page') page?: string,
+    @Query('itemPerPage') itemPerPage?: string,
+  ) {
+    return this.paymentsService.listAll(
+      page ? Number(page) : undefined,
+      itemPerPage ? Number(itemPerPage) : undefined,
+    );
   }
 
   @Get('order/:orderId')

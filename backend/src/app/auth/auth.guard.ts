@@ -10,6 +10,7 @@ import { Request } from 'express';
 import { IS_SKIP_AUTH } from './auth.decorator';
 import { AuthService, TokenPayload } from './auth.service';
 import { TokenKeys } from './consts/jwt.const';
+import { resolveAppRoleSuffix } from '../../common/decorators/cookie/cookie.const';
 
 type AuthenticatedRequest = Request & {
   user?: TokenPayload;
@@ -64,8 +65,7 @@ export class AuthGuard implements CanActivate {
       return bearerToken;
     }
 
-    const appRole = request.headers['x-app-role'] as string;
-    const suffix = appRole ? `_${appRole}` : '';
+    const suffix = resolveAppRoleSuffix(request.headers['x-app-role']);
     const cookieKey = `${TokenKeys.ACCESS_TOKEN_KEY}${suffix}`;
 
     return request.cookies?.[cookieKey];

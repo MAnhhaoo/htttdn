@@ -9,8 +9,12 @@ describe('ProductVariantService', () => {
 
   function setup() {
     const variantDelegate = {
-      update: jest.fn().mockImplementation(({ data }) => ({ id: 'old', ...data })),
-      create: jest.fn().mockImplementation(({ data }) => ({ id: 'new', ...data })),
+      update: jest
+        .fn()
+        .mockImplementation(({ data }) => ({ id: 'old', ...data })),
+      create: jest
+        .fn()
+        .mockImplementation(({ data }) => ({ id: 'new', ...data })),
       findFirst: jest.fn().mockResolvedValue(null),
       findUnique: jest.fn().mockResolvedValue(null),
     };
@@ -33,7 +37,10 @@ describe('ProductVariantService', () => {
 
   it('restores a soft-deleted size instead of failing on the unique constraint', async () => {
     const { service, prisma, variantDelegate } = setup();
-    prisma.extended.productVariant.findUnique.mockResolvedValue({ id: 'old', deletedAt: new Date() });
+    prisma.extended.productVariant.findUnique.mockResolvedValue({
+      id: 'old',
+      deletedAt: new Date(),
+    });
 
     const result = await service.createProductVariant(
       { productColorId, size: 'S', price: 100, stock: 3 },
@@ -50,17 +57,26 @@ describe('ProductVariantService', () => {
 
   it('rejects a size that already exists and is active', async () => {
     const { service, prisma } = setup();
-    prisma.extended.productVariant.findUnique.mockResolvedValue({ id: 'live', deletedAt: null });
+    prisma.extended.productVariant.findUnique.mockResolvedValue({
+      id: 'live',
+      deletedAt: null,
+    });
 
     await expect(
-      service.createProductVariant({ productColorId, size: 'S', price: 100, stock: 3 }, vendorId),
+      service.createProductVariant(
+        { productColorId, size: 'S', price: 100, stock: 3 },
+        vendorId,
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('creates a new variant when the size was never used', async () => {
     const { service, variantDelegate } = setup();
 
-    await service.createProductVariant({ productColorId, size: 'XL', price: 50, stock: 1 }, vendorId);
+    await service.createProductVariant(
+      { productColorId, size: 'XL', price: 50, stock: 1 },
+      vendorId,
+    );
 
     expect(variantDelegate.create).toHaveBeenCalledTimes(1);
   });

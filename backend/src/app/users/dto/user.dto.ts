@@ -16,7 +16,11 @@ export class CreateUserDto extends createZodDto(
   z.object({
     fullName: z.string().trim().min(1, 'Họ tên không được để trống').max(255),
     email: z.email('Email không hợp lệ').max(255),
-    password: z.string().min(6, 'Mật khẩu tối thiểu 6 ký tự').max(255).optional(),
+    password: z
+      .string()
+      .min(6, 'Mật khẩu tối thiểu 6 ký tự')
+      .max(255)
+      .optional(),
     phone: z.string().max(255).optional().nullable(),
     avatarUrl: z.string().max(2048).optional().nullable(),
     address: z.string().max(500).optional().nullable(),

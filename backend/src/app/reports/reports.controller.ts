@@ -1,6 +1,5 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 
-
 import { User } from 'src/common/decorators/user.decorator';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { Roles } from 'src/common/guards/access-control/roles.decorator';
@@ -11,7 +10,7 @@ import { ReportsService } from './reports.service';
 
 @Controller()
 export class ReportsController {
-  constructor(private readonly reportsService: ReportsService) { }
+  constructor(private readonly reportsService: ReportsService) {}
 
   @Get('admin/reports/finance-config')
   @Roles('admin')
@@ -34,9 +33,7 @@ export class ReportsController {
 
   @Get('admin/reports/analytics')
   @Roles('admin')
-  adminAnalytics(
-    @Query() query: AnalyticsReportQueryDto,
-  ) {
+  adminAnalytics(@Query() query: AnalyticsReportQueryDto) {
     return this.reportsService.analyticsOverview(query);
   }
 
@@ -50,9 +47,15 @@ export class ReportsController {
   }
 
   @Get('admin/reports/customer-analytics')
-  @Roles('admin', 'employee')
+  @Roles('admin')
   customerAnalytics(
-    @Query() query: { page?: number; itemPerPage?: number; search?: string; ageGroup?: string },
+    @Query()
+    query: {
+      page?: number;
+      itemPerPage?: number;
+      search?: string;
+      ageGroup?: string;
+    },
   ) {
     return this.reportsService.customerDemographicsAndPreferences(query);
   }

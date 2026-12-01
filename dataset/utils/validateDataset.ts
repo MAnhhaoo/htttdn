@@ -8,8 +8,11 @@ export function generateValidationSql(): string {
 -- Run these in pgAdmin 4 after importing seed.sql
 -- ============================================================
 
--- 1. Users by role
-SELECT "role", COUNT(*) AS count FROM "User" WHERE "deletedAt" IS NULL GROUP BY "role" ORDER BY "role";
+-- 1. Accounts by role table
+SELECT 'admin' AS role, COUNT(*) AS count FROM "Admin" WHERE "deletedAt" IS NULL
+UNION ALL SELECT 'employee', COUNT(*) FROM "Employee" WHERE "deletedAt" IS NULL
+UNION ALL SELECT 'vendor', COUNT(*) FROM "Vendor" WHERE "deletedAt" IS NULL
+UNION ALL SELECT 'client', COUNT(*) FROM "Client" WHERE "deletedAt" IS NULL;
 
 -- 2. Products by category
 SELECT c."name" AS category, COUNT(p."id") AS products
@@ -17,9 +20,9 @@ FROM "Category" c LEFT JOIN "Product" p ON p."categoryId" = c."id" AND p."delete
 WHERE c."deletedAt" IS NULL GROUP BY c."name" ORDER BY products DESC;
 
 -- 3. Products by vendor
-SELECT u."fullName" AS vendor, COUNT(p."id") AS products
-FROM "User" u LEFT JOIN "Product" p ON p."vendorId" = u."id" AND p."deletedAt" IS NULL
-WHERE u."role" = 'vendor' GROUP BY u."fullName" ORDER BY products DESC;
+SELECT v."storeName" AS vendor, COUNT(p."id") AS products
+FROM "Vendor" v LEFT JOIN "Product" p ON p."vendorId" = v."id" AND p."deletedAt" IS NULL
+WHERE v."deletedAt" IS NULL GROUP BY v."storeName" ORDER BY products DESC;
 
 -- 4. Product colors count
 SELECT COUNT(*) AS total_colors FROM "ProductColor" WHERE "deletedAt" IS NULL;
@@ -45,8 +48,13 @@ JOIN "OrderDetail" od ON od."id" = r."orderDetailId"
 JOIN "Order" o ON o."id" = od."orderId"
 WHERE o."status" != 'completed';
 
--- 10. Duplicate emails (should return 0)
-SELECT "email", COUNT(*) FROM "User" GROUP BY "email" HAVING COUNT(*) > 1;
+-- 10. Duplicate emails across account tables (should return 0)
+SELECT email, COUNT(*) FROM (
+  SELECT "email" FROM "Admin"
+  UNION ALL SELECT "email" FROM "Employee"
+  UNION ALL SELECT "email" FROM "Vendor"
+  UNION ALL SELECT "email" FROM "Client"
+) AS all_accounts GROUP BY email HAVING COUNT(*) > 1;
 
 -- 11. Duplicate product slugs (should return 0)
 SELECT "slug", COUNT(*) FROM "Product" GROUP BY "slug" HAVING COUNT(*) > 1;
@@ -66,8 +74,8 @@ SELECT pc."id" FROM "ProductColor" pc LEFT JOIN "Product" p ON p."id" = pc."prod
 -- 16. Invalid foreign keys — ProductVariants referencing non-existent colors
 SELECT pv."id" FROM "ProductVariant" pv LEFT JOIN "ProductColor" pc ON pc."id" = pv."productColorId" WHERE pc."id" IS NULL;
 
--- 17. Invalid foreign keys — Orders referencing non-existent users
-SELECT o."id" FROM "Order" o LEFT JOIN "User" u ON u."id" = o."userId" WHERE u."id" IS NULL;
+-- 17. Invalid foreign keys — Orders referencing non-existent clients
+SELECT o."id" FROM "Order" o LEFT JOIN "Client" c ON c."id" = o."clientId" WHERE c."id" IS NULL;
 
 -- 18. Invalid stock (negative values — should return 0)
 SELECT COUNT(*) AS negative_stock FROM "ProductVariant" WHERE "stock" < 0;

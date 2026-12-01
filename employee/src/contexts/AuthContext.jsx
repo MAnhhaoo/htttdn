@@ -9,16 +9,16 @@ export const AuthProvider = ({ children }) => {
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch (e) {
+      } catch {
         return null;
       }
     }
     return null;
   });
-  const [token, setToken] = useState(() => localStorage.getItem('employee_token') || null);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
+    localStorage.removeItem('employee_token');
     if (user) {
       localStorage.setItem('employee_user', JSON.stringify(user));
     } else {
@@ -27,39 +27,33 @@ export const AuthProvider = ({ children }) => {
   }, [user]);
 
   useEffect(() => {
-    if (token) {
-      localStorage.setItem('employee_token', token);
-    } else {
-      localStorage.removeItem('employee_token');
-    }
-  }, [token]);
+    const handleUnauthorized = () => {
+      setUser(null);
+    };
+    window.addEventListener('miva:employee-unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('miva:employee-unauthorized', handleUnauthorized);
+  }, []);
 
-  // Verify and fetch profile on app start if token exists
+  // Verify httpOnly cookie session and fetch fresh profile on app start
   useEffect(() => {
-    if (!token) return;
-    authApi.me()
+    authApi
+      .me()
       .then((profile) => {
         if (profile) {
           setUser(profile);
         }
       })
-      .catch((err) => {
-        console.warn('Phiên đăng nhập hết hạn hoặc chưa xác thực:', err.message);
+      .catch(() => {
+        setUser(null);
       });
-  }, [token]);
+  }, []);
 
   const login = async (email, password) => {
     setIsLoading(true);
     try {
-      // Real API authentication with NestJS + PostgreSQL
-      const tokens = await authApi.login(email, password);
-      const accessToken = tokens.accessToken || tokens.data?.accessToken;
-      if (accessToken) {
-        setToken(accessToken);
-        localStorage.setItem('employee_token', accessToken);
-      }
+      await authApi.login(email, password);
 
-      // Fetch fresh authenticated profile from DB
+      // Fetch fresh authenticated profile from DB via httpOnly cookie
       const profile = await authApi.me();
       setUser(profile);
       setIsLoading(false);
@@ -77,11 +71,10 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     try {
       await authApi.logout();
-    } catch (e) {
+    } catch {
       // ignore
     }
     setUser(null);
-    setToken(null);
     localStorage.removeItem('employee_user');
     localStorage.removeItem('employee_token');
   };
@@ -90,7 +83,6 @@ export const AuthProvider = ({ children }) => {
     <AuthContext.Provider
       value={{
         user,
-        token,
         isAuthenticated: !!user,
         isLoading,
         login,

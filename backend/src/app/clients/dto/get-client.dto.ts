@@ -8,6 +8,8 @@ const GetClientsPaginationSchema = PaginationQuerySchema.extend({
   status: UserStatusSchema.optional(),
 }).strict();
 
-class GetClientsPaginationDto extends createZodDto(GetClientsPaginationSchema) {}
+class GetClientsPaginationDto extends createZodDto(
+  GetClientsPaginationSchema,
+) {}
 
 export { GetClientsPaginationDto };

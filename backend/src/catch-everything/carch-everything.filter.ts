@@ -29,7 +29,10 @@ function mapPrismaError(
             : 'Dữ liệu đã tồn tại (trùng giá trị duy nhất)',
         };
       case 'P2025':
-        return { status: HttpStatus.NOT_FOUND, message: 'Không tìm thấy dữ liệu' };
+        return {
+          status: HttpStatus.NOT_FOUND,
+          message: 'Không tìm thấy dữ liệu',
+        };
       case 'P2003':
         return {
           status: HttpStatus.CONFLICT,
@@ -38,7 +41,8 @@ function mapPrismaError(
       case 'P2034':
         return {
           status: HttpStatus.CONFLICT,
-          message: 'Dữ liệu vừa được cập nhật bởi thao tác khác, vui lòng thử lại',
+          message:
+            'Dữ liệu vừa được cập nhật bởi thao tác khác, vui lòng thử lại',
         };
       case 'P2000':
       case 'P2006':
@@ -46,7 +50,10 @@ function mapPrismaError(
       case 'P2011':
       case 'P2012':
       case 'P2023':
-        return { status: HttpStatus.BAD_REQUEST, message: 'Dữ liệu không hợp lệ' };
+        return {
+          status: HttpStatus.BAD_REQUEST,
+          message: 'Dữ liệu không hợp lệ',
+        };
       default:
         return null;
     }
@@ -99,7 +106,9 @@ export class CatchEverythingFilter implements ExceptionFilter {
       } else {
         // Lỗi không xác định: ghi log đầy đủ, chỉ trả thông báo chung cho client
         this.logger.error(exception?.message ?? exception, exception?.stack);
-        exceptionValue.exceptions = [{ message: 'Lỗi hệ thống, vui lòng thử lại sau' }];
+        exceptionValue.exceptions = [
+          { message: 'Lỗi hệ thống, vui lòng thử lại sau' },
+        ];
       }
     }
 
