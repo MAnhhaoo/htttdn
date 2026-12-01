@@ -16,4 +16,8 @@ export const orderService = {
   cancelOrder: async (id, note) => {
     return await apiClient.patch(`/orders/${id}/status`, { status: 'cancelled', note });
   },
+
+  requestRefund: async (id, reason) => {
+    return await apiClient.post(`/orders/${id}/refund-request`, { reason });
+  },
 };

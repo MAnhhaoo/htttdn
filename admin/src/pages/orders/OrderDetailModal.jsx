@@ -11,7 +11,7 @@ import {
   getShipmentBadgeVariant,
   getShipmentStatusText,
 } from '../../utils/orderHelpers';
-import { ordersApi, employeesApi } from '../../api';
+import { ordersApi, employeesApi, shippingApi } from '../../api';
 import { 
   AlertTriangle, 
   CheckCircle2, 
@@ -37,6 +37,8 @@ import {
 export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onStatusChange, onOrderUpdated, inline = false }) {
   // Assignment Modal State
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [assignMode, setAssignMode] = useState('all'); // 'all' | 'handling' | 'shipping' | 'shipment'
+  const [targetShipment, setTargetShipment] = useState(null);
   const [employees, setEmployees] = useState([]);
   const [loadingEmployees, setLoadingEmployees] = useState(false);
   const [selectedEmpId, setSelectedEmpId] = useState('');
@@ -143,7 +145,9 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
   } = categorizeEmployeesByDepartment(employees);
 
   // Open Assign Modal and fetch real employees
-  const handleOpenAssignModal = async (defaultEmpId) => {
+  const handleOpenAssignModal = async (defaultEmpId, mode = 'all', shipment = null) => {
+    setAssignMode(mode);
+    setTargetShipment(shipment);
     setIsAssignModalOpen(true);
     setAssignNote('');
     setSelectedEmpId(defaultEmpId || assignedShipper?.id || assignedHandling?.id || assignedException?.id || '');
@@ -170,6 +174,20 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
     }
     try {
       setAssigning(true);
+      if (assignMode === 'shipment' && targetShipment) {
+        await shippingApi.assignCarrier(targetShipment.id, {
+          carrierId: selectedEmpId,
+          carrierType: 'employee',
+        });
+        const refreshed = await ordersApi.getOrder(order.id);
+        alert('Phân công bưu tá cho kiện hàng thành công!');
+        setIsAssignModalOpen(false);
+        if (onOrderUpdated) {
+          onOrderUpdated(refreshed.data || refreshed, { syncHandlingAllSiblings: false });
+        }
+        return;
+      }
+
       const chosenEmp = employees.find((emp) => emp.id === selectedEmpId);
       const isHandlingEmp =
         (chosenEmp?.department || '').toLowerCase().includes('điều phối') ||
@@ -556,7 +574,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                   <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => handleOpenAssignModal(assignedHandling?.id)}
+                      onClick={() => handleOpenAssignModal(assignedHandling?.id, 'handling')}
                       disabled={assigning}
                       className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 hover:underline inline-flex items-center gap-1"
                       title="Đổi điều phối viên dùng chung cho cả đơn hàng"
@@ -623,7 +641,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                 <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleOpenAssignModal(assignedShipper?.id)}
+                    onClick={() => handleOpenAssignModal(assignedShipper?.id, 'shipping')}
                     disabled={assigning}
                     className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
                     title="Admin chỉnh lại bưu tá giao nhận phụ trách đơn này"
@@ -716,8 +734,20 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                         </p>
                       )}
                     </div>
-                    <div className="text-xs text-slate-400 md:text-right">
-                      Cập nhật: {formatDate(shipment.updatedAt || shipment.createdAt)}
+                    <div className="text-xs text-slate-400 md:text-right flex flex-col md:items-end gap-1.5">
+                      <span>Cập nhật: {formatDate(shipment.updatedAt || shipment.createdAt)}</span>
+                      {order.status !== 'completed' && order.status !== 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAssignModal(shipment.carrier?.id || shipment.carrierId, 'shipment', shipment)}
+                          disabled={assigning}
+                          className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                          title="Phân công hoặc đổi bưu tá riêng cho kiện hàng này"
+                        >
+                          <UserCheck className="w-3 h-3" />
+                          {shipment.carrier ? 'Đổi bưu tá kiện này' : 'Phân công bưu tá'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1037,13 +1067,17 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
             </div>
 
             <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl p-3 text-xs text-blue-800 dark:text-blue-300 space-y-1">
-              <p className="font-semibold" title={fullOrderCode}>Mã đơn: #{shortOrderCode}</p>
+              <p className="font-semibold" title={fullOrderCode}>
+                {assignMode === 'shipment' && targetShipment
+                  ? `Kiện hàng: ${targetShipment.trackingNumber || `SP-${targetShipment.id.slice(0, 8)}`} (Đơn #${shortOrderCode})`
+                  : `Mã đơn: #${shortOrderCode}`}
+              </p>
               <p className="text-[11px] text-blue-600 dark:text-blue-400">
                 Người nhận: {order.receiverName || order.client?.fullName} • {order.receiverPhone || ''}
               </p>
               {isMergedGroup && (
                 <p className="text-[11px] text-indigo-700 dark:text-indigo-300 font-medium">
-                  * Lưu ý: Ban Điều phối &amp; Vendor sẽ áp dụng chung cho cả {subOrders.length} đơn con; Bưu tá chỉ áp dụng cho Đơn #{selectedSubIndex + 1}.
+                  * Lưu ý: Ban Điều phối &amp; Vendor sẽ áp dụng chung cho cả {subOrders.length} đơn con; Bưu tá áp dụng riêng cho từng kiện / Đơn #{selectedSubIndex + 1}.
                 </p>
               )}
             </div>
@@ -1122,7 +1156,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                   >
                     <option value="">-- Chọn nhân viên phụ trách --</option>
                     
-                    {handlingEmployees.length > 0 && (
+                    {(assignMode === 'all' || assignMode === 'handling') && handlingEmployees.length > 0 && (
                       <optgroup label={`📋 BỘ PHẬN ĐIỀU PHỐI & LIÊN KẾT VENDOR (${handlingEmployees.length})`}>
                         {handlingEmployees.map((emp) => (
                           <option key={emp.id} value={emp.id}>
@@ -1132,7 +1166,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                       </optgroup>
                     )}
 
-                    {shippingEmployees.length > 0 && (
+                    {(assignMode === 'all' || assignMode === 'shipping' || assignMode === 'shipment') && shippingEmployees.length > 0 && (
                       <optgroup label={`🚚 PHÒNG VẬN CHUYỂN & GIAO NHẬN (${shippingEmployees.length})`}>
                         {shippingEmployees.map((emp) => (
                           <option key={emp.id} value={emp.id}>
@@ -1142,7 +1176,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                       </optgroup>
                     )}
 
-                    {exceptionEmployees.length > 0 && (
+                    {assignMode === 'all' && exceptionEmployees.length > 0 && (
                       <optgroup label={`🛡️ BỘ PHẬN XỬ LÝ SỰ CỐ & NGOẠI LỆ ĐƠN (${exceptionEmployees.length})`}>
                         {exceptionEmployees.map((emp) => (
                           <option key={emp.id} value={emp.id}>
@@ -1152,7 +1186,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                       </optgroup>
                     )}
 
-                    {otherEmployees.length > 0 && (
+                    {assignMode === 'all' && otherEmployees.length > 0 && (
                       <optgroup label={`🏢 CÁC NHÂN VIÊN KHÁC (${otherEmployees.length})`}>
                         {otherEmployees.map((emp) => (
                           <option key={emp.id} value={emp.id}>

@@ -1,7 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import {
-  LayoutDashboard,
   Package,
   ShoppingCart,
   Boxes,
@@ -15,7 +14,6 @@ import {
 } from 'lucide-react';
 
 const navItems = [
-  { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { name: 'Analytics', path: '/analytics', icon: LineChart },
   { name: 'My Products', path: '/products', icon: Package },
   { name: 'Orders', path: '/orders', icon: ShoppingCart },

@@ -57,6 +57,9 @@ export const ordersApi = {
   updateStatus: async (id, { status, note }) => {
     return axiosClient.patch(`/orders/${id}/status`, { status, note });
   },
+  decideRefund: async (id, { action, note }) => {
+    return axiosClient.post(`/orders/${id}/refund-decision`, { action, note });
+  },
 };
 
 export const profileApi = {

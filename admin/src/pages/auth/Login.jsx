@@ -23,7 +23,7 @@ export default function AdminLogin() {
 
   // Nếu đã đăng nhập, redirect về dashboard
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/analytics" replace />;
   }
 
   const handleSubmit = async (e) => {
@@ -33,7 +33,7 @@ export default function AdminLogin() {
 
     try {
       await login(formData.email, formData.password);
-      navigate('/dashboard');
+      navigate('/analytics');
     } catch (err) {
       const message = err.response?.data?.message || 'Đăng nhập thất bại. Vui lòng thử lại.';
       setError(message);

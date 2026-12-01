@@ -19,7 +19,7 @@ export default function VendorLogin() {
     setIsLoading(true);
     try {
       await login(formData);
-      navigate('/dashboard');
+      navigate('/analytics');
     } catch (err) {
       const msg = err.response?.data?.errors?.[0]?.message || err.response?.data?.message;
       if (Array.isArray(msg)) {

@@ -255,6 +255,7 @@ const AppContent = () => {
         onOpenReject={(o) => setRejectOrder(o)}
         onOpenTransfer={(o) => setTransferOrder(o)}
         onOpenException={(o) => setExceptionOrder(o)}
+        onRefundHandled={fetchRealOrders}
       />
 
       <ConfirmOrderModal

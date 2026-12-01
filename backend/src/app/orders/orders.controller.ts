@@ -117,4 +117,24 @@ export class OrdersController {
   ) {
     return this.ordersService.updateStatus(id, dto, user);
   }
+
+  @Post(':id/refund-request')
+  @Roles('client')
+  requestRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { reason?: string },
+    @User() user: UserInfo,
+  ) {
+    return this.ordersService.requestRefund(id, body?.reason, user);
+  }
+
+  @Post(':id/refund-decision')
+  @Roles('employee', 'admin')
+  decideRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { action: 'approve' | 'reject'; note?: string },
+    @User() user: UserInfo,
+  ) {
+    return this.ordersService.decideRefundRequest(id, body, user);
+  }
 }

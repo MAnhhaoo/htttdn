@@ -8,7 +8,7 @@ export function Badge({ children, variant = 'info', className = '' }) {
   };
 
   return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${variants[variant]} ${className}`}>
+    <span className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-semibold ${variants[variant]} ${className}`}>
       {children}
     </span>
   );

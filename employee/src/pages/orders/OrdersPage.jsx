@@ -89,6 +89,7 @@ export const OrdersPage = ({
       const params = {
         page,
         itemPerPage: pageSize,
+        sortOrder: 'desc',
         ...(currentTab !== 'all' ? { status: currentTab } : {}),
         ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
       };
@@ -174,7 +175,7 @@ export const OrdersPage = ({
       }
 
       return true;
-    });
+    }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }, [orders, onlyExceptions, onlyMyScope, onlyMyAssigned, user]);
 
   // Statistics from server counts or fallback
@@ -415,9 +416,23 @@ export const OrdersPage = ({
 
                       {/* Status */}
                       <td className="py-3.5 px-4 text-center">
-                        <span className={`inline-block px-2.5 py-1 text-[11px] font-bold rounded-full border ${statusBadge.class}`}>
-                          {statusBadge.label}
-                        </span>
+                        <div className="flex flex-col items-center gap-1">
+                          <span className={`inline-block px-2.5 py-1 text-[11px] font-bold rounded-full border ${statusBadge.class}`}>
+                            {statusBadge.label}
+                          </span>
+                          {order.refundRequest?.status === 'pending' && (
+                            <span className="inline-block px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                              {order.refundRequest.type === 'cancel_refund'
+                                ? 'YC hủy & hoàn tiền'
+                                : 'YC hoàn tiền'}
+                            </span>
+                          )}
+                          {order.paymentStatus === 'refunded' && (
+                            <span className="inline-block px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
+                              Đã hoàn tiền
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Vendor */}
@@ -571,29 +586,31 @@ export const OrdersPage = ({
 
           {/* Quick Page Numbers */}
           <div className="flex items-center space-x-1">
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              let pageNum = i + 1;
-              if (totalPages > 5 && page > 3) {
-                pageNum = page - 2 + i;
-                if (pageNum > totalPages) pageNum = totalPages - 4 + i;
-              }
-              return (
-                <button
-                  key={pageNum}
-                  onClick={() => {
-                    setPage(pageNum);
-                    setSearchParams(currentTab === 'all' ? { page: String(pageNum) } : { status: currentTab, page: String(pageNum) });
-                  }}
-                  className={`w-8 h-8 rounded-xl text-xs font-bold transition ${
-                    page === pageNum
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {pageNum}
-                </button>
-              );
-            })}
+            {(() => {
+              const maxVisible = Math.min(5, totalPages);
+              const startPage = totalPages <= 5
+                ? 1
+                : Math.max(1, Math.min(page - 2, totalPages - 4));
+              return Array.from({ length: maxVisible }, (_, i) => {
+                const pageNum = startPage + i;
+                return (
+                  <button
+                    key={pageNum}
+                    onClick={() => {
+                      setPage(pageNum);
+                      setSearchParams(currentTab === 'all' ? { page: String(pageNum) } : { status: currentTab, page: String(pageNum) });
+                    }}
+                    className={`w-8 h-8 rounded-xl text-xs font-bold transition ${
+                      page === pageNum
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              });
+            })()}
           </div>
 
           <button
