@@ -3,7 +3,6 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import RealtimeBridge from './realtime/RealtimeBridge';
 import DashboardLayout from './components/layout/DashboardLayout';
-import Dashboard from './pages/dashboard/Dashboard';
 import ProductManagement from './pages/products/ProductManagement';
 import OrderManagement from './pages/orders/OrderManagement';
 import OrderFulfillmentPage from './pages/orders/OrderFulfillmentPage';
@@ -27,7 +26,7 @@ function App() {
         <Route path="/register" element={<Register />} />
 
         <Route element={<DashboardLayout />}>
-          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/dashboard" element={<Navigate to="/analytics" replace />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/products" element={<ProductManagement />} />
           <Route path="/orders" element={<OrderManagement />} />

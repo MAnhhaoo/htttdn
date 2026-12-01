@@ -37,11 +37,11 @@ const productRelations = {
   },
   colors: {
     where: { deletedAt: null },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     include: {
       variants: {
         where: { deletedAt: null },
-        orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
+        orderBy: [{ price: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       },
     },
   },

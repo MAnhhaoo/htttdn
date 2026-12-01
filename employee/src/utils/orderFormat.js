@@ -100,6 +100,44 @@ export const formatOrder = (item) => {
     assignedVendor: assignedVendor,
     vendorSlaDeadline: assignedVendor?.slaDeadline || null,
     shipments: item.shipments || [],
+    refundRequest: (() => {
+      let pending = null;
+      let decision = null;
+      for (const h of item.statusHistory || []) {
+        const note = h.note || '';
+        if (note.startsWith('[YÊU CẦU HỦY & HOÀN TIỀN]')) {
+          pending = {
+            status: 'pending',
+            type: 'cancel_refund',
+            reason: note.replace('[YÊU CẦU HỦY & HOÀN TIỀN]', '').trim(),
+            requestedAt: h.createdAt,
+          };
+          decision = null;
+        } else if (note.startsWith('[YÊU CẦU HOÀN TIỀN]')) {
+          pending = {
+            status: 'pending',
+            type: 'refund',
+            reason: note.replace('[YÊU CẦU HOÀN TIỀN]', '').trim(),
+            requestedAt: h.createdAt,
+          };
+          decision = null;
+        } else if (
+          note.startsWith('[CHẤP NHẬN HỦY & HOÀN TIỀN]') ||
+          note.startsWith('[CHẤP NHẬN HOÀN TIỀN]')
+        ) {
+          decision = { status: 'approved', note, decidedAt: h.createdAt };
+          pending = null;
+        } else if (note.startsWith('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]')) {
+          decision = {
+            status: 'rejected',
+            note: note.replace('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]', '').trim(),
+            decidedAt: h.createdAt,
+          };
+          pending = null;
+        }
+      }
+      return pending || decision;
+    })(),
     handlingEmployee:
       item.statusHistory?.find(
         (h) => h.employee && h.employee?.department?.includes('Điều phối'),

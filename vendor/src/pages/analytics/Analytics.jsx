@@ -12,6 +12,15 @@ export default function Analytics() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState('7d');
+  const [startDate, setStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  const [endDate, setEndDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
   
   const [allVendorOrders, setAllVendorOrders] = useState([]);
   const [allProducts, setAllProducts] = useState([]);
@@ -92,16 +101,33 @@ export default function Analytics() {
       '1m': { days: 30, type: 'day' },
       '6m': { months: 6, type: 'month' },
       '1y': { months: 12, type: 'month' },
-      'all': { months: 12, type: 'month' }
+      'all': { months: 12, type: 'month' },
+      'custom': { type: 'custom' }
     };
     const config = rangeConfig[timeRange] || rangeConfig['7d'];
     const chartDataMap = new Map();
+    const toLocalDateKey = (dateObj) =>
+      `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
     
-    if (config.type === 'day') {
+    if (config.type === 'custom') {
+      const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date();
+      const end = endDate ? new Date(`${endDate}T00:00:00`) : new Date();
+      if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && start <= end) {
+        const cursor = new Date(start);
+        let guard = 0;
+        while (cursor <= end && guard < 366) {
+          const dateStr = toLocalDateKey(cursor);
+          const name = `${cursor.getDate()}/${cursor.getMonth() + 1}`;
+          chartDataMap.set(dateStr, { name, revenue: 0, orderIds: new Set(), matchKey: dateStr });
+          cursor.setDate(cursor.getDate() + 1);
+          guard++;
+        }
+      }
+    } else if (config.type === 'day') {
       for (let i = config.days - 1; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().split('T')[0];
+        const dateStr = toLocalDateKey(d);
         const name = config.days === 7 ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] : `${d.getDate()}/${d.getMonth()+1}`;
         chartDataMap.set(dateStr, { name, revenue: 0, orderIds: new Set(), matchKey: dateStr });
       }
@@ -120,8 +146,8 @@ export default function Analytics() {
     allVendorOrders.forEach(od => {
       const orderDate = new Date(od.order.createdAt);
       let matchKey = '';
-      if (config.type === 'day') {
-        matchKey = orderDate.toISOString().split('T')[0];
+      if (config.type === 'day' || config.type === 'custom') {
+        matchKey = toLocalDateKey(orderDate);
       } else {
         matchKey = `${orderDate.getFullYear()}-${String(orderDate.getMonth() + 1).padStart(2, '0')}`;
       }
@@ -192,7 +218,7 @@ export default function Analytics() {
       revenueData: revData,
       topProductsData: topProds
     };
-  }, [allProducts, allVendorOrders, allReviews, timeRange]);
+  }, [allProducts, allVendorOrders, allReviews, timeRange, startDate, endDate]);
 
   if (loading) {
     return (
@@ -235,17 +261,41 @@ export default function Analytics() {
         <div className="lg:col-span-2 bg-white dark:bg-slate-900 transition-colors p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
             <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Revenue & Orders</h3>
-            <select 
-              value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value)}
-              className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="7d">7 ngày qua</option>
-              <option value="1m">1 tháng trước</option>
-              <option value="6m">6 tháng trước</option>
-              <option value="1y">1 năm trước</option>
-              <option value="all">Toàn thời gian</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              {timeRange === 'custom' && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    type="date"
+                    value={startDate}
+                    max={endDate || undefined}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500"
+                    aria-label="Từ ngày"
+                  />
+                  <span className="text-slate-400">→</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    min={startDate || undefined}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500"
+                    aria-label="Đến ngày"
+                  />
+                </div>
+              )}
+              <select 
+                value={timeRange}
+                onChange={(e) => setTimeRange(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="7d">7 ngày qua</option>
+                <option value="1m">1 tháng trước</option>
+                <option value="6m">6 tháng trước</option>
+                <option value="1y">1 năm trước</option>
+                <option value="all">Toàn thời gian</option>
+                <option value="custom">Tùy chọn ngày (Từ - Đến)</option>
+              </select>
+            </div>
           </div>
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">

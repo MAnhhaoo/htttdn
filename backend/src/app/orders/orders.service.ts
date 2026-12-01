@@ -1615,12 +1615,32 @@ export class OrdersService {
       }
     }
     if (user.role === 'client') {
-      if (
-        dto.status !== OrderStatus.cancelled ||
-        current.status !== OrderStatus.pending
-      ) {
+      if (dto.status === OrderStatus.cancelled) {
+        if (current.status === OrderStatus.shipping) {
+          throw new BadRequestException(
+            'Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng',
+          );
+        }
+        if (current.status === OrderStatus.completed) {
+          throw new BadRequestException(
+            'Đơn hàng đã giao thành công, vui lòng gửi yêu cầu hoàn tiền',
+          );
+        }
+        if (
+          current.status !== OrderStatus.pending &&
+          current.status !== OrderStatus.confirmed &&
+          current.status !== OrderStatus.processing
+        ) {
+          throw new ForbiddenException(
+            'Không thể hủy đơn hàng ở trạng thái hiện tại',
+          );
+        }
+        if (current.payment?.status === PaymentStatus.paid) {
+          return this.submitPrepaidCancelRequest(current, dto.note, user);
+        }
+      } else {
         throw new ForbiddenException(
-          'Khách hàng chỉ được hủy đơn đang chờ xác nhận',
+          'Khách hàng chỉ được phép hủy đơn hàng chưa vận chuyển',
         );
       }
     }
@@ -2097,6 +2117,349 @@ export class OrdersService {
   /**
    * Kích hoạt khảo sát sau khi đơn hàng hoàn tất (dùng chung cho cả OrdersService và ShippingService).
    */
+  private extractCancelRefundRequest(statusHistory: any[] = []) {
+    let pendingRequest: {
+      type: 'cancel_refund' | 'refund';
+      reason: string;
+      requestedAt: Date;
+    } | null = null;
+    let lastDecision: {
+      status: 'approved' | 'rejected';
+      note: string;
+      decidedAt: Date;
+    } | null = null;
+
+    for (const h of statusHistory || []) {
+      const note = h.note || '';
+      if (note.startsWith('[YÊU CẦU HỦY & HOÀN TIỀN]')) {
+        pendingRequest = {
+          type: 'cancel_refund',
+          reason: note.replace('[YÊU CẦU HỦY & HOÀN TIỀN]', '').trim(),
+          requestedAt: h.createdAt,
+        };
+        lastDecision = null;
+      } else if (note.startsWith('[YÊU CẦU HOÀN TIỀN]')) {
+        pendingRequest = {
+          type: 'refund',
+          reason: note.replace('[YÊU CẦU HOÀN TIỀN]', '').trim(),
+          requestedAt: h.createdAt,
+        };
+        lastDecision = null;
+      } else if (
+        note.startsWith('[CHẤP NHẬN HỦY & HOÀN TIỀN]') ||
+        note.startsWith('[CHẤP NHẬN HOÀN TIỀN]')
+      ) {
+        lastDecision = {
+          status: 'approved',
+          note: note
+            .replace('[CHẤP NHẬN HỦY & HOÀN TIỀN]', '')
+            .replace('[CHẤP NHẬN HOÀN TIỀN]', '')
+            .trim(),
+          decidedAt: h.createdAt,
+        };
+        pendingRequest = null;
+      } else if (note.startsWith('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]')) {
+        lastDecision = {
+          status: 'rejected',
+          note: note.replace('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]', '').trim(),
+          decidedAt: h.createdAt,
+        };
+        pendingRequest = null;
+      }
+    }
+
+    if (pendingRequest) {
+      return { status: 'pending' as const, ...pendingRequest };
+    }
+    if (lastDecision) {
+      return lastDecision;
+    }
+    return null;
+  }
+
+  private findHandlingCoordinatorId(order: any): string | null {
+    const history = [...(order.statusHistory || [])].reverse();
+    const found = history.find(
+      (h) =>
+        h.employee &&
+        (h.employee.department?.toLowerCase().includes('điều phối') ||
+          h.employee.department?.toLowerCase().includes('vendor')),
+    );
+    return found?.employee?.id || found?.employeeId || null;
+  }
+
+  private async submitPrepaidCancelRequest(
+    current: any,
+    reason: string | undefined,
+    user: UserInfo,
+  ) {
+    const existingReq = this.extractCancelRefundRequest(current.statusHistory);
+    if (existingReq?.status === 'pending') {
+      throw new BadRequestException(
+        'Yêu cầu hủy đơn & hoàn tiền đã được gửi và đang chờ nhân viên điều phối xử lý',
+      );
+    }
+
+    const updated = await this.prisma.extendedTransaction(async (tx) => {
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: current.id,
+          clientId: user.userID,
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: `[YÊU CẦU HỦY & HOÀN TIỀN] ${reason?.trim() || 'Khách hàng yêu cầu hủy đơn đã thanh toán trước'}`,
+        },
+      });
+      return tx.order.findUniqueOrThrow({
+        where: { id: current.id },
+        include: orderInclude,
+      });
+    });
+
+    this.emitOrder(updated, 'order:updated');
+    const coordinatorId = this.findHandlingCoordinatorId(updated);
+    if (coordinatorId) {
+      this.realtime.emitToUser(coordinatorId, 'order:updated', {
+        orderId: updated.id,
+        orderCode: updated.orderCode,
+        type: 'cancel_refund_requested',
+      });
+    }
+
+    return {
+      requested: true,
+      type: 'cancel_refund',
+      message:
+        'Đã gửi yêu cầu hủy đơn & hoàn tiền tới nhân viên điều phối phụ trách.',
+      order: updated,
+    };
+  }
+
+  async requestRefund(
+    id: string,
+    reason: string | undefined,
+    user: UserInfo,
+  ) {
+    const current = await this.prisma.extended.order.findUnique({
+      where: { id },
+      include: orderInclude,
+    });
+    if (!current || current.clientId !== user.userID) {
+      throw new NotFoundException('Đơn hàng không tồn tại');
+    }
+    if (current.status !== OrderStatus.completed) {
+      throw new BadRequestException(
+        'Chỉ có thể gửi yêu cầu hoàn tiền cho đơn hàng đã giao thành công',
+      );
+    }
+    if (current.payment?.status === PaymentStatus.refunded) {
+      throw new BadRequestException('Đơn hàng này đã được hoàn tiền trước đó');
+    }
+    if (current.payment?.status !== PaymentStatus.paid) {
+      throw new BadRequestException('Đơn hàng chưa ghi nhận thanh toán');
+    }
+    const existingReq = this.extractCancelRefundRequest(current.statusHistory);
+    if (existingReq?.status === 'pending') {
+      throw new BadRequestException(
+        'Yêu cầu hoàn tiền đã được gửi và đang chờ nhân viên điều phối xử lý',
+      );
+    }
+
+    const updated = await this.prisma.extendedTransaction(async (tx) => {
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: id,
+          clientId: user.userID,
+          fromStatus: OrderStatus.completed,
+          toStatus: OrderStatus.completed,
+          note: `[YÊU CẦU HOÀN TIỀN] ${reason?.trim() || 'Khách hàng yêu cầu hoàn tiền sau khi nhận hàng'}`,
+        },
+      });
+      return tx.order.findUniqueOrThrow({
+        where: { id },
+        include: orderInclude,
+      });
+    });
+
+    this.emitOrder(updated, 'order:updated');
+    const coordinatorId = this.findHandlingCoordinatorId(updated);
+    if (coordinatorId) {
+      this.realtime.emitToUser(coordinatorId, 'order:updated', {
+        orderId: updated.id,
+        orderCode: updated.orderCode,
+        type: 'refund_requested',
+      });
+    }
+
+    return {
+      requested: true,
+      type: 'refund',
+      message:
+        'Đã gửi yêu cầu hoàn tiền tới nhân viên điều phối phụ trách.',
+      order: updated,
+    };
+  }
+
+  async decideRefundRequest(
+    id: string,
+    dto: { action: 'approve' | 'reject'; note?: string },
+    user: UserInfo,
+  ) {
+    if (!dto?.action || !['approve', 'reject'].includes(dto.action)) {
+      throw new BadRequestException('Hành động không hợp lệ');
+    }
+
+    if (user.role === 'employee') {
+      const emp = await this.prisma.extended.employee.findUnique({
+        where: { id: user.userID },
+        select: { id: true, department: true, permissions: true },
+      });
+      const perms = (emp?.permissions as any) || {};
+      const isCoordinator =
+        emp?.department?.includes(DEPARTMENT_KEYWORDS.VENDOR_COORDINATION) ||
+        perms.orders?.canConfirmOrder ||
+        perms.orders?.canTransferToVendor;
+      if (!isCoordinator) {
+        throw new ForbiddenException(
+          'Chỉ nhân viên thuộc Bộ phận Điều phối & Liên kết Vendor mới có quyền duyệt yêu cầu hoàn tiền / hủy đơn',
+        );
+      }
+    }
+
+    const current = await this.prisma.extended.order.findUnique({
+      where: { id },
+      include: orderInclude,
+    });
+    if (!current) {
+      throw new NotFoundException('Đơn hàng không tồn tại');
+    }
+
+    const req = this.extractCancelRefundRequest(current.statusHistory);
+    if (!req || req.status !== 'pending') {
+      throw new BadRequestException(
+        'Đơn hàng không có yêu cầu hủy / hoàn tiền nào đang chờ duyệt',
+      );
+    }
+
+    const actorData: { adminId?: string; employeeId?: string } =
+      user.role === 'admin'
+        ? { adminId: user.userID }
+        : { employeeId: user.userID };
+
+    const updated = await this.prisma.extendedTransaction(async (tx) => {
+      if (dto.action === 'approve') {
+        if (
+          req.type === 'cancel_refund' &&
+          (current.status === OrderStatus.pending ||
+            current.status === OrderStatus.confirmed ||
+            current.status === OrderStatus.processing)
+        ) {
+          await tx.order.update({
+            where: { id },
+            data: { status: OrderStatus.cancelled, cancelledAt: new Date() },
+          });
+
+          const cancelledParcels = new Set(
+            current.vendorOrders
+              .filter((parcel) => parcel.status === VendorOrderStatus.cancelled)
+              .map((parcel) => parcel.id),
+          );
+          for (const detail of current.details.filter(
+            (detail) =>
+              !detail.vendorOrderId ||
+              !cancelledParcels.has(detail.vendorOrderId),
+          )) {
+            await tx.productVariant.update({
+              where: { id: detail.productVariantId },
+              data: { stock: { increment: detail.quantity } },
+            });
+          }
+
+          const usages = current.voucherDetails.filter(
+            (detail) => !detail.reversedAt,
+          );
+          for (const usage of usages) {
+            await tx.voucherDetail.update({
+              where: { id: usage.id },
+              data: { reversedAt: new Date() },
+            });
+            await tx.voucher.updateMany({
+              where: { id: usage.voucherId, usedQuantity: { gt: 0 } },
+              data: { usedQuantity: { decrement: 1 } },
+            });
+          }
+
+          if (current.payment) {
+            await tx.payment.update({
+              where: { orderId: id },
+              data: { status: PaymentStatus.refunded },
+            });
+          }
+
+          await tx.vendorOrder.updateMany({
+            where: { orderId: id, status: { not: 'delivered' } },
+            data: { status: 'cancelled' },
+          });
+
+          await tx.shipment.updateMany({
+            where: { orderId: id, status: { not: ShipmentStatus.delivered } },
+            data: {
+              status: ShipmentStatus.returned,
+              failedReason:
+                dto.note || 'Điều phối viên chấp thuận hủy đơn & hoàn tiền',
+              notes: dto.note || 'Điều phối viên chấp thuận hủy đơn & hoàn tiền',
+            },
+          });
+
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId: id,
+              ...actorData,
+              fromStatus: current.status,
+              toStatus: OrderStatus.cancelled,
+              note: `[CHẤP NHẬN HỦY & HOÀN TIỀN] ${dto.note?.trim() || 'Nhân viên điều phối đã chấp thuận hủy đơn và hoàn trả tiền cho khách hàng'}`,
+            },
+          });
+        } else {
+          if (current.payment) {
+            await tx.payment.update({
+              where: { orderId: id },
+              data: { status: PaymentStatus.refunded },
+            });
+          }
+
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId: id,
+              ...actorData,
+              fromStatus: current.status,
+              toStatus: current.status,
+              note: `[CHẤP NHẬN HOÀN TIỀN] ${dto.note?.trim() || 'Nhân viên điều phối đã chấp thuận hoàn tiền cho khách hàng'}`,
+            },
+          });
+        }
+      } else {
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId: id,
+            ...actorData,
+            fromStatus: current.status,
+            toStatus: current.status,
+            note: `[TỪ CHỐI YÊU CẦU HOÀN TIỀN] ${dto.note?.trim() || 'Yêu cầu chưa đáp ứng điều kiện hoàn tiền'}`,
+          },
+        });
+      }
+
+      return tx.order.findUniqueOrThrow({
+        where: { id },
+        include: orderInclude,
+      });
+    });
+
+    this.emitOrder(updated, 'order:updated');
+    return updated;
+  }
+
   async deliverOrderCompletedSurveys(
     tx: Prisma.TransactionClient,
     orderId: string,

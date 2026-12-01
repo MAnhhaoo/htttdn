@@ -1,7 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { 
-  LayoutDashboard, 
   Users, 
   Store,
   Tags, 
@@ -22,7 +21,6 @@ const navGroups = [
   {
     title: 'TỔNG QUAN & PHÂN TÍCH',
     items: [
-      { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
       { name: 'Phân tích Doanh thu', path: '/analytics', icon: LineChart },
       { name: 'Phân tích Khách hàng', path: '/customer-analytics', icon: PieChart },
     ],

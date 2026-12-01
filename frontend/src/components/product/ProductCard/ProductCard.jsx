@@ -218,11 +218,11 @@ export default function ProductCard({ product }) {
           <div className="mt-auto">
             {price ? (
               <div>
-                {showPriceRange && (
-                  <p className="text-[10px] sm:text-xs text-light-muted dark:text-dark-muted mb-0.5">Từ</p>
-                )}
-                <p className="font-bold text-sm sm:text-base text-primary leading-tight">
-                  {formatPrice(price)}
+                <p className="font-bold text-sm sm:text-base text-primary leading-tight flex items-baseline gap-1 flex-wrap">
+                  {showPriceRange && (
+                    <span className="text-[11px] sm:text-xs font-normal text-light-muted dark:text-dark-muted">Từ</span>
+                  )}
+                  <span>{formatPrice(price)}</span>
                 </p>
                 {voucherPrice && <div className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
                   <strong>{formatPrice(voucherPrice.totalAmount)}</strong> với mã <span className="font-semibold">{voucherPrice.code}</span>

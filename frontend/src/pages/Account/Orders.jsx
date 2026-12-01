@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { 
   Package, 
   Star, 
@@ -125,17 +126,31 @@ export default function Orders() {
       setCancelLoading(true);
       setCancelError('');
 
-      if (cancelTarget.type === 'batch' && Array.isArray(cancelTarget.subOrders)) {
+      if (cancelTarget.mode === 'refund') {
+        await orderService.requestRefund(cancelTarget.id, finalReason);
+        setCancelSuccess('Đã gửi yêu cầu hoàn tiền tới nhân viên điều phối phụ trách!');
+      } else if (cancelTarget.type === 'batch' && Array.isArray(cancelTarget.subOrders)) {
         // Hủy toàn bộ các đơn con trong đợt gộp
-        const pendingSubOrders = cancelTarget.subOrders.filter((so) => so.status === 'pending');
-        await Promise.all(
-          pendingSubOrders.map((so) => orderService.cancelOrder(so.id, finalReason))
+        const cancellableSubs = cancelTarget.subOrders.filter((so) =>
+          ['pending', 'confirmed', 'processing'].includes(so.status)
         );
-        setCancelSuccess(`Đã hủy toàn bộ ${pendingSubOrders.length} đơn hàng thành công!`);
+        const results = await Promise.all(
+          cancellableSubs.map((so) => orderService.cancelOrder(so.id, finalReason))
+        );
+        const hasRequested = results.some((r) => r?.requested);
+        setCancelSuccess(
+          hasRequested
+            ? `Đã gửi yêu cầu hủy & hoàn tiền cho ${cancellableSubs.length} đơn hàng tới nhân viên điều phối!`
+            : `Đã hủy toàn bộ ${cancellableSubs.length} đơn hàng thành công!`
+        );
       } else {
         // Hủy 1 đơn đơn lẻ hoặc 1 đơn con riêng biệt
-        await orderService.cancelOrder(cancelTarget.id, finalReason);
-        setCancelSuccess('Đã hủy đơn hàng thành công!');
+        const res = await orderService.cancelOrder(cancelTarget.id, finalReason);
+        setCancelSuccess(
+          res?.requested
+            ? res.message || 'Đã gửi yêu cầu hủy đơn & hoàn tiền tới nhân viên điều phối!'
+            : 'Đã hủy đơn hàng thành công!'
+        );
       }
 
       setTimeout(() => {
@@ -190,6 +205,28 @@ export default function Orders() {
       default:
         return status;
     }
+  };
+
+  const getCancelRefundState = (orderObj) => {
+    let pending = null;
+    let decision = null;
+    for (const h of orderObj?.statusHistory || []) {
+      const note = h.note || '';
+      if (note.startsWith('[YÊU CẦU HỦY & HOÀN TIỀN]')) {
+        pending = { status: 'pending', type: 'cancel_refund', reason: note.replace('[YÊU CẦU HỦY & HOÀN TIỀN]', '').trim() };
+        decision = null;
+      } else if (note.startsWith('[YÊU CẦU HOÀN TIỀN]')) {
+        pending = { status: 'pending', type: 'refund', reason: note.replace('[YÊU CẦU HOÀN TIỀN]', '').trim() };
+        decision = null;
+      } else if (note.startsWith('[CHẤP NHẬN HỦY & HOÀN TIỀN]') || note.startsWith('[CHẤP NHẬN HOÀN TIỀN]')) {
+        decision = { status: 'approved', note };
+        pending = null;
+      } else if (note.startsWith('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]')) {
+        decision = { status: 'rejected', note: note.replace('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]', '').trim() };
+        pending = null;
+      }
+    }
+    return pending || decision;
   };
 
   if (isLoading) return <Loading text="Đang tải danh sách đơn hàng..." />;
@@ -464,35 +501,68 @@ export default function Orders() {
                                   item.imageUrl ||
                                   item.productVariant?.productColor?.imageUrls?.[0] ||
                                   'https://placehold.co/100x100?text=No+Image';
+                                const productId =
+                                  item.productId ||
+                                  item.productVariant?.productColor?.product?.id ||
+                                  item.productVariant?.productColor?.productId;
 
                                 return (
                                   <li
                                     key={item.id}
                                     className="py-3 flex items-center justify-between gap-3 text-xs"
                                   >
-                                    <div className="flex items-center gap-3">
-                                      <div className="w-12 h-12 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border overflow-hidden shrink-0">
-                                        <img
-                                          src={imgUrl}
-                                          alt={pName}
-                                          className="w-full h-full object-cover"
-                                        />
+                                    {productId ? (
+                                      <Link
+                                        to={`/products/${productId}`}
+                                        className="flex items-center gap-3 group min-w-0"
+                                      >
+                                        <div className="w-12 h-12 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border overflow-hidden shrink-0">
+                                          <img
+                                            src={imgUrl}
+                                            alt={pName}
+                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                          />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="font-semibold text-xs line-clamp-1 text-light-text dark:text-dark-text group-hover:text-primary transition-colors">
+                                            {pName}
+                                          </p>
+                                          <p className="text-[11px] text-light-muted dark:text-dark-muted mt-0.5">
+                                            {cName} | Size {sName}
+                                          </p>
+                                          <p className="text-xs font-medium text-light-text dark:text-dark-text mt-0.5">
+                                            {item.quantity} ×{' '}
+                                            <span className="text-primary font-semibold">
+                                              {formatPrice(item.price)}
+                                            </span>
+                                          </p>
+                                        </div>
+                                      </Link>
+                                    ) : (
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-12 h-12 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border overflow-hidden shrink-0">
+                                          <img
+                                            src={imgUrl}
+                                            alt={pName}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="font-semibold text-xs line-clamp-1 text-light-text dark:text-dark-text">
+                                            {pName}
+                                          </p>
+                                          <p className="text-[11px] text-light-muted dark:text-dark-muted mt-0.5">
+                                            {cName} | Size {sName}
+                                          </p>
+                                          <p className="text-xs font-medium text-light-text dark:text-dark-text mt-0.5">
+                                            {item.quantity} ×{' '}
+                                            <span className="text-primary font-semibold">
+                                              {formatPrice(item.price)}
+                                            </span>
+                                          </p>
+                                        </div>
                                       </div>
-                                      <div>
-                                        <p className="font-semibold text-xs line-clamp-1 text-light-text dark:text-dark-text">
-                                          {pName}
-                                        </p>
-                                        <p className="text-[11px] text-light-muted dark:text-dark-muted mt-0.5">
-                                          {cName} | Size {sName}
-                                        </p>
-                                        <p className="text-xs font-medium text-light-text dark:text-dark-text mt-0.5">
-                                          {item.quantity} ×{' '}
-                                          <span className="text-primary font-semibold">
-                                            {formatPrice(item.price)}
-                                          </span>
-                                        </p>
-                                      </div>
-                                    </div>
+                                    )}
 
                                     <div className="text-right shrink-0">
                                       <p className="font-semibold text-light-text dark:text-dark-text">
@@ -548,22 +618,77 @@ export default function Orders() {
                                 </span>
                               </div>
 
-                              {isSubPending && (
-                                <div className="pt-2 flex justify-end">
-                                  <button
-                                    onClick={() =>
-                                      handleOpenCancelModal({
-                                        type: 'single',
-                                        id: subOrder.id,
-                                        code: formatShortOrderCode(subOrder.orderCode || subOrder.id),
-                                      })
-                                    }
-                                    className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition"
-                                  >
-                                    Hủy đơn hàng #{subIdx + 1}
-                                  </button>
-                                </div>
-                              )}
+                              {(() => {
+                                const reqState = getCancelRefundState(subOrder);
+                                const isCancellable = ['pending', 'confirmed', 'processing'].includes(subOrder.status);
+                                const isShipping = subOrder.status === 'shipping';
+                                const isCompleted = subOrder.status === 'completed';
+                                const isPaid = subOrder.payment?.status === 'paid';
+                                const isRefunded = subOrder.payment?.status === 'refunded';
+
+                                return (
+                                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+                                    {reqState?.status === 'pending' ? (
+                                      <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">
+                                        {reqState.type === 'cancel_refund'
+                                          ? 'Đang chờ điều phối duyệt hủy & hoàn tiền'
+                                          : 'Đang chờ điều phối duyệt hoàn tiền'}
+                                      </span>
+                                    ) : isCancellable ? (
+                                      <button
+                                        onClick={() =>
+                                          handleOpenCancelModal({
+                                            type: 'single',
+                                            mode: 'cancel',
+                                            isPrepaid: isPaid,
+                                            id: subOrder.id,
+                                            code: formatShortOrderCode(subOrder.orderCode || subOrder.id),
+                                          })
+                                        }
+                                        className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition"
+                                      >
+                                        {isPaid ? `Yêu cầu hủy & hoàn tiền #${subIdx + 1}` : `Hủy đơn hàng #${subIdx + 1}`}
+                                      </button>
+                                    ) : isShipping ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          alert('Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng.')
+                                        }
+                                        className="px-3 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-medium cursor-not-allowed"
+                                        title="Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng"
+                                      >
+                                        Không thể hủy (Đang vận chuyển)
+                                      </button>
+                                    ) : isCompleted && isRefunded ? (
+                                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                        Đã hoàn tiền
+                                      </span>
+                                    ) : isCompleted && isPaid ? (
+                                      <button
+                                        onClick={() =>
+                                          handleOpenCancelModal({
+                                            type: 'single',
+                                            mode: 'refund',
+                                            isPrepaid: true,
+                                            id: subOrder.id,
+                                            code: formatShortOrderCode(subOrder.orderCode || subOrder.id),
+                                          })
+                                        }
+                                        className="px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-semibold transition"
+                                      >
+                                        Yêu cầu hoàn tiền #{subIdx + 1}
+                                      </button>
+                                    ) : null}
+
+                                    {reqState?.status === 'rejected' && (
+                                      <span className="text-[11px] text-rose-600 font-medium">
+                                        Từ chối hoàn tiền: {reqState.note}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
                         );
@@ -577,37 +702,69 @@ export default function Orders() {
                   <ul className="divide-y divide-light-border dark:divide-dark-border">
                     {order.details?.map((item) => {
                       const isReviewed = item.review || reviewedMap[item.id];
+                      const productId =
+                        item.productId ||
+                        item.productVariant?.productColor?.product?.id ||
+                        item.productVariant?.productColor?.productId;
+                      const singleImgUrl =
+                        item.imageUrl ||
+                        item.productVariant?.productColor?.imageUrls?.[0] ||
+                        'https://placehold.co/100x100?text=No+Image';
                       return (
                         <li
                           key={item.id}
                           className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                         >
-                          <div className="flex gap-4 items-center">
-                            <div className="w-16 h-16 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border overflow-hidden shrink-0">
-                              <img
-                                src={
-                                  item.imageUrl ||
-                                  item.productVariant?.productColor?.imageUrls?.[0] ||
-                                  'https://placehold.co/100x100?text=No+Image'
-                                }
-                                alt={item.productName}
-                                className="w-full h-full object-cover"
-                              />
+                          {productId ? (
+                            <Link
+                              to={`/products/${productId}`}
+                              className="flex gap-4 items-center group min-w-0"
+                            >
+                              <div className="w-16 h-16 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border overflow-hidden shrink-0">
+                                <img
+                                  src={singleImgUrl}
+                                  alt={item.productName}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-sm line-clamp-1 text-light-text dark:text-dark-text group-hover:text-primary transition-colors">
+                                  {item.productName}
+                                </p>
+                                <p className="text-xs text-light-muted dark:text-dark-muted mt-1">
+                                  Màu sắc: {item.colorName || item.productVariant?.productColor?.color} | Phân loại:{' '}
+                                  {item.sizeName || item.productVariant?.size}
+                                </p>
+                                <p className="text-sm font-medium mt-1 text-light-text dark:text-dark-text">
+                                  {item.quantity} ×{' '}
+                                  <span className="text-primary">{formatPrice(item.price)}</span>
+                                </p>
+                              </div>
+                            </Link>
+                          ) : (
+                            <div className="flex gap-4 items-center min-w-0">
+                              <div className="w-16 h-16 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border overflow-hidden shrink-0">
+                                <img
+                                  src={singleImgUrl}
+                                  alt={item.productName}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-sm line-clamp-1 text-light-text dark:text-dark-text">
+                                  {item.productName}
+                                </p>
+                                <p className="text-xs text-light-muted dark:text-dark-muted mt-1">
+                                  Màu sắc: {item.colorName || item.productVariant?.productColor?.color} | Phân loại:{' '}
+                                  {item.sizeName || item.productVariant?.size}
+                                </p>
+                                <p className="text-sm font-medium mt-1 text-light-text dark:text-dark-text">
+                                  {item.quantity} ×{' '}
+                                  <span className="text-primary">{formatPrice(item.price)}</span>
+                                </p>
+                              </div>
                             </div>
-                            <div>
-                              <p className="font-semibold text-sm line-clamp-1 text-light-text dark:text-dark-text">
-                                {item.productName}
-                              </p>
-                              <p className="text-xs text-light-muted dark:text-dark-muted mt-1">
-                                Màu sắc: {item.colorName || item.productVariant?.productColor?.color} | Phân loại:{' '}
-                                {item.sizeName || item.productVariant?.size}
-                              </p>
-                              <p className="text-sm font-medium mt-1 text-light-text dark:text-dark-text">
-                                {item.quantity} ×{' '}
-                                <span className="text-primary">{formatPrice(item.price)}</span>
-                              </p>
-                            </div>
-                          </div>
+                          )}
 
                           <div className="sm:text-right shrink-0">
                             {order.status === 'completed' ? (
@@ -656,12 +813,14 @@ export default function Orders() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {isMerged && isAllPending && (
                     <button
                       onClick={() =>
                         handleOpenCancelModal({
                           type: 'batch',
+                          mode: 'cancel',
+                          isPrepaid: subOrders.some((so) => so.payment?.status === 'paid'),
                           subOrders,
                           code: formatShortOrderCode(order.orderCode || order.id),
                         })
@@ -672,20 +831,86 @@ export default function Orders() {
                     </button>
                   )}
 
-                  {!isMerged && order.status === 'pending' && (
-                    <button
-                      onClick={() =>
-                        handleOpenCancelModal({
-                          type: 'single',
-                          id: order.id,
-                          code: formatShortOrderCode(order.orderCode || order.id),
-                        })
-                      }
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition"
-                    >
-                      Hủy đơn hàng
-                    </button>
-                  )}
+                  {!isMerged && (() => {
+                    const reqState = getCancelRefundState(order);
+                    const isCancellable = ['pending', 'confirmed', 'processing'].includes(order.status);
+                    const isShipping = order.status === 'shipping';
+                    const isCompleted = order.status === 'completed';
+                    const isPaid = order.payment?.status === 'paid';
+                    const isRefunded = order.payment?.status === 'refunded';
+
+                    if (reqState?.status === 'pending') {
+                      return (
+                        <span className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">
+                          {reqState.type === 'cancel_refund'
+                            ? 'Đang chờ điều phối duyệt hủy & hoàn tiền'
+                            : 'Đang chờ điều phối duyệt hoàn tiền'}
+                        </span>
+                      );
+                    }
+                    if (isCancellable) {
+                      return (
+                        <button
+                          onClick={() =>
+                            handleOpenCancelModal({
+                              type: 'single',
+                              mode: 'cancel',
+                              isPrepaid: isPaid,
+                              id: order.id,
+                              code: formatShortOrderCode(order.orderCode || order.id),
+                            })
+                          }
+                          className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition"
+                        >
+                          {isPaid ? 'Yêu cầu hủy & hoàn tiền' : 'Hủy đơn hàng'}
+                        </button>
+                      );
+                    }
+                    if (isShipping) {
+                      return (
+                        <div className="flex flex-col items-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              alert('Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng.')
+                            }
+                            className="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-500 border border-slate-200 text-xs font-medium cursor-not-allowed"
+                          >
+                            Không thể hủy đơn
+                          </button>
+                          <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                            Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng.
+                          </span>
+                        </div>
+                      );
+                    }
+                    if (isCompleted && isRefunded) {
+                      return (
+                        <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                          Đã hoàn tiền
+                        </span>
+                      );
+                    }
+                    if (isCompleted && isPaid) {
+                      return (
+                        <button
+                          onClick={() =>
+                            handleOpenCancelModal({
+                              type: 'single',
+                              mode: 'refund',
+                              isPrepaid: true,
+                              id: order.id,
+                              code: formatShortOrderCode(order.orderCode || order.id),
+                            })
+                          }
+                          className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold transition"
+                        >
+                          Yêu cầu hoàn tiền
+                        </button>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
               </div>
             </div>
@@ -804,8 +1029,12 @@ export default function Orders() {
             <div className="flex items-center justify-between pb-3 border-b border-light-border dark:border-dark-border">
               <h3 className="font-bold text-base text-rose-600 dark:text-rose-400 flex items-center gap-2">
                 <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-                {cancelTarget.type === 'batch'
+                {cancelTarget.mode === 'refund'
+                  ? `Yêu cầu hoàn tiền đơn #${cancelTarget.code}`
+                  : cancelTarget.type === 'batch'
                   ? `Hủy toàn bộ đơn gộp #${cancelTarget.code}`
+                  : cancelTarget.isPrepaid
+                  ? `Yêu cầu hủy & hoàn tiền đơn #${cancelTarget.code}`
                   : `Hủy đơn hàng #${cancelTarget.code}`}
               </h3>
               <button
@@ -881,7 +1110,11 @@ export default function Orders() {
               )}
 
               <div className="p-3 bg-gray-50 dark:bg-dark-bg/60 rounded-xl text-[11px] text-light-muted dark:text-dark-muted">
-                Lưu ý: Sau khi xác nhận hủy, các voucher đã dùng sẽ được hoàn lại (nếu còn hạn) và đơn hàng không thể khôi phục lại trạng thái ban đầu.
+                {cancelTarget.mode === 'refund'
+                  ? 'Lưu ý: Yêu cầu hoàn tiền sẽ được gửi tới nhân viên điều phối phụ trách đơn hàng để xem xét và hoàn trả tiền.'
+                  : cancelTarget.isPrepaid
+                  ? 'Lưu ý: Vì đơn hàng đã thanh toán trước, yêu cầu hủy sẽ được gửi tới nhân viên điều phối. Khi được chấp nhận, hệ thống sẽ hoàn tiền và hủy đơn hàng.'
+                  : 'Lưu ý: Sau khi xác nhận hủy, các voucher đã dùng sẽ được hoàn lại (nếu còn hạn) và đơn hàng không thể khôi phục lại trạng thái ban đầu.'}
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-light-border dark:border-dark-border">
@@ -899,7 +1132,11 @@ export default function Orders() {
                   className="px-5 py-2 text-xs bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold shadow-xs transition disabled:opacity-60"
                 >
                   {cancelLoading
-                    ? 'Đang xử lý hủy...'
+                    ? 'Đang gửi yêu cầu...'
+                    : cancelTarget.mode === 'refund'
+                    ? 'Gửi yêu cầu hoàn tiền'
+                    : cancelTarget.isPrepaid
+                    ? 'Gửi yêu cầu hủy & hoàn tiền'
                     : cancelTarget.type === 'batch'
                     ? `Xác nhận hủy cả ${cancelTarget.subOrders?.length || 2} đơn hàng`
                     : 'Xác nhận hủy đơn hàng'}

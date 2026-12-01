@@ -4,7 +4,6 @@ import { AuthProvider } from './contexts/AuthContext';
 import RealtimeBridge from './realtime/RealtimeBridge';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import DashboardLayout from './components/layout/DashboardLayout';
-import Dashboard from './pages/dashboard/Dashboard';
 import UserManagement from './pages/users/UserManagement';
 import CategoryManagement from './pages/categories/CategoryManagement';
 import OrderManagement from './pages/orders/OrderManagement';
@@ -32,7 +31,7 @@ function App() {
           
           <Route element={<ProtectedRoute />}>
             <Route element={<DashboardLayout />}>
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard" element={<Navigate to="/analytics" replace />} />
               <Route path="/users" element={<UserManagement />} />
               <Route path="/categories" element={<CategoryManagement />} />
               <Route path="/orders" element={<OrderManagement />} />
