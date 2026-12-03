@@ -2,7 +2,7 @@
  * Orders, OrderDetails, and Payments generator.
  *
  * Business rules:
- *  - Each order belongs to a customer
+ *  - Each order belongs to a customer and a single vendor (1 Order = 1 Vendor package)
  *  - Each order has 1–4 order details (unique variant per order)
  *  - Each order has exactly 1 payment
  *  - OrderDetail snapshots product name, color, size, image
@@ -17,18 +17,23 @@ import type { GeneratedEmployee } from './employees.generator';
 import type { GeneratedProduct } from './products.generator';
 import type { GeneratedProductColor } from './productColors.generator';
 import type { GeneratedProductVariant } from './productVariants.generator';
+import type { GeneratedClientAddress } from './clientAddresses.generator';
 
 export interface GeneratedOrder {
   id: string;
   orderCode: string;
+  batchCode: string | null;
   clientId: string;
+  vendorId: string | null;
   assignedEmployeeId: string | null;
   subtotalAmount: number;
   discountAmount: number;
   shippingFee: number;
   totalAmount: number;
   status: string;
+  fulfillmentStatus: string;
   notes: string | null;
+  vendorNotes: string | null;
   receiverName: string | null;
   receiverPhone: string | null;
   shippingAddress: string | null;
@@ -36,8 +41,6 @@ export interface GeneratedOrder {
   updatedAt: Date;
   cancelledAt: Date | null;
 }
-
-import type { GeneratedClientAddress } from './clientAddresses.generator';
 
 export interface GeneratedOrderDetail {
   id: string;
@@ -49,7 +52,6 @@ export interface GeneratedOrderDetail {
   colorName: string | null;
   sizeName: string | null;
   imageUrl: string | null;
-  vendorOrderId?: string | null;
 }
 
 export interface GeneratedPayment {
@@ -58,13 +60,29 @@ export interface GeneratedPayment {
   method: string;
   amount: number;
   status: string;
-  transactionCode: string | null;
-  gateway: string | null;
-  gatewayResponse: null;
   paidAt: Date | null;
   failedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+function mapOrderStatusToFulfillment(orderStatus: string): string {
+  switch (orderStatus) {
+    case 'pending':
+      return 'pending';
+    case 'confirmed':
+      return 'confirmed';
+    case 'processing':
+      return faker.helpers.arrayElement(['processing', 'ready_for_pickup']);
+    case 'shipping':
+      return 'shipping';
+    case 'completed':
+      return 'delivered';
+    case 'cancelled':
+      return 'cancelled';
+    default:
+      return 'pending';
+  }
 }
 
 export function generateOrders(
@@ -103,6 +121,20 @@ export function generateOrders(
   const colorById = new Map(colors.map((c) => [c.id, c]));
   const productById = new Map(products.map((p) => [p.id, p]));
 
+  // Group variants by vendorId so each Order strictly belongs to 1 Vendor
+  const variantsByVendor = new Map<string, GeneratedProductVariant[]>();
+  for (const v of variants) {
+    const color = colorById.get(v.productColorId);
+    const product = color ? productById.get(color.productId) : undefined;
+    if (!product?.vendorId) continue;
+    const bucket = variantsByVendor.get(product.vendorId) || [];
+    bucket.push(v);
+    variantsByVendor.set(product.vendorId, bucket);
+  }
+  const activeVendorBuckets = Array.from(variantsByVendor.entries()).filter(
+    ([, list]) => list.length > 0,
+  );
+
   // Build client address lookup (prefer default address)
   const addressByClient = new Map<string, GeneratedClientAddress>();
   if (addresses) {
@@ -113,7 +145,6 @@ export function generateOrders(
     }
   }
 
-  // ── Determine status for each order ──
   const statuses = distributeStatuses(CONFIG.counts.orders, CONFIG.orderStatusDistribution);
 
   const VN_STREETS = [
@@ -137,28 +168,31 @@ export function generateOrders(
     const orderId = faker.string.uuid();
     const orderCode = createId();
 
-    // ── Order details (1–4 unique variants) ──
+    const [vendorId, vendorVariantPool] =
+      activeVendorBuckets.length > 0
+        ? faker.helpers.arrayElement(activeVendorBuckets)
+        : [null, variants];
+
     const itemCount = faker.number.int({
       min: CONFIG.counts.orderItemsPerOrder.min,
       max: CONFIG.counts.orderItemsPerOrder.max,
     });
     const selectedVariants = faker.helpers.arrayElements(
-      variants,
-      Math.min(itemCount, variants.length),
+      vendorVariantPool,
+      Math.min(itemCount, vendorVariantPool.length),
     );
 
     let subtotal = 0;
     const usedVariantIds = new Set<string>();
 
     for (const variant of selectedVariants) {
-      if (usedVariantIds.has(variant.id)) continue; // unique(orderId, productVariantId)
+      if (usedVariantIds.has(variant.id)) continue;
       usedVariantIds.add(variant.id);
 
       const qty = faker.number.int({ min: 1, max: 3 });
       const lineTotal = variant.price * qty;
       subtotal += lineTotal;
 
-      // Resolve snapshot info
       const color = colorById.get(variant.productColorId);
       const product = color ? productById.get(color.productId) : undefined;
 
@@ -172,12 +206,11 @@ export function generateOrders(
         colorName: color?.color ?? null,
         sizeName: variant.size,
         imageUrl: color?.imageUrls[0] ?? null,
-        vendorOrderId: null,
       });
     }
 
     const shippingFee = faker.helpers.arrayElement([0, 15000, 25000, 30000, 40000]);
-    const discountAmount = 0; // will be filled if voucher applied later
+    const discountAmount = 0;
     const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
 
     const clientAddr = addressByClient.get(customer.id);
@@ -197,14 +230,18 @@ export function generateOrders(
     orders.push({
       id: orderId,
       orderCode,
+      batchCode: `BATCH-${createId().slice(0, 10).toUpperCase()}`,
       clientId: customer.id,
+      vendorId,
       assignedEmployeeId,
       subtotalAmount: subtotal,
       discountAmount,
       shippingFee,
       totalAmount,
       status,
+      fulfillmentStatus: mapOrderStatusToFulfillment(status),
       notes: faker.datatype.boolean(0.2) ? faker.lorem.sentence() : null,
+      vendorNotes: null,
       receiverName,
       receiverPhone,
       shippingAddress: receiverAddr,
@@ -213,7 +250,6 @@ export function generateOrders(
       cancelledAt: status === 'cancelled' ? new Date(created.getTime() + 3600000) : null,
     });
 
-    // ── Payment ──
     const payMethod = pickWeighted(CONFIG.paymentMethodDistribution);
     const paymentStatus = derivePaymentStatus(status, payMethod);
 
@@ -223,11 +259,6 @@ export function generateOrders(
       method: payMethod,
       amount: totalAmount,
       status: paymentStatus,
-      transactionCode: payMethod !== 'cod'
-        ? `TXN${faker.string.alphanumeric(16).toUpperCase()}`
-        : null,
-      gateway: payMethod !== 'cod' ? payMethod : null,
-      gatewayResponse: null,
       paidAt: paymentStatus === 'paid'
         ? new Date(created.getTime() + faker.number.int({ min: 60000, max: 86400000 }))
         : null,
@@ -237,17 +268,6 @@ export function generateOrders(
       createdAt: created,
       updatedAt: created,
     });
-  }
-
-  // Ensure transactionCode uniqueness
-  const seenTxn = new Set<string>();
-  for (const p of payments) {
-    if (p.transactionCode) {
-      while (seenTxn.has(p.transactionCode!)) {
-        p.transactionCode = `TXN${faker.string.alphanumeric(16).toUpperCase()}`;
-      }
-      seenTxn.add(p.transactionCode);
-    }
   }
 
   const getOrdersSql = () => sqlSection('Orders', orders.length) + buildInsert('Order', orders);
@@ -266,18 +286,14 @@ export function generateOrders(
   };
 }
 
-// ── Helpers ──────────────────────────────────────────────────────
-
 function distributeStatuses(count: number, distribution: Record<string, number>): string[] {
   const result: string[] = [];
   for (const [status, ratio] of Object.entries(distribution)) {
     const n = Math.round(count * ratio);
     for (let i = 0; i < n; i++) result.push(status);
   }
-  // Fill or trim to exact count
   while (result.length < count) result.push('completed');
   while (result.length > count) result.pop();
-  // Shuffle
   for (let i = result.length - 1; i > 0; i--) {
     const j = faker.number.int({ min: 0, max: i });
     [result[i], result[j]] = [result[j], result[i]];
@@ -299,11 +315,10 @@ function pickWeighted(distribution: Record<string, number>): string {
 function derivePaymentStatus(orderStatus: string, payMethod: string): string {
   if (orderStatus === 'cancelled') return 'cancelled';
   if (orderStatus === 'completed') {
-    return payMethod === 'cod' ? 'paid' : 'paid';
+    return 'paid';
   }
   if (['shipping', 'processing', 'confirmed'].includes(orderStatus)) {
     return payMethod === 'cod' ? 'pending' : 'paid';
   }
-  // pending order
   return 'pending';
 }

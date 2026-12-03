@@ -206,18 +206,13 @@ async function approveCancelRefundInTx(
     }
   }
 
-  const cancelledParcels = new Set(
-    current.vendorOrders
-      .filter((parcel) => parcel.status === VendorOrderStatus.cancelled)
-      .map((parcel) => parcel.id),
-  );
-  for (const detail of current.details.filter(
-    (d) => !d.vendorOrderId || !cancelledParcels.has(d.vendorOrderId),
-  )) {
-    await tx.productVariant.update({
-      where: { id: detail.productVariantId },
-      data: { stock: { increment: detail.quantity } },
-    });
+  if (current.fulfillmentStatus !== VendorOrderStatus.cancelled) {
+    for (const detail of current.details) {
+      await tx.productVariant.update({
+        where: { id: detail.productVariantId },
+        data: { stock: { increment: detail.quantity } },
+      });
+    }
   }
 
   const usages = current.voucherDetails.filter((d) => !d.reversedAt);
@@ -232,9 +227,9 @@ async function approveCancelRefundInTx(
     });
   }
 
-  await tx.vendorOrder.updateMany({
-    where: { orderId: current.id, status: { not: 'delivered' } },
-    data: { status: 'cancelled' },
+  await tx.order.update({
+    where: { id: current.id },
+    data: { fulfillmentStatus: VendorOrderStatus.cancelled },
   });
 
   const reason = note || 'Điều phối viên chấp thuận hủy đơn & hoàn tiền';

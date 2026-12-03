@@ -11,7 +11,6 @@ export class CreateVendorDto implements Prisma.VendorCreateInput {
   address?: string | null;
   storeName?: string | null;
   taxId?: string | null;
-  commissionRate?: number;
   subscriptionPlan?: string;
   subscriptionFee?: number;
   approvalStatus?: string;

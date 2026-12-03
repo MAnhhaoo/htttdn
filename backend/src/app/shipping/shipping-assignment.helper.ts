@@ -64,11 +64,7 @@ export async function executeAssignCarrier(
         }),
         tx.order.findUnique({
           where: { id: shipment.orderId },
-          select: {
-            status: true,
-            clientId: true,
-            vendorOrders: { select: { vendorId: true } },
-          },
+          select: { status: true, clientId: true, vendorId: true },
         }),
       ]);
 
@@ -218,11 +214,7 @@ export async function randomAssignAllShipments(
         trackingNumber: true,
         notes: true,
         order: {
-          select: {
-            status: true,
-            clientId: true,
-            vendorOrders: { select: { vendorId: true } },
-          },
+          select: { status: true, clientId: true, vendorId: true },
         },
       },
       take: 200,

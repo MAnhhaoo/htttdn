@@ -116,12 +116,12 @@ WHERE sa."optionId" IS NOT NULL AND so."questionId" != sa."questionId";
 SELECT "status", COUNT(*) AS count FROM "Employee" WHERE "deletedAt" IS NULL GROUP BY "status" ORDER BY "status";
 
 -- 26. Employees by department and position
-SELECT "department", "position", COUNT(*) AS count, AVG("salary") AS avg_salary
+SELECT "department", "position", COUNT(*) AS count
 FROM "Employee" WHERE "deletedAt" IS NULL
 GROUP BY "department", "position" ORDER BY "department", "position";
 
--- 27. Employee salary stats (Min, Avg, Max)
-SELECT MIN("salary") AS min_salary, ROUND(AVG("salary"), 0) AS avg_salary, MAX("salary") AS max_salary FROM "Employee";
+-- 27. Employees by employment type (full_time / part_time)
+SELECT "employmentType", COUNT(*) AS count FROM "Employee" WHERE "deletedAt" IS NULL GROUP BY "employmentType";
 
 -- 28. Duplicate employee codes or emails (should return 0)
 SELECT "employeeCode", COUNT(*) FROM "Employee" GROUP BY "employeeCode" HAVING COUNT(*) > 1;
@@ -134,11 +134,13 @@ SELECT e."id" FROM "Employee" e LEFT JOIN "Admin" a ON a."id" = e."adminId" WHER
 SELECT 'Admins' AS entity, COUNT(*) AS count FROM "Admin"
 UNION ALL SELECT 'Employees', COUNT(*) FROM "Employee"
 UNION ALL SELECT 'Clients', COUNT(*) FROM "Client"
+UNION ALL SELECT 'ClientAddresses', COUNT(*) FROM "ClientAddress"
 UNION ALL SELECT 'Vendors', COUNT(*) FROM "Vendor"
 UNION ALL SELECT 'Categories', COUNT(*) FROM "Category"
 UNION ALL SELECT 'Products', COUNT(*) FROM "Product"
 UNION ALL SELECT 'ProductColors', COUNT(*) FROM "ProductColor"
 UNION ALL SELECT 'ProductVariants', COUNT(*) FROM "ProductVariant"
+UNION ALL SELECT 'ProductFavorites', COUNT(*) FROM "ProductFavorite"
 UNION ALL SELECT 'Vouchers', COUNT(*) FROM "Voucher"
 UNION ALL SELECT 'VoucherDetails', COUNT(*) FROM "VoucherDetail"
 UNION ALL SELECT 'Carts', COUNT(*) FROM "Cart"
@@ -146,6 +148,8 @@ UNION ALL SELECT 'CartItems', COUNT(*) FROM "CartItem"
 UNION ALL SELECT 'Orders', COUNT(*) FROM "Order"
 UNION ALL SELECT 'OrderDetails', COUNT(*) FROM "OrderDetail"
 UNION ALL SELECT 'Payments', COUNT(*) FROM "Payment"
+UNION ALL SELECT 'Shipments', COUNT(*) FROM "Shipment"
+UNION ALL SELECT 'ShipmentEvents', COUNT(*) FROM "ShipmentEvent"
 UNION ALL SELECT 'OrderStatusHistory', COUNT(*) FROM "OrderStatusHistory"
 UNION ALL SELECT 'Reviews', COUNT(*) FROM "Review"
 UNION ALL SELECT 'Surveys', COUNT(*) FROM "Survey"

@@ -8,8 +8,6 @@
 
 export interface PositionSpec {
   title: string;
-  salaryMin: number;
-  salaryMax: number;
   assignedOrderScope: string;
   isManager?: boolean;
   isShipping?: boolean;
@@ -29,31 +27,23 @@ export const DEPARTMENTS: DepartmentDefinition[] = [
     id: 'dept-vendor-link',
     name: 'Bộ phận Điều phối & Liên kết Vendor',
     code: 'VENDOR_LINK',
-    description: 'Chịu trách nhiệm tiếp nhận đơn hàng mới từ người mua, kiểm duyệt tính hợp lệ, xác nhận đơn và điều phối chia kiện chuyển cho đối tác Vendor đóng gói.',
+    description: 'Chịu trách nhiệm tiếp nhận đơn hàng mới từ người mua, kiểm duyệt tính hợp lệ, xác nhận đơn và điều phối chuyển đơn cho đối tác Vendor đóng gói.',
     positions: [
       {
         title: 'Trưởng nhóm Điều phối & Liên kết Vendor',
-        salaryMin: 16000000,
-        salaryMax: 19000000,
         assignedOrderScope: 'all_orders',
         isManager: true,
       },
       {
         title: 'Chuyên viên Điều phối Đơn cho Vendor',
-        salaryMin: 13000000,
-        salaryMax: 15500000,
         assignedOrderScope: 'assigned_orders',
       },
       {
         title: 'Nhân viên Tiếp nhận & Xác nhận Đơn hàng',
-        salaryMin: 10500000,
-        salaryMax: 13000000,
         assignedOrderScope: 'assigned_orders',
       },
       {
-        title: 'Nhân viên Giám sát Tiến độ VendorOrder',
-        salaryMin: 10000000,
-        salaryMax: 12500000,
+        title: 'Nhân viên Giám sát Tiến độ Đóng gói Vendor',
         assignedOrderScope: 'assigned_orders',
       },
     ],
@@ -68,37 +58,27 @@ export const DEPARTMENTS: DepartmentDefinition[] = [
     positions: [
       {
         title: 'Trưởng nhóm Điều phối Vận chuyển',
-        salaryMin: 15000000,
-        salaryMax: 18000000,
         assignedOrderScope: 'all_orders',
         isManager: true,
         isShipping: true,
       },
       {
         title: 'Nhân viên Giao hàng Nội bộ (Shipper Hà Nội)',
-        salaryMin: 11500000,
-        salaryMax: 14000000,
         assignedOrderScope: 'assigned_orders',
         isShipping: true,
       },
       {
         title: 'Nhân viên Giao hàng Nội bộ (Shipper TP.HCM)',
-        salaryMin: 12000000,
-        salaryMax: 14500000,
         assignedOrderScope: 'assigned_orders',
         isShipping: true,
       },
       {
         title: 'Nhân viên Giao hàng Nội bộ (Shipper Đà Nẵng)',
-        salaryMin: 11000000,
-        salaryMax: 13500000,
         assignedOrderScope: 'assigned_orders',
         isShipping: true,
       },
       {
         title: 'Bưu tá Giao hàng Nhanh MIVA Express',
-        salaryMin: 12500000,
-        salaryMax: 15000000,
         assignedOrderScope: 'assigned_orders',
         isShipping: true,
       },
@@ -114,27 +94,19 @@ export const DEPARTMENTS: DepartmentDefinition[] = [
     positions: [
       {
         title: 'Trưởng bộ phận Xử lý Sự cố Đơn hàng',
-        salaryMin: 16500000,
-        salaryMax: 19500000,
         assignedOrderScope: 'all_orders',
         isManager: true,
       },
       {
         title: 'Chuyên viên Xử lý Tranh chấp & Bom hàng',
-        salaryMin: 13500000,
-        salaryMax: 16000000,
         assignedOrderScope: 'assigned_orders',
       },
       {
         title: 'Chuyên viên Đối soát Hoàn hàng & Bồi hoàn',
-        salaryMin: 12500000,
-        salaryMax: 15000000,
         assignedOrderScope: 'assigned_orders',
       },
       {
         title: 'Nhân viên Tiếp nhận Khiếu nại & Sự cố Vận đơn',
-        salaryMin: 10000000,
-        salaryMax: 12000000,
         assignedOrderScope: 'assigned_orders',
       },
     ],

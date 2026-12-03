@@ -20,7 +20,7 @@ import {
   assertUpdateStatusAuthorization,
   buildOrderStatusNotifications,
   createEmployeeIncidentNotificationsInTx,
-  ensureVendorOrdersAndShipmentsInTx,
+  ensureOrderShipmentInTx,
 } from './orders-status-effects.helper';
 import { executeUpdateVendorOrderStatus as updateVendorParcelStatus } from './orders-vendor-parcel.helper';
 import {
@@ -76,8 +76,7 @@ export async function executeUpdateOrderStatus(
     user.role === 'employee' ? cachedEmp : undefined,
   );
 
-  const authOutcome = await assertUpdateStatusAuthorization(
-    deps,
+  const authOutcome = assertUpdateStatusAuthorization(
     current,
     dto,
     user,
@@ -113,10 +112,47 @@ export async function executeUpdateOrderStatus(
   }
 
   const result = await deps.prisma.extendedTransaction(async (tx) => {
+    const inferredVendorId =
+      current.vendorId ||
+      current.details.find(
+        (d) => d.productVariant?.productColor?.product?.vendorId,
+      )?.productVariant?.productColor?.product?.vendorId ||
+      null;
+
+    let nextFulfillmentStatus: VendorOrderStatus | undefined;
+    if (dto.status === OrderStatus.cancelled) {
+      if (current.fulfillmentStatus !== VendorOrderStatus.delivered) {
+        nextFulfillmentStatus = VendorOrderStatus.cancelled;
+      }
+    } else if (dto.status === OrderStatus.completed) {
+      nextFulfillmentStatus = VendorOrderStatus.delivered;
+    } else if (dto.status === OrderStatus.shipping) {
+      if (current.fulfillmentStatus !== VendorOrderStatus.cancelled) {
+        nextFulfillmentStatus = VendorOrderStatus.shipping;
+      }
+    } else if (dto.status === OrderStatus.processing) {
+      if (
+        current.fulfillmentStatus === VendorOrderStatus.pending ||
+        current.fulfillmentStatus === VendorOrderStatus.confirmed
+      ) {
+        nextFulfillmentStatus = VendorOrderStatus.processing;
+      }
+    } else if (dto.status === OrderStatus.confirmed) {
+      if (current.fulfillmentStatus === VendorOrderStatus.pending) {
+        nextFulfillmentStatus = VendorOrderStatus.confirmed;
+      }
+    }
+
     const claimed = await tx.order.updateMany({
       where: { id, status: current.status },
       data: {
         status: dto.status,
+        ...(nextFulfillmentStatus !== undefined
+          ? { fulfillmentStatus: nextFulfillmentStatus }
+          : {}),
+        ...(!current.vendorId && inferredVendorId
+          ? { vendorId: inferredVendorId }
+          : {}),
         cancelledAt:
           dto.status === OrderStatus.cancelled ? new Date() : undefined,
       },
@@ -144,15 +180,6 @@ export async function executeUpdateOrderStatus(
       dto.status === OrderStatus.shipping ||
       dto.status === OrderStatus.completed
     ) {
-      await tx.vendorOrder.updateMany({
-        where: { orderId: id, status: { not: VendorOrderStatus.cancelled } },
-        data: {
-          status:
-            dto.status === OrderStatus.completed
-              ? VendorOrderStatus.delivered
-              : VendorOrderStatus.shipping,
-        },
-      });
       await tx.shipment.updateMany({
         where: {
           orderId: id,
@@ -194,10 +221,11 @@ export async function executeUpdateOrderStatus(
       }
     }
     if (
-      dto.status === OrderStatus.confirmed ||
-      dto.status === OrderStatus.processing
+      (dto.status === OrderStatus.confirmed ||
+        dto.status === OrderStatus.processing) &&
+      current.shipments.length === 0
     ) {
-      await ensureVendorOrdersAndShipmentsInTx(tx, current, user);
+      await ensureOrderShipmentInTx(tx, current, user);
     }
 
     const actorData: {

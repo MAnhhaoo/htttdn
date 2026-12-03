@@ -34,7 +34,7 @@ export async function listVendorScopedOrders(
   const orders = await prisma.extended.order.findMany({
     where: {
       OR: [
-        { vendorOrders: { some: { vendorId } } },
+        { vendorId },
         {
           details: {
             some: {
@@ -52,10 +52,6 @@ export async function listVendorScopedOrders(
         },
         include: orderInclude.details.include,
       },
-      vendorOrders: {
-        where: { vendorId },
-        include: orderInclude.vendorOrders.include,
-      },
     },
     orderBy: { createdAt: 'desc' },
   });
@@ -66,27 +62,17 @@ export async function listVendorParcels(
   prisma: PrismaService,
   vendorId: string,
 ) {
-  const list = await prisma.extended.vendorOrder.findMany({
+  const list = await prisma.extended.order.findMany({
     where: { vendorId },
     include: {
-      order: {
-        select: {
-          id: true,
-          orderCode: true,
-          status: true,
-          createdAt: true,
-          totalAmount: true,
-          notes: true,
-          payment: { select: { method: true, status: true } },
-          statusHistory: {
-            include: {
-              admin: { select: { fullName: true } },
-              employee: { select: { fullName: true, employeeCode: true } },
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 5,
-          },
+      payment: { select: { method: true, status: true } },
+      statusHistory: {
+        include: {
+          admin: { select: { fullName: true } },
+          employee: { select: { fullName: true, employeeCode: true } },
         },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
       },
       details: {
         include: {
@@ -101,7 +87,7 @@ export async function listVendorParcels(
           },
         },
       },
-      shipment: {
+      shipments: {
         include: {
           carrier: {
             select: {
@@ -113,19 +99,45 @@ export async function listVendorParcels(
           },
           events: { orderBy: { createdAt: 'desc' } },
         },
+        orderBy: { createdAt: 'asc' },
       },
     },
     orderBy: { createdAt: 'desc' },
   });
 
-  return list.map((vo) => ({
-    ...vo,
-    receiverName: 'Khách hàng MIVA (Bảo mật)',
-    receiverPhone: '09******** (Bảo mật sàn)',
-    shippingAddress:
-      'Kho vận nội bộ MIVA điều phối - Bưu tá tiếp nhận tại kho shop',
-    shipment: maskShipmentForVendor(vo.shipment),
-  }));
+  return list.map((o) => {
+    const primaryShipment = o.shipments?.[0] ?? null;
+    return {
+      id: o.id,
+      orderId: o.id,
+      orderCode: o.orderCode,
+      orderStatus: o.status,
+      status: o.fulfillmentStatus,
+      fulfillmentStatus: o.fulfillmentStatus,
+      subtotalAmount: o.subtotalAmount,
+      shippingFee: o.shippingFee,
+      totalAmount: o.totalAmount,
+      notes: o.vendorNotes,
+      createdAt: o.createdAt,
+      updatedAt: o.updatedAt,
+      order: {
+        id: o.id,
+        orderCode: o.orderCode,
+        status: o.status,
+        createdAt: o.createdAt,
+        totalAmount: o.totalAmount,
+        notes: o.notes,
+        payment: o.payment,
+        statusHistory: o.statusHistory,
+      },
+      details: o.details,
+      receiverName: 'Khách hàng MIVA (Bảo mật)',
+      receiverPhone: '09******** (Bảo mật sàn)',
+      shippingAddress:
+        'Kho vận nội bộ MIVA điều phối - Bưu tá tiếp nhận tại kho shop',
+      shipment: maskShipmentForVendor(primaryShipment),
+    };
+  });
 }
 
 async function resolveOrderListScope(
@@ -296,6 +308,7 @@ export async function listAllOrders(
         where,
         select: {
           id: true,
+          batchCode: true,
           clientId: true,
           receiverName: true,
           receiverPhone: true,

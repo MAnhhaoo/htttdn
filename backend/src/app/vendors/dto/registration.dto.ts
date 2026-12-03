@@ -14,11 +14,6 @@ export class RenewSubscriptionDto extends createZodDto(
 export class ApproveRegistrationDto extends createZodDto(
   z.object({
     plan: SubscriptionPlan.optional(),
-    commissionRate: z.coerce
-      .number()
-      .min(0, 'Hoa hồng không được âm')
-      .max(100, 'Hoa hồng tối đa 100%')
-      .optional(),
     note: z.string().max(1000).optional().nullable(),
   }),
 ) {}

@@ -22,10 +22,6 @@ describe('EmployeesService', () => {
         create: jest.fn(),
         update: jest.fn(),
       },
-      employeeSalaryHistory: {
-        create: jest.fn(),
-        findMany: jest.fn(),
-      },
       notification: {
         findMany: jest.fn().mockResolvedValue([]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -54,13 +50,13 @@ describe('EmployeesService', () => {
     };
   }
 
-  it('creates an employee with sequential code, hashed password, and initial salary history', async () => {
+  it('creates an employee with sequential code, hashed password, and strips password from response', async () => {
     const { service, extended, stringUtil } = createDeps();
     const now = new Date();
     const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
     extended.employee.findFirst
-      .mockResolvedValueOnce(null) // email check
-      .mockResolvedValueOnce({ employeeCode: `EMP-${ym}-0007` }); // last code
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ employeeCode: `EMP-${ym}-0007` });
     extended.employee.create.mockResolvedValue({
       id: 'emp-1',
       employeeCode: `EMP-${ym}-0008`,
@@ -77,56 +73,35 @@ describe('EmployeesService', () => {
       department: 'Phòng Vận chuyển & Giao nhận',
       position: 'Bưu tá',
       employmentType: EmploymentType.full_time,
-      salary: 9000000,
       assignedOrderScope: 'assigned_orders',
     });
 
     expect(stringUtil.hash).toHaveBeenCalledWith('secret123');
     expect(created.employeeCode).toBe(`EMP-${ym}-0008`);
     expect('password' in created).toBe(false);
-    expect(extended.employeeSalaryHistory.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          employeeId: 'emp-1',
-          newSalary: 9000000,
-          adminId: 'admin-1',
-        }),
-      }),
-    );
   });
 
-  it('records salary adjustment history and disconnects socket when employee is deactivated', async () => {
+  it('updates employee details and disconnects socket when employee is deactivated', async () => {
     const { service, extended, realtime } = createDeps();
     extended.employee.findUnique.mockResolvedValue({
       id: 'emp-2',
-      salary: 8000000,
-      hourlyRate: null,
       employmentType: EmploymentType.full_time,
     });
     extended.employee.update.mockResolvedValue({
       id: 'emp-2',
       fullName: 'Trần B',
-      salary: 10000000,
+      position: 'Trưởng nhóm',
       status: 'inactive',
       password: 'hidden',
     });
 
     const updated = await service.updateEmployee('admin-1', 'emp-2', {
-      salary: 10000000,
+      position: 'Trưởng nhóm',
       status: 'inactive',
-      salaryAdjustmentReason: 'Tăng lương định kỳ',
     });
 
     expect(updated.status).toBe('inactive');
-    expect(extended.employeeSalaryHistory.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          oldSalary: 8000000,
-          newSalary: 10000000,
-          reason: 'Tăng lương định kỳ',
-        }),
-      }),
-    );
+    expect('password' in updated).toBe(false);
     expect(realtime.disconnectUser).toHaveBeenCalledWith('emp-2');
   });
 

@@ -15,7 +15,6 @@ import {
 } from './order-assignment.helper';
 import {
   createShipmentWithInitialEvent,
-  uniqueCodeSuffix,
   type OrdersDeps,
   type OrderWithRelations,
 } from './orders.types';
@@ -33,6 +32,7 @@ export async function createVendorOrderInTx(
   deps: OrdersDeps,
   tx: Prisma.TransactionClient,
   params: {
+    batchCode: string;
     clientId: string;
     dto: CheckoutDto;
     vId: string;
@@ -49,6 +49,7 @@ export async function createVendorOrderInTx(
   },
 ) {
   const {
+    batchCode,
     clientId,
     dto,
     vId,
@@ -71,35 +72,21 @@ export async function createVendorOrderInTx(
 
   const order = await tx.order.create({
     data: {
+      batchCode,
       clientId,
+      vendorId: vId !== 'platform' ? vId : null,
       assignedEmployeeId: sharedHandlingEmp?.id ?? null,
       subtotalAmount: calculated.subtotalAmount,
       discountAmount: calculated.discountAmount,
       shippingFee: 0,
       totalAmount: calculated.totalAmount,
+      fulfillmentStatus: VendorOrderStatus.pending,
       receiverName: dto.receiverName,
       receiverPhone: dto.receiverPhone,
       shippingAddress: dto.shippingAddress,
       notes: dto.notes,
     },
   });
-
-  const vOrder =
-    vId !== 'platform'
-      ? await tx.vendorOrder.create({
-          data: {
-            orderId: order.id,
-            vendorId: vId,
-            vendorOrderCode: `VO-${yearMonth}-${uniqueCodeSuffix()}`,
-            subtotalAmount: calculated.subtotalAmount,
-            shippingFee: 0,
-            totalAmount: calculated.totalAmount,
-            status: VendorOrderStatus.pending,
-            notes: 'Kiện hàng đóng gói riêng cho gian hàng đối tác',
-          },
-          select: { id: true },
-        })
-      : null;
 
   await Promise.all(
     calculated.items.map(async (item) => {
@@ -123,7 +110,6 @@ export async function createVendorOrderInTx(
     await tx.orderDetail.createMany({
       data: calculated.items.map((item) => ({
         orderId: order.id,
-        vendorOrderId: vOrder?.id ?? null,
         productVariantId: item.productVariantId,
         quantity: item.quantity,
         price: item.variant.price,
@@ -202,7 +188,6 @@ export async function createVendorOrderInTx(
     createShipmentWithInitialEvent(tx, {
       yearMonth,
       orderId: order.id,
-      vendorOrderId: vOrder?.id,
       carrierId: shipperEmp ? shipperEmp.id : null,
       status: shipperEmp ? ShipmentStatus.assigned : ShipmentStatus.pending,
       shippingAddress: order.shippingAddress,
@@ -241,8 +226,8 @@ export function buildCheckoutNotifications(
   const notifs: OrderNotificationInput[] = [];
   for (const o of fullOrders) {
     const vendorIds = new Set<string>();
-    for (const vo of o.vendorOrders || []) {
-      if (vo.vendorId) vendorIds.add(vo.vendorId);
+    if (o.vendorId) {
+      vendorIds.add(o.vendorId);
     }
     for (const d of o.details || []) {
       const vId = d.productVariant?.productColor?.product?.vendorId;

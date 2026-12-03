@@ -1,18 +1,12 @@
-import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
   ShieldCheck,
-  DollarSign,
-  Eye,
-  EyeOff,
   Menu,
   Sun,
   Moon,
-  Clock,
 } from 'lucide-react';
 import { SharedNotificationDropdown } from '@shared/components/common/NotificationDropdown';
-import { formatCurrency } from '@shared/utils/formatHelpers';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { notificationsApi } from '../../api/axiosClient';
@@ -22,7 +16,7 @@ function resolvePageTitle(pathname, search) {
     return 'Giao Hàng Nội Bộ (Bưu Tá)';
   }
   if (pathname.startsWith('/profile')) {
-    return 'Hồ Sơ & Hợp Đồng Lương';
+    return 'Hồ Sơ Nhân Sự & Phân Ca';
   }
   const params = new URLSearchParams(search);
   const view = params.get('view');
@@ -31,12 +25,11 @@ function resolvePageTitle(pathname, search) {
   return 'Điều Phối & Giám Sát Đơn Hàng';
 }
 
-export const Navbar = ({ onOpenSidebar, onOpenCheckIn }) => {
+export const Navbar = ({ onOpenSidebar }) => {
   const { user } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
-  const [showSalary, setShowSalary] = useState(false);
 
   const pageTitle = resolvePageTitle(location.pathname, location.search);
   const scopeLabel = 'Đơn được phân công';
@@ -74,42 +67,8 @@ export const Navbar = ({ onOpenSidebar, onOpenCheckIn }) => {
         </div>
       </div>
 
-      {/* Right: Attendance, Salary Eye Toggle, Theme Toggle, Notifications */}
+      {/* Right: Theme Toggle & Notifications */}
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        {onOpenCheckIn && (
-          <button
-            type="button"
-            onClick={onOpenCheckIn}
-            title="Chấm công / Điểm danh vào ca"
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white shadow-xs transition cursor-pointer"
-          >
-            <Clock className="w-3.5 h-3.5 text-[#DEC47E]" />
-            <span>Chấm công</span>
-          </button>
-        )}
-
-        {/* Quick Salary Pill + Eye Toggle */}
-        <button
-          type="button"
-          onClick={() => setShowSalary(!showSalary)}
-          title="Xem thông tin lương nhân viên"
-          className="flex items-center space-x-1.5 text-xs font-semibold bg-[#FBF7EC] dark:bg-[#C9A84C]/15 border border-[#C9A84C]/35 text-[#8C6B1F] dark:text-[#DEC47E] hover:bg-[#F5EBD0] dark:hover:bg-[#C9A84C]/25 px-2.5 py-1.5 rounded-xl transition cursor-pointer"
-        >
-          <DollarSign className="w-3.5 h-3.5 text-[#B08726] dark:text-[#DEC47E]" />
-          <span className="hidden sm:inline">
-            {showSalary ? formatCurrency(user?.salary || 0) : 'Lương: ••••••••'}
-          </span>
-          <span className="sm:hidden">
-            {showSalary ? formatCurrency(user?.salary || 0) : '••••'}
-          </span>
-          {showSalary ? (
-            <EyeOff className="w-3.5 h-3.5 opacity-80" />
-          ) : (
-            <Eye className="w-3.5 h-3.5 opacity-80" />
-          )}
-        </button>
-
-        {/* Dark Mode Toggle */}
         <button
           type="button"
           onClick={toggleTheme}
@@ -120,7 +79,6 @@ export const Navbar = ({ onOpenSidebar, onOpenCheckIn }) => {
           {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
 
-        {/* Realtime Notification Dropdown */}
         <SharedNotificationDropdown
           title="Thông báo Nội bộ"
           senderBadgeLabel="Điều hành MIVA"

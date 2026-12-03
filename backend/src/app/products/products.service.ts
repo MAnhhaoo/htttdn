@@ -483,19 +483,12 @@ export class ProductService extends PrismaBaseService<'product'> {
     vendorId: string | undefined,
     isAdmin: boolean,
   ): Promise<{ id: string; slug?: string }> {
-    if (!isAdmin) {
-      const owned = await this.extended.findFirst({
-        where: { id, vendorId: vendorId!, deletedAt: null },
-        select: { id: true, slug: true },
-      });
-      if (!owned) {
-        throw new NotFoundException('Sản phẩm không tồn tại');
-      }
-      return owned;
-    }
-
     const product = await this.extended.findFirst({
-      where: { id, deletedAt: null },
+      where: {
+        id,
+        deletedAt: null,
+        ...(isAdmin ? {} : { vendorId: vendorId! }),
+      },
       select: { id: true, slug: true },
     });
     if (!product) {

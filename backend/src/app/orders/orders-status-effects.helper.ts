@@ -17,8 +17,6 @@ import {
   createShipmentWithInitialEvent,
   getYearMonth,
   hasEmployeeOrderPerm,
-  uniqueCodeSuffix,
-  type OrdersDeps,
   type OrderWithRelations,
 } from './orders.types';
 
@@ -31,14 +29,13 @@ export type CachedEmployee = {
   assignedOrderScope: string;
 };
 
-export async function assertUpdateStatusAuthorization(
-  deps: OrdersDeps,
+export function assertUpdateStatusAuthorization(
   current: OrderWithRelations,
   dto: UpdateOrderStatusDto,
   user: UserInfo,
   cachedEmp: CachedEmployee | null,
   options?: { allowCourierReturn?: boolean },
-): Promise<'prepaid_cancel_request' | 'ok'> {
+): 'prepaid_cancel_request' | 'ok' {
   if (user.role === 'employee') {
     const isCourier = cachedEmp && isShippingDept(cachedEmp.department);
     const isExceptionStaff = Boolean(
@@ -110,14 +107,18 @@ export async function assertUpdateStatusAuthorization(
   }
 
   if (user.role === 'vendor') {
-    const parcels = await deps.prisma.extended.vendorOrder.findMany({
-      where: { orderId: current.id },
-      select: { vendorId: true },
-    });
+    const orderVendorIds = new Set(
+      [
+        current.vendorId,
+        ...(current.details || []).map(
+          (d) => d.productVariant?.productColor?.product?.vendorId,
+        ),
+      ].filter((vId): vId is string => Boolean(vId)),
+    );
     if (
       dto.status !== OrderStatus.cancelled ||
-      parcels.length !== 1 ||
-      parcels[0].vendorId !== user.userID
+      orderVendorIds.size !== 1 ||
+      !orderVendorIds.has(user.userID)
     ) {
       throw new ForbiddenException(
         'Vendor xử lý đóng gói và bàn giao qua kiện hàng của shop',
@@ -164,14 +165,10 @@ export async function applyCancelledOrderSideEffects(
   dto: UpdateOrderStatusDto,
   user: UserInfo,
 ) {
-  const cancelledParcels = new Set(
-    current.vendorOrders
-      .filter((parcel) => parcel.status === VendorOrderStatus.cancelled)
-      .map((parcel) => parcel.id),
-  );
-  const detailsToRestock = current.details.filter(
-    (d) => !d.vendorOrderId || !cancelledParcels.has(d.vendorOrderId),
-  );
+  const detailsToRestock =
+    current.fulfillmentStatus === VendorOrderStatus.cancelled
+      ? []
+      : current.details;
   const usages = current.voucherDetails.filter((d) => !d.reversedAt);
   const shipmentsToReturn = current.shipments.filter(
     (s) =>
@@ -211,10 +208,6 @@ export async function applyCancelledOrderSideEffects(
             : PaymentStatus.cancelled,
       },
     }),
-    tx.vendorOrder.updateMany({
-      where: { orderId: current.id, status: { not: 'delivered' } },
-      data: { status: 'cancelled' },
-    }),
     tx.shipment.updateMany({
       where: { orderId: current.id, status: { not: ShipmentStatus.delivered } },
       data: {
@@ -241,81 +234,28 @@ export async function applyCancelledOrderSideEffects(
   ]);
 }
 
-export async function ensureVendorOrdersAndShipmentsInTx(
+export async function ensureOrderShipmentInTx(
   tx: Prisma.TransactionClient,
   current: OrderWithRelations,
   user: UserInfo,
 ) {
-  const vendorGroups = new Map<string, typeof current.details>();
-  for (const detail of current.details) {
-    const vId = detail.productVariant?.productColor?.product?.vendorId;
-    if (vId) {
-      const list = vendorGroups.get(vId) || [];
-      list.push(detail);
-      vendorGroups.set(vId, list);
-    }
-  }
-  const yearMonth = getYearMonth();
-
-  for (const [vId, vendorDetails] of vendorGroups.entries()) {
-    let vOrder = await tx.vendorOrder.findFirst({
-      where: { orderId: current.id, vendorId: vId },
-    });
-    const subtotal = vendorDetails.reduce(
-      (sum, d) => sum + Number(d.price) * d.quantity,
-      0,
-    );
-
-    if (!vOrder) {
-      vOrder = await tx.vendorOrder.create({
-        data: {
-          orderId: current.id,
-          vendorId: vId,
-          vendorOrderCode: `VO-${yearMonth}-${uniqueCodeSuffix()}`,
-          subtotalAmount: subtotal,
-          shippingFee: 0,
-          totalAmount: subtotal,
-          status: 'pending',
-          notes: 'Kiện hàng điều phối từ nhân viên MIVA - Chờ Shop xác nhận',
-        },
-      });
-    } else if (vOrder.status === 'pending') {
-      vOrder = await tx.vendorOrder.update({
-        where: { id: vOrder.id },
-        data: { status: 'confirmed' },
-      });
-    }
-
-    if (vendorDetails.length > 0) {
-      await tx.orderDetail.updateMany({
-        where: { id: { in: vendorDetails.map((d) => d.id) } },
-        data: { vendorOrderId: vOrder.id },
-      });
-    }
-
-    const existingShipment = await tx.shipment.findFirst({
-      where: { vendorOrderId: vOrder.id },
-    });
-    if (!existingShipment) {
-      await createShipmentWithInitialEvent(tx, {
-        yearMonth,
-        orderId: current.id,
-        vendorOrderId: vOrder.id,
-        carrierId: null,
-        status: ShipmentStatus.pending,
-        shippingAddress: current.shippingAddress,
-        receiverName: current.receiverName,
-        receiverPhone: current.receiverPhone,
-        notes:
-          'Kiện hàng đã được điều phối chuyển cho Vendor. Chờ Shop đóng gói hoàn tất để điều phối bưu tá vận chuyển.',
-        eventLocation: 'Trung tâm phân phối MIVA Hub',
-        eventDescription:
-          'Đơn hàng được xác nhận và khởi tạo vận đơn. Chờ đối tác Vendor đóng gói hoàn tất để điều phối bưu tá.',
-        actorRole: user.role,
-        actorId: user.userID,
-      });
-    }
-  }
+  if (current.shipments.length > 0) return;
+  await createShipmentWithInitialEvent(tx, {
+    yearMonth: getYearMonth(),
+    orderId: current.id,
+    carrierId: null,
+    status: ShipmentStatus.pending,
+    shippingAddress: current.shippingAddress,
+    receiverName: current.receiverName,
+    receiverPhone: current.receiverPhone,
+    notes:
+      'Kiện hàng đã được điều phối chuyển cho Vendor. Chờ Shop đóng gói hoàn tất để điều phối bưu tá vận chuyển.',
+    eventLocation: 'Trung tâm phân phối MIVA Hub',
+    eventDescription:
+      'Đơn hàng được xác nhận và khởi tạo vận đơn. Chờ đối tác Vendor đóng gói hoàn tất để điều phối bưu tá.',
+    actorRole: user.role,
+    actorId: user.userID,
+  });
 }
 
 export async function createEmployeeIncidentNotificationsInTx(
@@ -433,8 +373,8 @@ export function buildOrderStatusNotifications(
   }
 
   const vendorIds = new Set<string>();
-  for (const vo of updated.vendorOrders || []) {
-    if (vo.vendorId) vendorIds.add(vo.vendorId);
+  if (updated.vendorId) {
+    vendorIds.add(updated.vendorId);
   }
   for (const d of updated.details || []) {
     const vId = d.productVariant?.productColor?.product?.vendorId;

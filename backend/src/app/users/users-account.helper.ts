@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma, UserStatus } from '@prisma/client';
+import type { AccountDirectoryService } from '../../common/account/account-directory.service';
+import type { UserInfo } from '../../common/decorators/user.decorator';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 export type AccountRole = 'client' | 'vendor' | 'employee' | 'admin';
@@ -34,7 +36,6 @@ export const CLIENT_ACCOUNT_SELECT = {
   avatarUrl: true,
   gender: true,
   dateOfBirth: true,
-  loyaltyPoints: true,
   status: true,
   createdAt: true,
   updatedAt: true,
@@ -86,7 +87,6 @@ export const EMPLOYEE_ACCOUNT_SELECT = {
   address: true,
   department: true,
   position: true,
-  salary: true,
   status: true,
   createdAt: true,
 } satisfies Prisma.EmployeeSelect;
@@ -228,7 +228,6 @@ export function mapClientRecord(
     avatarUrl: c.avatarUrl,
     gender: c.gender,
     dateOfBirth: c.dateOfBirth,
-    loyaltyPoints: c.loyaltyPoints,
     status: c.status,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
@@ -266,4 +265,55 @@ export function readOptionalString(
 ): string | undefined {
   const value = source[key];
   return typeof value === 'string' ? value : undefined;
+}
+
+export async function assertCanChangeAccountStatus(
+  directory: AccountDirectoryService,
+  id: string,
+  targetRole: AccountRole,
+  nextStatus: string | undefined,
+  currentUser?: UserInfo,
+) {
+  if (nextStatus !== 'inactive') return;
+
+  if (currentUser?.userID && id === currentUser.userID) {
+    throw new BadRequestException('Không thể tự khóa tài khoản của chính mình');
+  }
+
+  if (targetRole === 'admin') {
+    await directory.assertCanLockAdmin(id, currentUser?.userID);
+  }
+}
+
+export async function syncClientDefaultAddress(
+  prisma: PrismaService,
+  clientId: string,
+  fullName: string,
+  phone: string | null,
+  address: string | null,
+) {
+  if (!prisma.extended.clientAddress) return;
+  const trimmed = address ? String(address).trim() : '';
+  if (!trimmed) return;
+
+  const existingDefault = await prisma.extended.clientAddress.findFirst({
+    where: { clientId, isDefault: true, deletedAt: null },
+  });
+
+  if (existingDefault) {
+    await prisma.extended.clientAddress.update({
+      where: { id: existingDefault.id },
+      data: { addressLine: trimmed },
+    });
+  } else {
+    await prisma.extended.clientAddress.create({
+      data: {
+        clientId,
+        receiverName: fullName,
+        phone: phone || '',
+        addressLine: trimmed,
+        isDefault: true,
+      },
+    });
+  }
 }

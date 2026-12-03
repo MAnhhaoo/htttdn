@@ -19,9 +19,12 @@ import { GetVendorsPaginationDto } from './dto/get-vendor.dto';
 import { UpdateVendorDto } from './dto/update-vendor.dto';
 import {
   VENDOR_DETAIL_INCLUDE,
-  approveVendorRegistration,
   formatVendorDetailPayload,
+  getPlatformCommissionRate,
   getPublicVendorProfile,
+} from './vendors-profile.helper';
+import {
+  approveVendorRegistration,
   getVendorRegistrations,
   rejectVendorRegistration,
 } from './vendors-registration.helper';
@@ -85,10 +88,10 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       throw new NotFoundException('Vendor not found');
     }
 
-    const revenueAgg = await this.prismaService.extended.vendorOrder.aggregate({
+    const revenueAgg = await this.prismaService.extended.order.aggregate({
       where: {
         vendorId: vendor.id,
-        status: { in: ['delivered', 'shipping', 'processing', 'confirmed'] },
+        status: { in: ['completed', 'shipping', 'processing', 'confirmed'] },
       },
       _sum: { totalAmount: true },
     });
@@ -199,7 +202,13 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     const { isExpired, daysRemaining, isExpiringSoon } =
       computeVendorSubscriptionStatus(vendor.subscriptionExpiresAt);
 
-    return { ...vendor, isExpired, daysRemaining, isExpiringSoon };
+    return {
+      ...vendor,
+      commissionRate: getPlatformCommissionRate(),
+      isExpired,
+      daysRemaining,
+      isExpiringSoon,
+    };
   }
 
   async renewSubscription(vendorId: string, plan: string) {
@@ -237,7 +246,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       fullName?: string;
       userEmail?: string;
     },
-    data?: { plan?: string; commissionRate?: number; note?: string },
+    data?: { plan?: string; note?: string },
   ) {
     return approveVendorRegistration(this.prismaService, id, user, data);
   }

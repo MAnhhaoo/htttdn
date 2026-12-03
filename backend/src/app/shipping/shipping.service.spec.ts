@@ -8,6 +8,7 @@ import {
   PaymentMethod,
   PaymentStatus,
   ShipmentStatus,
+  VendorOrderStatus,
 } from '@prisma/client';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import type { PrismaService } from 'src/common/prisma/prisma.service';
@@ -43,13 +44,10 @@ describe('ShippingService', () => {
     const tx = {
       shipment: { update: jest.fn(), count: jest.fn() },
       shipmentEvent: { create: jest.fn() },
-      vendorOrder: { update: jest.fn(), updateMany: jest.fn() },
       order: { update: jest.fn(), findUnique: jest.fn() },
       payment: { update: jest.fn() },
       employee: { findUnique: jest.fn() },
       orderStatusHistory: { create: jest.fn() },
-      orderDetail: { findMany: jest.fn() },
-      productVariant: { update: jest.fn() },
     };
 
     const extended = {
@@ -135,8 +133,9 @@ describe('ShippingService', () => {
         id: 'order-1',
         orderCode: 'ORD-1',
         status: OrderStatus.confirmed,
+        vendorId: 'vendor-1',
+        fulfillmentStatus: VendorOrderStatus.processing,
       },
-      vendorOrder: { id: 'vo-1', vendorId: 'vendor-1', status: 'processing' },
       carrier: null,
     });
 
@@ -149,12 +148,11 @@ describe('ShippingService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('completes parent order, marks COD payment paid, and notifies stakeholders when last shipment is delivered', async () => {
+  it('completes parent order with delivered fulfillmentStatus, marks COD paid, and notifies stakeholders when last shipment is delivered', async () => {
     const { service, extended, tx, notifications, orders } = createDeps();
     extended.shipment.findUnique.mockResolvedValue({
       id: 'ship-1',
       orderId: 'order-1',
-      vendorOrderId: 'vo-1',
       trackingNumber: 'SHIP-202612-AAA2',
       status: ShipmentStatus.out_for_delivery,
       carrierId: courierUser.userID,
@@ -164,11 +162,12 @@ describe('ShippingService', () => {
         id: 'order-1',
         orderCode: 'ORD-100',
         clientId: 'client-1',
+        vendorId: 'vendor-1',
+        fulfillmentStatus: VendorOrderStatus.shipping,
         assignedEmployeeId: 'coord-1',
         status: OrderStatus.shipping,
         payment: { method: PaymentMethod.cod, status: PaymentStatus.pending },
       },
-      vendorOrder: { id: 'vo-1', vendorId: 'vendor-1', status: 'shipping' },
       carrier: {
         id: courierUser.userID,
         fullName: 'Bưu tá A',
@@ -184,7 +183,7 @@ describe('ShippingService', () => {
     tx.shipment.count.mockResolvedValue(0);
     extended.order.findUnique.mockResolvedValue({
       clientId: 'client-1',
-      vendorOrders: [{ vendorId: 'vendor-1' }],
+      vendorId: 'vendor-1',
     });
 
     const updated = await service.updateShipmentStatus(
@@ -196,7 +195,10 @@ describe('ShippingService', () => {
     expect(updated.status).toBe(ShipmentStatus.delivered);
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: 'order-1' },
-      data: { status: OrderStatus.completed },
+      data: {
+        status: OrderStatus.completed,
+        fulfillmentStatus: VendorOrderStatus.delivered,
+      },
     });
     expect(tx.payment.update).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -10,6 +10,7 @@ import {
   PaymentStatus,
   Prisma,
   ShipmentStatus,
+  VendorOrderStatus,
 } from '@prisma/client';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
@@ -68,7 +69,7 @@ export async function emitShipmentEvent(
   },
   preloadedOrder?: {
     clientId: string;
-    vendorOrders: Array<{ vendorId: string }>;
+    vendorId: string | null;
   } | null,
 ) {
   const payload = {
@@ -86,25 +87,19 @@ export async function emitShipmentEvent(
       ? preloadedOrder
       : await deps.prisma.extended.order.findUnique({
           where: { id: shipment.orderId },
-          select: {
-            clientId: true,
-            vendorOrders: { select: { vendorId: true } },
-          },
+          select: { clientId: true, vendorId: true },
         });
   if (order) {
     deps.realtime.emitToUser(order.clientId, 'shipment:updated', payload);
-    for (const { vendorId } of order.vendorOrders) {
-      deps.realtime.emitToVendor(vendorId, 'shipment:updated', payload);
+    if (order.vendorId) {
+      deps.realtime.emitToVendor(order.vendorId, 'shipment:updated', payload);
     }
   }
 }
 
 export async function assertShipmentAssigned(
   prisma: PrismaService,
-  shipment: {
-    carrierId: string | null;
-    orderId?: string;
-  },
+  shipment: { carrierId: string | null; orderId?: string },
   user?: UserInfo,
 ) {
   if (!user || user.role === 'admin') return;
@@ -144,9 +139,9 @@ function buildShipmentStatusNotifications(params: {
     order: {
       orderCode: string;
       clientId: string;
+      vendorId: string | null;
       assignedEmployeeId: string | null;
     };
-    vendorOrder: { vendorId: string } | null;
   };
   dto: UpdateShipmentStatusDto;
   user: UserInfo;
@@ -174,9 +169,9 @@ function buildShipmentStatusNotifications(params: {
     });
   }
 
-  if (shipment.vendorOrder?.vendorId) {
+  if (shipment.order.vendorId) {
     shipNotifs.push({
-      vendorId: shipment.vendorOrder.vendorId,
+      vendorId: shipment.order.vendorId,
       title: `Vận đơn #${shipment.trackingNumber}: ${shipLabel}`,
       content: `Bưu tá đã cập nhật vận đơn ${shipment.trackingNumber} (đơn #${orderCode}) sang trạng thái "${shipLabel}"${reasonSuffix}.`,
       data: { ...baseData, event: 'shipment_updated' },
@@ -220,7 +215,6 @@ export async function executeUpdateShipmentStatus(
     where: { id },
     include: {
       order: { include: { payment: true } },
-      vendorOrder: true,
       carrier: { select: CARRIER_SUMMARY_SELECT },
     },
   });
@@ -256,9 +250,9 @@ export async function executeUpdateShipmentStatus(
     (dto.status === ShipmentStatus.picking_up ||
       dto.status === ShipmentStatus.in_transit ||
       dto.status === ShipmentStatus.out_for_delivery) &&
-    shipment.vendorOrder &&
+    shipment.order.vendorId &&
     !['ready_for_pickup', 'shipping', 'delivered'].includes(
-      shipment.vendorOrder.status,
+      shipment.order.fulfillmentStatus,
     )
   ) {
     throw new BadRequestException(
@@ -327,26 +321,21 @@ export async function executeUpdateShipmentStatus(
         > = [];
 
         if (isDelivered) {
-          const [, remainingUndelivered] = await Promise.all([
-            shipment.vendorOrderId
-              ? tx.vendorOrder.update({
-                  where: { id: shipment.vendorOrderId },
-                  data: { status: 'delivered' },
-                })
-              : Promise.resolve(null),
-            tx.shipment.count({
-              where: {
-                orderId: shipment.orderId,
-                id: { not: id },
-                status: { not: ShipmentStatus.delivered },
-              },
-            }),
-          ]);
+          const remainingUndelivered = await tx.shipment.count({
+            where: {
+              orderId: shipment.orderId,
+              id: { not: id },
+              status: { not: ShipmentStatus.delivered },
+            },
+          });
 
           if (remainingUndelivered === 0) {
             await tx.order.update({
               where: { id: shipment.orderId },
-              data: { status: OrderStatus.completed },
+              data: {
+                status: OrderStatus.completed,
+                fulfillmentStatus: VendorOrderStatus.delivered,
+              },
             });
 
             if (
@@ -395,47 +384,26 @@ export async function executeUpdateShipmentStatus(
           dto.status === ShipmentStatus.in_transit ||
           dto.status === ShipmentStatus.picking_up
         ) {
-          if (shipment.vendorOrderId) {
-            await tx.vendorOrder.updateMany({
-              where: {
-                id: shipment.vendorOrderId,
-                status: { notIn: ['delivered', 'cancelled'] },
-              },
-              data: { status: 'shipping' },
-            });
-          }
           if (
             shipment.order.status === OrderStatus.confirmed ||
             shipment.order.status === OrderStatus.processing
           ) {
             await tx.order.update({
               where: { id: shipment.orderId },
-              data: { status: OrderStatus.shipping },
-            });
-          }
-        } else if (dto.status === ShipmentStatus.returned) {
-          if (shipment.vendorOrderId) {
-            const parcelClaim = await tx.vendorOrder.updateMany({
-              where: {
-                id: shipment.vendorOrderId,
-                status: { notIn: ['delivered', 'cancelled'] },
+              data: {
+                status: OrderStatus.shipping,
+                fulfillmentStatus: VendorOrderStatus.shipping,
               },
-              data: { status: 'cancelled' },
             });
-            if (parcelClaim.count > 0) {
-              const parcelDetails = await tx.orderDetail.findMany({
-                where: { vendorOrderId: shipment.vendorOrderId },
-                select: { productVariantId: true, quantity: true },
-              });
-              await Promise.all(
-                parcelDetails.map((detail) =>
-                  tx.productVariant.update({
-                    where: { id: detail.productVariantId },
-                    data: { stock: { increment: detail.quantity } },
-                  }),
-                ),
-              );
-            }
+          } else if (
+            shipment.order.fulfillmentStatus !== VendorOrderStatus.delivered &&
+            shipment.order.fulfillmentStatus !== VendorOrderStatus.cancelled &&
+            shipment.order.fulfillmentStatus !== VendorOrderStatus.shipping
+          ) {
+            await tx.order.update({
+              where: { id: shipment.orderId },
+              data: { fulfillmentStatus: VendorOrderStatus.shipping },
+            });
           }
         }
 

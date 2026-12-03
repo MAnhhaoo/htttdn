@@ -149,7 +149,7 @@ export async function executeReorder(
   const cart = await deps.prisma.extended.cart.upsert({
     where: { clientId },
     create: { clientId },
-    update: { deletedAt: null },
+    update: {},
     select: { id: true },
   });
   const cartItems = await Promise.all(

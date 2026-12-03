@@ -15,6 +15,7 @@ import {
   getYearMonth,
   orderInclude,
   surveyPromptSelect,
+  uniqueCodeSuffix,
   type OrdersDeps,
 } from './orders.types';
 
@@ -303,6 +304,7 @@ export async function executeCheckout(
             await prepareCheckout(tx, clientId, dto);
           const allSurveyNotifications: SurveyNotifs = [];
           const yearMonth = getYearMonth();
+          const batchCode = `BATCH-${yearMonth}-${uniqueCodeSuffix()}`;
           const [sharedHandlingEmp, shipperPool] = await Promise.all([
             findBestHandlingEmployee(deps.prisma, tx),
             loadShipperPoolWithLoads(tx),
@@ -315,6 +317,7 @@ export async function executeCheckout(
 
           for (const [vId, vendorItems] of vendorGroups.entries()) {
             const created = await createVendorOrderInTx(deps, tx, {
+              batchCode,
               clientId,
               dto,
               vId,

@@ -135,20 +135,10 @@ export class EmployeesController {
     return this.employeesService.deleteEmployee(id);
   }
 
-  @Get(':id/salary-history')
-  @Roles('admin', 'employee')
-  getSalaryHistory(
-    @Param('id', ParseUUIDPipe) id: string,
-    @User() user: UserInfo,
-  ) {
-    this.assertSelfOrAdmin(id, user);
-    return this.employeesService.getSalaryHistory(id);
-  }
-
   private assertSelfOrAdmin(id: string, user: UserInfo) {
     if (user.role !== 'admin' && id !== user.userID) {
       throw new ForbiddenException(
-        'Bạn chỉ được xem hồ sơ và lịch sử lương của chính mình',
+        'Bạn chỉ được xem hồ sơ cá nhân của chính mình',
       );
     }
   }

@@ -33,6 +33,9 @@ export const orderInclude = {
       avatarUrl: true,
     },
   },
+  vendor: {
+    select: VENDOR_SUMMARY_SELECT,
+  },
   assignedEmployee: {
     select: EMPLOYEE_ACTOR_SELECT,
   },
@@ -49,13 +52,6 @@ export const orderInclude = {
     where: { productId: null },
     include: { voucher: true },
     orderBy: { sequence: 'asc' as const },
-  },
-  vendorOrders: {
-    include: {
-      vendor: {
-        select: VENDOR_SUMMARY_SELECT,
-      },
-    },
   },
   shipments: {
     include: {
@@ -199,7 +195,6 @@ export interface OrderPermissionFlags {
 export type OrderDetailLike = {
   price: Prisma.Decimal | number | string;
   quantity: number;
-  vendorOrderId?: string | null;
   productVariant?: {
     productColor?: {
       product?: {
@@ -213,18 +208,11 @@ export type OrderDetailLike = {
 export type OrderShipmentLike = {
   id?: string;
   carrierId?: string | null;
-  vendorOrderId?: string | null;
   trackingNumber?: string;
   status?: ShipmentStatus;
   receiverName?: string | null;
   receiverPhone?: string | null;
   shippingAddress?: string | null;
-};
-
-export type OrderVendorParcelLike = {
-  id: string;
-  vendorId: string;
-  status?: VendorOrderStatus;
 };
 
 export type OrderHistoryLike = {
@@ -240,12 +228,12 @@ export type OrderHistoryLike = {
 export type SanitizableOrder = {
   id: string;
   clientId: string;
+  vendorId?: string | null;
   assignedEmployeeId?: string | null;
   assignedEmployee?: { department?: string | null } | null;
   subtotalAmount?: Prisma.Decimal | number | string;
   discountAmount?: Prisma.Decimal | number | string;
   details?: OrderDetailLike[];
-  vendorOrders?: OrderVendorParcelLike[];
   shipments?: OrderShipmentLike[];
   statusHistory?: OrderHistoryLike[];
   [key: string]: unknown;
@@ -253,7 +241,6 @@ export type SanitizableOrder = {
 
 export interface CreateShipmentParams {
   orderId: string;
-  vendorOrderId?: string;
   carrierId: string | null;
   status: ShipmentStatus;
   shippingAddress: string | null;

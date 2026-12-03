@@ -23,6 +23,7 @@ import {
   CLIENT_ACCOUNT_SELECT,
   EMPLOYEE_ACCOUNT_SELECT,
   VENDOR_ACCOUNT_SELECT,
+  assertCanChangeAccountStatus,
   buildAccountSearchWhere,
   getAccountDelegate,
   mapAdminRecord,
@@ -31,6 +32,7 @@ import {
   mapVendorRecord,
   pickAllowedAccountFields,
   readOptionalString,
+  syncClientDefaultAddress,
 } from './users-account.helper';
 
 @Injectable()
@@ -306,7 +308,8 @@ export class UsersService {
     });
 
     if (address) {
-      await this.syncClientDefaultAddress(
+      await syncClientDefaultAddress(
+        this.prisma,
         createdClient.id,
         createdClient.fullName,
         createdClient.phone,
@@ -392,7 +395,13 @@ export class UsersService {
     const roleData = pickAllowedAccountFields(role, sourceWithAddress);
     const nextStatus =
       typeof roleData.status === 'string' ? roleData.status : undefined;
-    await this.assertCanChangeStatus(id, role, nextStatus, currentUser);
+    await assertCanChangeAccountStatus(
+      this.directory,
+      id,
+      role,
+      nextStatus,
+      currentUser,
+    );
 
     if (typeof roleData.email === 'string') {
       await assertEmailAvailable(this.prisma.extended, roleData.email, {
@@ -411,7 +420,8 @@ export class UsersService {
     });
 
     if (role === 'client' && address !== undefined) {
-      await this.syncClientDefaultAddress(
+      await syncClientDefaultAddress(
+        this.prisma,
         id,
         typeof updated.fullName === 'string' ? updated.fullName : '',
         typeof updated.phone === 'string' ? updated.phone : null,
@@ -458,7 +468,8 @@ export class UsersService {
     }
 
     const { role, delegate } = matched;
-    await this.assertCanChangeStatus(
+    await assertCanChangeAccountStatus(
+      this.directory,
       id,
       role,
       UserStatus.inactive,
@@ -475,56 +486,5 @@ export class UsersService {
     this.realtime?.disconnectUser(id);
     const { password: _, ...rest } = updated;
     return rest;
-  }
-
-  private async assertCanChangeStatus(
-    id: string,
-    targetRole: AccountRole,
-    nextStatus: string | undefined,
-    currentUser?: UserInfo,
-  ) {
-    if (nextStatus !== 'inactive') return;
-
-    if (currentUser?.userID && id === currentUser.userID) {
-      throw new BadRequestException(
-        'Không thể tự khóa tài khoản của chính mình',
-      );
-    }
-
-    if (targetRole === 'admin') {
-      await this.directory.assertCanLockAdmin(id, currentUser?.userID);
-    }
-  }
-
-  private async syncClientDefaultAddress(
-    clientId: string,
-    fullName: string,
-    phone: string | null,
-    address: string | null,
-  ) {
-    if (!this.prisma.extended.clientAddress) return;
-    const trimmed = address ? String(address).trim() : '';
-    if (!trimmed) return;
-
-    const existingDefault = await this.prisma.extended.clientAddress.findFirst({
-      where: { clientId, isDefault: true, deletedAt: null },
-    });
-
-    if (existingDefault) {
-      await this.prisma.extended.clientAddress.update({
-        where: { id: existingDefault.id },
-        data: { addressLine: trimmed },
-      });
-    } else {
-      await this.prisma.extended.clientAddress.create({
-        data: {
-          clientId,
-          receiverName: fullName,
-          phone: phone || '',
-          addressLine: trimmed,
-          isDefault: true,
-        },
-      });
-    }
   }
 }

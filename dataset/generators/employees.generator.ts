@@ -24,8 +24,6 @@ export interface GeneratedEmployee {
   department: string;
   position: string;
   employmentType: 'full_time' | 'part_time';
-  salary: number;
-  hourlyRate: number | null;
   hireDate: Date;
   status: 'active' | 'inactive';
   assignedOrderScope: string;
@@ -103,8 +101,6 @@ export function generateEmployees(admins: GeneratedAdmin[]) {
       department: raw.department,
       position: raw.position,
       employmentType: raw.employmentType,
-      salary: raw.salary,
-      hourlyRate: raw.hourlyRate,
       hireDate,
       status: raw.status,
       assignedOrderScope: raw.assignedOrderScope,

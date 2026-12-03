@@ -97,7 +97,6 @@ export const employeesApi = {
   createEmployee: (data) => axiosClient.post('/employees', data),
   updateEmployee: (id, data) => axiosClient.patch(`/employees/${id}`, data),
   updateStatus: (id, status) => axiosClient.patch(`/employees/${id}/status`, { status }),
-  getSalaryHistory: (id) => axiosClient.get(`/employees/${id}/salary-history`),
   updateSchedule: (id, data) => axiosClient.patch(`/employees/${id}/schedule`, data),
   sendNotification: (data) => axiosClient.post('/employees/notifications/send', data),
 };
@@ -111,16 +110,6 @@ export const shippingApi = {
   assignCarrier: (id, data) => axiosClient.patch(`/shipping/shipments/${id}/assign`, data),
   randomAssignCarrier: (id) => axiosClient.post(`/shipping/shipments/${id}/random-assign`),
   randomAssignAll: () => axiosClient.post('/shipping/shipments/random-assign-all'),
-};
-
-// ==================== PAYROLL ====================
-
-export const payrollApi = {
-  getPayrolls: (params = {}) => axiosClient.get('/payroll', { params }),
-  calculate: (data) => axiosClient.post('/payroll/calculate', data),
-  updatePayroll: (id, data) => axiosClient.patch(`/payroll/${id}`, data),
-  recordAttendance: (data) => axiosClient.post('/payroll/attendance', data),
-  getAttendance: (params = {}) => axiosClient.get('/payroll/attendance', { params }),
 };
 
 // ==================== SURVEYS ====================

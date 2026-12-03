@@ -93,11 +93,6 @@ export class ShippingService {
           { receiverName: { contains: q, mode: 'insensitive' } },
           { receiverPhone: { contains: q, mode: 'insensitive' } },
           { order: { orderCode: { contains: q, mode: 'insensitive' } } },
-          {
-            vendorOrder: {
-              vendorOrderCode: { contains: q, mode: 'insensitive' },
-            },
-          },
         ],
       });
     }
@@ -128,16 +123,10 @@ export class ShippingService {
               id: true,
               orderCode: true,
               status: true,
+              fulfillmentStatus: true,
               totalAmount: true,
               createdAt: true,
-            },
-          },
-          vendorOrder: {
-            select: {
-              id: true,
-              vendorOrderCode: true,
-              status: true,
-              totalAmount: true,
+              vendorId: true,
               vendor: {
                 select: { id: true, storeName: true, fullName: true },
               },
@@ -182,6 +171,7 @@ export class ShippingService {
         carrier: { select: CARRIER_SUMMARY_SELECT },
         order: {
           include: {
+            vendor: { select: VENDOR_SUMMARY_SELECT },
             payment: true,
             statusHistory: true,
             details: {
@@ -189,11 +179,6 @@ export class ShippingService {
                 productVariant: { select: PRODUCT_VARIANT_SUMMARY_SELECT },
               },
             },
-          },
-        },
-        vendorOrder: {
-          include: {
-            vendor: { select: VENDOR_SUMMARY_SELECT },
           },
         },
         events: { orderBy: { createdAt: 'asc' } },
@@ -204,28 +189,6 @@ export class ShippingService {
       throw new NotFoundException('Không tìm thấy vận đơn');
     }
     await assertShipmentAssigned(this.prisma, shipment, user);
-
-    if (
-      user?.role === 'employee' &&
-      shipment.vendorOrderId &&
-      Array.isArray(shipment.order?.details)
-    ) {
-      const hasTaggedDetails = shipment.order.details.some((d) =>
-        Boolean(d.vendorOrderId),
-      );
-      if (hasTaggedDetails) {
-        return {
-          ...shipment,
-          order: {
-            ...shipment.order,
-            details: shipment.order.details.filter(
-              (d) =>
-                !d.vendorOrderId || d.vendorOrderId === shipment.vendorOrderId,
-            ),
-          },
-        };
-      }
-    }
 
     return shipment;
   }

@@ -1012,11 +1012,6 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                           <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                             {v.vendorCode}
                           </span>
-                          {v.vendorOrderCode && (
-                            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                              • Kiện: {v.vendorOrderCode}
-                            </span>
-                          )}
                         </div>
                       ))}
                     </div>

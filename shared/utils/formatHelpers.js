@@ -113,7 +113,7 @@ export function normalizeEmployeePermissions(perms, department = '') {
     orders_issue_handle,
     shipping_manage,
     orders: {
-      ...(raw.orders || {}),
+      ...raw.orders,
       canViewOrders: orders_read,
       canConfirmOrder: orders_confirm,
       canTransferToVendor: orders_dispatch,
@@ -121,7 +121,7 @@ export function normalizeEmployeePermissions(perms, department = '') {
       canHandleExceptions: orders_issue_handle,
     },
     shipping: {
-      ...(raw.shipping || {}),
+      ...raw.shipping,
       canManageShipments: shipping_manage,
     },
   };

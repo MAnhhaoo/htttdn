@@ -44,7 +44,6 @@ export interface GeneratedClient {
   avatarUrl: string | null;
   dateOfBirth: Date | null;
   gender: 'male' | 'female' | 'other' | 'prefer_not_to_say' | null;
-  loyaltyPoints: number;
   status: 'active' | 'inactive';
   createdAt: Date;
   updatedAt: Date;
@@ -126,7 +125,6 @@ export function generateUsers() {
       avatarUrl: faker.image.avatar(),
       dateOfBirth: faker.date.past({ years: 30 }),
       gender: faker.helpers.arrayElement(['male', 'female']),
-      loyaltyPoints: faker.number.int({ min: 0, max: 1000 }),
       status: faker.datatype.boolean(0.95) ? 'active' : 'inactive',
       createdAt: created,
       updatedAt: created,

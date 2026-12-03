@@ -19,7 +19,6 @@ export async function createShipmentWithInitialEvent(
     data: {
       trackingNumber: tracking,
       orderId: params.orderId,
-      vendorOrderId: params.vendorOrderId,
       carrierId: params.carrierId,
       carrierType: 'employee',
       status: params.status,
@@ -75,18 +74,8 @@ export function sanitizeOrderForVendor<T extends SanitizableOrder>(
       ? Math.round(origDiscount * (vendorSubtotal / origSubtotal))
       : 0;
   const vendorNetTotal = Math.max(0, vendorSubtotal - vendorDiscount);
-  const myVendorOrder = (order.vendorOrders || []).find(
-    (vo) => vo.vendorId === vendorId,
-  );
   const shipments = Array.isArray(order.shipments)
-    ? order.shipments
-        .filter(
-          (s) =>
-            !s.vendorOrderId ||
-            !myVendorOrder ||
-            s.vendorOrderId === myVendorOrder.id,
-        )
-        .map((s) => maskShipmentForVendor(s))
+    ? order.shipments.map((s) => maskShipmentForVendor(s))
     : order.shipments;
 
   return {
@@ -103,11 +92,7 @@ export function sanitizeOrderForVendor<T extends SanitizableOrder>(
     subtotalAmount: vendorSubtotal,
     discountAmount: vendorDiscount,
     totalAmount: vendorNetTotal,
-    ...(order.vendorOrders !== undefined && {
-      vendorOrders: myVendorOrder ? [myVendorOrder] : [],
-    }),
     ...(shipments !== undefined && { shipments }),
-    vendorOrder: myVendorOrder || null,
   };
 }
 
@@ -118,28 +103,10 @@ export function sanitizeOrderForCourier<T extends SanitizableOrder>(
   const myShipments = Array.isArray(order.shipments)
     ? order.shipments.filter((s) => s.carrierId === courierId)
     : order.shipments;
-  const myVendorOrderIds = new Set(
-    (myShipments || [])
-      .map((s) => s.vendorOrderId)
-      .filter((id): id is string => Boolean(id)),
-  );
-  const hasMultiVendorOrders = (order.vendorOrders || []).length > 1;
-  const vendorOrders =
-    hasMultiVendorOrders && myVendorOrderIds.size > 0
-      ? (order.vendorOrders || []).filter((vo) => myVendorOrderIds.has(vo.id))
-      : order.vendorOrders;
-  const details =
-    hasMultiVendorOrders && myVendorOrderIds.size > 0
-      ? (order.details || []).filter(
-          (d) => !d.vendorOrderId || myVendorOrderIds.has(d.vendorOrderId),
-        )
-      : order.details;
 
   return {
     ...order,
     ...(myShipments !== undefined && { shipments: myShipments }),
-    ...(vendorOrders !== undefined && { vendorOrders }),
-    ...(details !== undefined && { details }),
   };
 }
 
@@ -307,6 +274,7 @@ export function getBatchAddressKey(shippingAddress?: string | null): string {
 export function groupOrdersByBatchHeaders<
   T extends {
     id: string;
+    batchCode?: string | null;
     clientId?: string | null;
     receiverName?: string | null;
     receiverPhone?: string | null;
@@ -316,21 +284,46 @@ export function groupOrdersByBatchHeaders<
 >(rows: T[]): Array<{ groupId: string; orderIds: string[]; rows: T[] }> {
   const groups: Array<{
     groupId: string;
+    batchCode: string | null;
     clientKey: string;
     addressKey: string;
     firstCreatedAtTime: number;
     orderIds: string[];
     rows: T[];
   }> = [];
+  const byBatchCode = new Map<string, (typeof groups)[number]>();
 
   for (const row of rows) {
+    const explicitBatch = row.batchCode?.trim() || null;
     const clientKey = getBatchClientKey(row);
     const addressKey = getBatchAddressKey(row.shippingAddress);
     const orderTime = new Date(row.createdAt).getTime();
 
+    if (explicitBatch) {
+      const existing = byBatchCode.get(explicitBatch);
+      if (existing) {
+        existing.orderIds.push(row.id);
+        existing.rows.push(row);
+      } else {
+        const created = {
+          groupId: row.id,
+          batchCode: explicitBatch,
+          clientKey,
+          addressKey,
+          firstCreatedAtTime: orderTime,
+          orderIds: [row.id],
+          rows: [row],
+        };
+        groups.push(created);
+        byBatchCode.set(explicitBatch, created);
+      }
+      continue;
+    }
+
     let matchedGroup: (typeof groups)[number] | undefined;
     for (let i = groups.length - 1; i >= 0; i -= 1) {
       const g = groups[i];
+      if (g.batchCode) continue;
       if (Math.abs(g.firstCreatedAtTime - orderTime) > 60 * 1000) break;
       if (g.clientKey === clientKey && g.addressKey === addressKey) {
         matchedGroup = g;
@@ -344,6 +337,7 @@ export function groupOrdersByBatchHeaders<
     } else {
       groups.push({
         groupId: row.id,
+        batchCode: null,
         clientKey,
         addressKey,
         firstCreatedAtTime: orderTime,
@@ -360,6 +354,7 @@ export async function findBatchSiblingOrders(
   db: Prisma.TransactionClient,
   order: {
     id: string;
+    batchCode?: string | null;
     clientId: string;
     shippingAddress: string | null;
     createdAt: Date;
@@ -367,6 +362,23 @@ export async function findBatchSiblingOrders(
   },
 ) {
   if (typeof db.order?.findMany !== 'function') return [order];
+  const explicitBatch = order.batchCode?.trim() || null;
+  if (explicitBatch) {
+    const siblings = await db.order.findMany({
+      where: { batchCode: explicitBatch },
+      select: {
+        id: true,
+        batchCode: true,
+        clientId: true,
+        shippingAddress: true,
+        createdAt: true,
+        status: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return siblings.length > 0 ? siblings : [order];
+  }
+
   const orderTime = new Date(order.createdAt).getTime();
   const candidates = await db.order.findMany({
     where: {
@@ -378,6 +390,7 @@ export async function findBatchSiblingOrders(
     },
     select: {
       id: true,
+      batchCode: true,
       clientId: true,
       shippingAddress: true,
       createdAt: true,
@@ -387,7 +400,7 @@ export async function findBatchSiblingOrders(
   });
   const targetAddr = getBatchAddressKey(order.shippingAddress);
   const matched = candidates.filter(
-    (c) => getBatchAddressKey(c.shippingAddress) === targetAddr,
+    (c) => !c.batchCode && getBatchAddressKey(c.shippingAddress) === targetAddr,
   );
   return matched.length > 0 ? matched : [order];
 }
@@ -398,6 +411,7 @@ export function emitOrderRealtime(
     id: string;
     orderCode: string;
     clientId: string;
+    vendorId?: string | null;
     status: OrderStatus;
     details: Array<{
       productVariant: {
@@ -415,12 +429,14 @@ export function emitOrderRealtime(
   realtime.emitToUser(order.clientId, event, payload);
   realtime.emitToAdmins(event, payload);
   realtime.emitToEmployees(event, payload);
-  for (const vendorId of new Set(
-    (order.details || []).map(
-      (item) => item.productVariant?.productColor?.product?.vendorId,
-    ),
-  )) {
-    if (vendorId) realtime.emitToVendor(vendorId, event, payload);
+  const vendorIds = new Set<string>();
+  if (order.vendorId) vendorIds.add(order.vendorId);
+  for (const item of order.details || []) {
+    const vid = item.productVariant?.productColor?.product?.vendorId;
+    if (vid) vendorIds.add(vid);
+  }
+  for (const vendorId of vendorIds) {
+    realtime.emitToVendor(vendorId, event, payload);
   }
   for (const product of new Map(
     (order.details || [])

@@ -36,6 +36,7 @@ export default function StoreSettings() {
   const [showRenewModal, setShowRenewModal] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState('1_year');
   const [isRenewing, setIsRenewing] = useState(false);
+  const [nowTs] = useState(() => Date.now());
 
   const loadSubscription = useCallback(async () => {
     try {
@@ -443,9 +444,9 @@ export default function StoreSettings() {
                 {formatExpireDate(
                   new Date(
                     (subscription?.subscriptionExpiresAt &&
-                    new Date(subscription.subscriptionExpiresAt) > new Date()
+                    new Date(subscription.subscriptionExpiresAt).getTime() > nowTs
                       ? new Date(subscription.subscriptionExpiresAt).getTime()
-                      : Date.now()) +
+                      : nowTs) +
                       (selectedPlan === '2_years' ? 2 : 1) * 365 * 24 * 3600 * 1000,
                   ),
                 )}

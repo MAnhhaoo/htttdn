@@ -378,90 +378,29 @@ describe('Product detail and variants (HTTP integration)', () => {
     });
   });
 
-  it('lists variants by color and hides deleted records', async () => {
-    const accessToken = await token('customer');
-    const response = await request(server())
+  it('returns 404 for removed standalone productColors and productVariant endpoints', async () => {
+    const accessToken = await token('vendor');
+    await request(server())
       .get(`/api/productVariant/productColor/${ids.color}`)
-      .auth(accessToken, { type: 'bearer' })
-      .expect(200);
-    expect(response.body.map((item) => item.id)).toEqual([ids.variant]);
-    expect(variantDelegate.findMany.mock.calls[0][0].orderBy).toEqual({
-      createdAt: 'asc',
-    });
-  });
-
-  it('validates vendor updates and rejects duplicate sizes', async () => {
-    const accessToken = await token('vendor');
-    await request(server())
-      .patch(`/api/productVariant/${ids.variant}`)
-      .auth(accessToken, { type: 'bearer' })
-      .send({ stock: -1 })
-      .expect(400);
-    await request(server())
-      .patch(`/api/productVariant/${ids.variant}`)
-      .auth(accessToken, { type: 'bearer' })
-      .send({ productColorId: ids.color })
-      .expect(400);
-    await request(server())
-      .patch(`/api/productVariant/${ids.variant}`)
-      .auth(accessToken, { type: 'bearer' })
-      .send({ price: 100.123 })
-      .expect(400);
-    await request(server())
-      .post('/api/productVariant')
-      .auth(accessToken, { type: 'bearer' })
-      .send({ productColorId: ids.color, size: 'S', price: 100 })
-      .expect(201);
-    await request(server())
-      .patch(`/api/productVariant/${ids.variant}`)
-      .auth(accessToken, { type: 'bearer' })
-      .send({ size: 'S' })
-      .expect(409);
-    const response = await request(server())
-      .patch(`/api/productVariant/${ids.variant}`)
-      .auth(accessToken, { type: 'bearer' })
-      .send({ size: ' XL ', price: 200.5, stock: 5 })
-      .expect(200);
-    expect(response.body).toMatchObject({ size: 'XL', price: 200.5, stock: 5 });
-    await request(server())
-      .post('/api/productVariant')
-      .auth(accessToken, { type: 'bearer' })
-      .send({ productColorId: ids.color, size: 'XL', price: 100 })
-      .expect(409);
-  });
-
-  it('soft deletes variants and rejects repeated deletion', async () => {
-    const accessToken = await token('vendor');
-    await request(server())
-      .delete(`/api/productVariant/${ids.variant}`)
-      .auth(accessToken, { type: 'bearer' })
-      .expect(200);
-    expect(variants[0].deletedAt).toBeInstanceOf(Date);
-    await request(server())
-      .delete(`/api/productVariant/${ids.variant}`)
       .auth(accessToken, { type: 'bearer' })
       .expect(404);
-    const response = await request(server())
-      .get(`/api/productVariant/productColor/${ids.color}`)
+    await request(server())
+      .patch(`/api/productColors/${ids.color}`)
       .auth(accessToken, { type: 'bearer' })
-      .expect(200);
-    expect(response.body).toEqual([]);
+      .send({ color: 'Blue' })
+      .expect(404);
   });
 
-  it('enforces vendor permissions and rejects missing parents', async () => {
+  it('enforces vendor permissions and rejects deleted products', async () => {
     const customerToken = await token('customer');
     await request(server())
-      .patch(`/api/productVariant/${ids.variant}`)
+      .patch(`/api/products/${ids.product}`)
       .auth(customerToken, { type: 'bearer' })
-      .send({ stock: 4 })
+      .send({ name: 'Blocked Update' })
       .expect(403);
     products[0].deletedAt = new Date();
     await request(server())
       .get(`/api/products/${ids.product}`)
-      .auth(customerToken, { type: 'bearer' })
-      .expect(404);
-    await request(server())
-      .get(`/api/productVariant/productColor/${ids.color}`)
       .auth(customerToken, { type: 'bearer' })
       .expect(404);
   });
@@ -573,19 +512,13 @@ describe('Product detail and variants (HTTP integration)', () => {
     expect(await readdir(uploadDirectory)).toEqual(before);
   });
 
-  it('allows the owner to update a product and color', async () => {
+  it('allows the owner to update a product', async () => {
     const accessToken = await token('vendor');
     await request(server())
       .patch(`/api/products/${ids.product}`)
       .auth(accessToken, { type: 'bearer' })
       .send({ name: 'Updated Sneaker' })
       .expect(200);
-    await request(server())
-      .patch(`/api/productColors/${ids.color}`)
-      .auth(accessToken, { type: 'bearer' })
-      .send({ color: 'Blue' })
-      .expect(200);
     expect(products[0].name).toBe('Updated Sneaker');
-    expect(colors[0].color).toBe('Blue');
   });
 });

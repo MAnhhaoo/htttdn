@@ -16,8 +16,6 @@ export class CreateEmployeeDto extends createZodDto(
     department: z.string().min(1, 'Phòng ban không được để trống').max(100),
     position: z.string().min(1, 'Vị trí/chức vụ không được để trống').max(100),
     employmentType: z.enum(['full_time', 'part_time']).default('full_time'),
-    salary: z.coerce.number().min(0).default(0),
-    hourlyRate: z.coerce.number().min(0).optional().nullable(),
     hireDate: z.string().optional().nullable(),
     assignedOrderScope: z.string().default('assigned_orders'),
     permissions: z.record(z.string(), z.unknown()).optional().nullable(),
@@ -37,13 +35,10 @@ export class UpdateEmployeeDto extends createZodDto(
     department: z.string().max(100).optional(),
     position: z.string().max(100).optional(),
     employmentType: z.enum(['full_time', 'part_time']).optional(),
-    salary: z.coerce.number().min(0).optional(),
-    hourlyRate: z.coerce.number().min(0).optional().nullable(),
     hireDate: z.string().optional().nullable(),
     status: z.enum(['active', 'inactive']).optional(),
     assignedOrderScope: z.string().optional(),
     permissions: z.record(z.string(), z.unknown()).optional().nullable(),
-    salaryAdjustmentReason: z.string().max(500).optional(),
   }),
 ) {}
 
@@ -83,7 +78,6 @@ export class GetEmployeesPaginationDto extends createZodDto(
 
 export class SendEmployeeNotificationDto extends createZodDto(
   z.object({
-    // Bỏ trống hoặc 'all' = gửi cho tất cả nhân viên đang hoạt động
     employeeId: z
       .union([z.literal('all'), z.guid()])
       .optional()

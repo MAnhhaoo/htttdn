@@ -40,7 +40,6 @@ export default function VendorRegistrationManagement() {
 
   // Approve Form State
   const [approvePlan, setApprovePlan] = useState('1_year');
-  const [approveCommission, setApproveCommission] = useState(8.0);
   const [approveNote, setApproveNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -82,7 +81,6 @@ export default function VendorRegistrationManagement() {
   const openApproveModal = (vendor) => {
     setSelectedVendor(vendor);
     setApprovePlan(vendor.renewalPlan || vendor.subscriptionPlan || '1_year');
-    setApproveCommission(vendor.commissionRate || 8.0);
     setApproveNote('');
     setApproveModalOpen(true);
   };
@@ -104,7 +102,6 @@ export default function VendorRegistrationManagement() {
       setSubmitting(true);
       await vendorsApi.approveRegistration(selectedVendor.id, {
         plan: approvePlan,
-        commissionRate: Number(approveCommission),
         note: approveNote,
       });
       alert('Đã phê duyệt hồ sơ đối tác thành công!');
@@ -284,7 +281,7 @@ export default function VendorRegistrationManagement() {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
                           <Percent className="w-3.5 h-3.5" />
-                          {vendor.commissionRate ? `${vendor.commissionRate}%` : '8.00%'}
+                          8.00% (Toàn sàn)
                         </div>
                         <div className="text-[11px] text-slate-400">/ đơn giao thành công</div>
                       </td>
@@ -428,24 +425,6 @@ export default function VendorRegistrationManagement() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5 uppercase">
-                Tỷ lệ chiết khấu hoa hồng sàn (%) trên đơn hàng hoàn tất
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                max="50"
-                value={approveCommission}
-                onChange={(e) => setApproveCommission(e.target.value)}
-                className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
-              />
-              <span className="text-[11px] text-slate-400 dark:text-slate-400 mt-1 block">
-                Mặc định: 8.00%. Áp dụng tự động khi đơn hàng giao thành công.
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5 uppercase">
                 Ghi chú phê duyệt (tùy chọn)
               </label>
               <textarea
@@ -525,7 +504,7 @@ export default function VendorRegistrationManagement() {
                     {selectedVendor.subscriptionPlan === '2_years' ? 'Gói 2 Năm' : 'Gói 1 Năm'}
                   </span>
                   <span className="text-xs px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-medium">
-                    Hoa hồng sàn: {selectedVendor.commissionRate || 8}%
+                    Hoa hồng sàn chung: 8%
                   </span>
                 </div>
               </div>

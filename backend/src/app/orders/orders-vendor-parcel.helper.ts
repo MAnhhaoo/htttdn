@@ -20,34 +20,28 @@ import {
 
 function buildVendorOrderNotifications(
   parentOrder: OrderWithRelations,
-  vendorOrder: {
-    id: string;
-    vendorOrderCode: string;
-    shipment: { id: string; carrierId: string | null } | null;
-  },
+  primaryShipment: { id: string; carrierId: string | null } | null,
   newStatus: VendorOrderStatus,
   assignedShipperId: string | null,
 ): OrderNotificationInput[] {
   const statusLabel = VENDOR_ORDER_STATUS_LABELS[newStatus] || newStatus;
   const notifs: OrderNotificationInput[] = [];
-  const courierId =
-    assignedShipperId || vendorOrder.shipment?.carrierId || null;
+  const courierId = assignedShipperId || primaryShipment?.carrierId || null;
 
   if (courierId) {
     const isReady = newStatus === VendorOrderStatus.ready_for_pickup;
     notifs.push({
       employeeId: courierId,
       title: isReady
-        ? `Kiện hàng #${vendorOrder.vendorOrderCode} sẵn sàng lấy hàng`
-        : `Shop cập nhật kiện #${vendorOrder.vendorOrderCode}`,
+        ? `Đơn hàng #${parentOrder.orderCode} sẵn sàng lấy hàng`
+        : `Shop cập nhật đơn #${parentOrder.orderCode}`,
       content: isReady
-        ? `Shop đã đóng gói xong kiện ${vendorOrder.vendorOrderCode} (đơn #${parentOrder.orderCode}). Vui lòng đến kho lấy hàng.`
-        : `Kiện hàng ${vendorOrder.vendorOrderCode} (đơn #${parentOrder.orderCode}) chuyển sang trạng thái: ${statusLabel}.`,
+        ? `Shop đã đóng gói xong đơn #${parentOrder.orderCode}. Vui lòng đến kho lấy hàng.`
+        : `Đơn hàng #${parentOrder.orderCode} chuyển sang trạng thái đóng gói: ${statusLabel}.`,
       data: {
         orderId: parentOrder.id,
         orderCode: parentOrder.orderCode,
-        vendorOrderId: vendorOrder.id,
-        shipmentId: vendorOrder.shipment?.id,
+        shipmentId: primaryShipment?.id,
         status: newStatus,
         event: 'vendor_order_updated',
       },
@@ -61,11 +55,10 @@ function buildVendorOrderNotifications(
     notifs.push({
       employeeId: parentOrder.assignedEmployeeId,
       title: `Shop cập nhật đơn #${parentOrder.orderCode}`,
-      content: `Kiện hàng ${vendorOrder.vendorOrderCode} đã chuyển sang trạng thái: ${statusLabel}.`,
+      content: `Đơn hàng #${parentOrder.orderCode} đã chuyển sang trạng thái đóng gói: ${statusLabel}.`,
       data: {
         orderId: parentOrder.id,
         orderCode: parentOrder.orderCode,
-        vendorOrderId: vendorOrder.id,
         status: newStatus,
         event: 'vendor_order_updated',
       },
@@ -76,11 +69,10 @@ function buildVendorOrderNotifications(
     notifs.push({
       clientId: parentOrder.clientId,
       title: `Cập nhật đơn hàng #${parentOrder.orderCode}`,
-      content: `Shop đã cập nhật kiện hàng thuộc đơn #${parentOrder.orderCode} sang trạng thái: ${statusLabel}.`,
+      content: `Shop đã cập nhật đơn hàng #${parentOrder.orderCode} sang trạng thái: ${statusLabel}.`,
       data: {
         orderId: parentOrder.id,
         orderCode: parentOrder.orderCode,
-        vendorOrderId: vendorOrder.id,
         status: newStatus,
         event: 'vendor_order_updated',
       },
@@ -103,44 +95,40 @@ export async function executeUpdateVendorOrderStatus(
 ) {
   const isUUID =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-  const vendorOrder = await deps.prisma.extended.vendorOrder.findFirst({
+  const targetOrder = await deps.prisma.extended.order.findFirst({
     where: {
-      OR: [
-        ...(isUUID ? [{ id }, { orderId: id }] : []),
-        { vendorOrderCode: id },
-      ],
+      OR: [...(isUUID ? [{ id }] : []), { orderCode: id }],
       vendorId: user.userID,
     },
     include: {
       details: true,
-      order: { include: { vendorOrders: true } },
-      shipment: true,
+      shipments: { orderBy: { createdAt: 'asc' } },
     },
   });
 
-  if (!vendorOrder) {
+  if (!targetOrder) {
     throw new NotFoundException('Không tìm thấy kiện hàng của shop');
   }
 
-  const currentStatus = vendorOrder.status;
+  const currentStatus = targetOrder.fulfillmentStatus;
   const newStatus = dto.status;
 
   if (currentStatus === newStatus) {
-    const {
-      order: _order,
-      details: _details,
-      shipment: _shipment,
-      ...unchanged
-    } = vendorOrder;
     return {
       success: true,
       message: 'Trạng thái kiện hàng không thay đổi',
-      vendorOrder: unchanged,
+      vendorOrder: {
+        id: targetOrder.id,
+        orderId: targetOrder.id,
+        orderCode: targetOrder.orderCode,
+        status: targetOrder.fulfillmentStatus,
+        fulfillmentStatus: targetOrder.fulfillmentStatus,
+      },
     };
   }
   if (
-    vendorOrder.order.status === OrderStatus.cancelled ||
-    vendorOrder.order.status === OrderStatus.completed
+    targetOrder.status === OrderStatus.cancelled ||
+    targetOrder.status === OrderStatus.completed
   ) {
     throw new BadRequestException(
       'Đơn hàng đã kết thúc, không thể cập nhật kiện hàng',
@@ -148,7 +136,7 @@ export async function executeUpdateVendorOrderStatus(
   }
   if (
     newStatus !== VendorOrderStatus.cancelled &&
-    vendorOrder.order.status === OrderStatus.pending
+    targetOrder.status === OrderStatus.pending
   ) {
     throw new BadRequestException(
       'Chờ Admin hoặc nhân viên MIVA xác nhận đơn hàng trước khi đóng gói',
@@ -160,34 +148,23 @@ export async function executeUpdateVendorOrderStatus(
     );
   }
   if (newStatus === VendorOrderStatus.cancelled) {
-    const order = await deps.prisma.extended.order.findUniqueOrThrow({
-      where: { id: vendorOrder.orderId },
-      include: orderInclude,
-    });
-    if (order.vendorOrders.length !== 1) {
-      throw new BadRequestException(
-        'Đơn nhiều shop cũ cần Admin xử lý hủy toàn đơn',
-      );
-    }
-    const cancelled = (await cancelOrderFn(
+    const cancelled = await cancelOrderFn(
       deps,
-      order.id,
+      targetOrder.id,
       { status: OrderStatus.cancelled, note: dto.note },
       user,
-    )) as OrderWithRelations;
+    );
     return {
       success: true,
       message: 'Đã hủy kiện và đồng bộ đơn, thanh toán, voucher, tồn kho',
-      vendorOrder: cancelled.vendorOrders.find(
-        (parcel) => parcel.id === vendorOrder.id,
-      ),
+      vendorOrder: cancelled,
     };
   }
 
   const confirmedLegacyParcel =
     currentStatus === VendorOrderStatus.pending &&
     newStatus === VendorOrderStatus.processing &&
-    vendorOrder.order.status !== OrderStatus.pending;
+    targetOrder.status !== OrderStatus.pending;
   if (
     !confirmedLegacyParcel &&
     !VENDOR_ORDER_TRANSITIONS[currentStatus]?.includes(newStatus)
@@ -197,50 +174,36 @@ export async function executeUpdateVendorOrderStatus(
     );
   }
 
+  const primaryShipment = targetOrder.shipments?.[0] ?? null;
+
   const updated = await deps.prisma.extendedTransaction(async (tx) => {
-    const vo = await tx.vendorOrder.update({
-      where: { id: vendorOrder.id },
-      data: {
-        status: newStatus,
-        notes: dto.note
-          ? vendorOrder.notes
-            ? `${vendorOrder.notes} | ${dto.note}`
-            : dto.note
-          : vendorOrder.notes,
-        updatedAt: new Date(),
-      },
-    });
-
-    let mappedOrderStatus: OrderStatus = vendorOrder.order.status;
-    const otherVendorOrders = (vendorOrder.order.vendorOrders || []).filter(
-      (o) => o.id !== vendorOrder.id,
-    );
-
-    if (newStatus === VendorOrderStatus.shipping) {
-      const allShipping = otherVendorOrders.every(
-        (o) =>
-          o.status === VendorOrderStatus.shipping ||
-          o.status === VendorOrderStatus.delivered ||
-          o.status === VendorOrderStatus.cancelled,
-      );
-      if (allShipping && vendorOrder.order.status !== OrderStatus.shipping) {
-        mappedOrderStatus = OrderStatus.shipping;
-        await tx.order.update({
-          where: { id: vendorOrder.orderId },
-          data: { status: OrderStatus.shipping },
-        });
-      }
+    let mappedOrderStatus: OrderStatus = targetOrder.status;
+    if (
+      newStatus === VendorOrderStatus.shipping &&
+      targetOrder.status !== OrderStatus.shipping
+    ) {
+      mappedOrderStatus = OrderStatus.shipping;
     } else if (
       (newStatus === VendorOrderStatus.processing ||
         newStatus === VendorOrderStatus.ready_for_pickup) &&
-      vendorOrder.order.status === OrderStatus.confirmed
+      targetOrder.status === OrderStatus.confirmed
     ) {
       mappedOrderStatus = OrderStatus.processing;
-      await tx.order.update({
-        where: { id: vendorOrder.orderId },
-        data: { status: OrderStatus.processing },
-      });
     }
+
+    const vo = await tx.order.update({
+      where: { id: targetOrder.id },
+      data: {
+        fulfillmentStatus: newStatus,
+        status: mappedOrderStatus,
+        vendorNotes: dto.note
+          ? targetOrder.vendorNotes
+            ? `${targetOrder.vendorNotes} | ${dto.note}`
+            : dto.note
+          : targetOrder.vendorNotes,
+        updatedAt: new Date(),
+      },
+    });
 
     let assignedShipper: {
       id: string;
@@ -251,13 +214,13 @@ export async function executeUpdateVendorOrderStatus(
     if (
       (newStatus === VendorOrderStatus.ready_for_pickup ||
         newStatus === VendorOrderStatus.shipping) &&
-      vendorOrder.shipment
+      primaryShipment
     ) {
-      if (!vendorOrder.shipment.carrierId) {
+      if (!primaryShipment.carrierId) {
         assignedShipper = await findBestShipperEmployee(deps.prisma, tx);
       } else {
         assignedShipper = await tx.employee.findUnique({
-          where: { id: vendorOrder.shipment.carrierId },
+          where: { id: primaryShipment.carrierId },
           select: {
             id: true,
             fullName: true,
@@ -272,25 +235,25 @@ export async function executeUpdateVendorOrderStatus(
           ? ShipmentStatus.picking_up
           : ShipmentStatus.in_transit;
       const effectiveCarrierId =
-        vendorOrder.shipment.carrierId ||
+        primaryShipment.carrierId ||
         (assignedShipper ? assignedShipper.id : null);
 
       await tx.shipment.update({
-        where: { id: vendorOrder.shipment.id },
+        where: { id: primaryShipment.id },
         data: {
           status: nextShipStatus,
           carrierId: effectiveCarrierId,
           carrierType: 'employee',
           notes: assignedShipper
             ? `Bưu tá tiếp nhận: ${assignedShipper.fullName} (${assignedShipper.employeeCode}) - Phòng Vận chuyển & Giao nhận`
-            : vendorOrder.shipment.notes,
+            : primaryShipment.notes,
           updatedAt: new Date(),
         },
       });
 
       await tx.shipmentEvent.create({
         data: {
-          shipmentId: vendorOrder.shipment.id,
+          shipmentId: primaryShipment.id,
           status: nextShipStatus,
           location: 'Kho hàng đối tác Vendor',
           description:
@@ -308,11 +271,11 @@ export async function executeUpdateVendorOrderStatus(
       if (assignedShipper) {
         await tx.orderStatusHistory.create({
           data: {
-            orderId: vendorOrder.orderId,
+            orderId: targetOrder.id,
             employeeId: assignedShipper.id,
-            fromStatus: vendorOrder.order.status,
+            fromStatus: targetOrder.status,
             toStatus: mappedOrderStatus,
-            note: `[Phân công giao nhận] Shop đóng gói hoàn tất, chuyển kiện hàng ${vendorOrder.vendorOrderCode} cho bưu tá [${assignedShipper.fullName} / ${assignedShipper.employeeCode}] (Phòng Vận chuyển & Giao nhận) phụ trách giao nhận`,
+            note: `[Phân công giao nhận] Shop đóng gói hoàn tất, chuyển đơn hàng #${targetOrder.orderCode} cho bưu tá [${assignedShipper.fullName} / ${assignedShipper.employeeCode}] (Phòng Vận chuyển & Giao nhận) phụ trách giao nhận`,
           },
         });
       }
@@ -320,18 +283,18 @@ export async function executeUpdateVendorOrderStatus(
 
     await tx.orderStatusHistory.create({
       data: {
-        orderId: vendorOrder.orderId,
+        orderId: targetOrder.id,
         vendorId: user.userID,
-        fromStatus: vendorOrder.order.status,
+        fromStatus: targetOrder.status,
         toStatus: mappedOrderStatus,
-        note: `[Kiện ${vendorOrder.vendorOrderCode}] ${dto.note || `Shop cập nhật trạng thái: ${newStatus}`}`,
+        note: `[Shop đóng gói #${targetOrder.orderCode}] ${dto.note || `Shop cập nhật trạng thái: ${newStatus}`}`,
       },
     });
     return { vo, assignedShipper };
   });
 
   const parentOrder = await deps.prisma.extended.order.findUnique({
-    where: { id: vendorOrder.orderId },
+    where: { id: targetOrder.id },
     include: orderInclude,
   });
   if (parentOrder)
@@ -341,18 +304,18 @@ export async function executeUpdateVendorOrderStatus(
     await deps.notifications.notifyOrderUpdates(
       buildVendorOrderNotifications(
         parentOrder,
-        vendorOrder,
+        primaryShipment,
         newStatus,
         updated.assignedShipper?.id ?? null,
       ),
     );
   }
 
-  if (updated.assignedShipper && vendorOrder.shipment) {
+  if (updated.assignedShipper && primaryShipment) {
     const shipPayload = {
-      shipmentId: vendorOrder.shipment.id,
-      orderId: vendorOrder.orderId,
-      trackingNumber: vendorOrder.shipment.trackingNumber,
+      shipmentId: primaryShipment.id,
+      orderId: targetOrder.id,
+      trackingNumber: primaryShipment.trackingNumber,
       status:
         newStatus === VendorOrderStatus.ready_for_pickup
           ? ShipmentStatus.picking_up

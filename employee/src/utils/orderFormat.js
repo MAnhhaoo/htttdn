@@ -6,8 +6,26 @@ export { formatShortOrderCode, formatVendorCode };
 export const formatOrder = (item) => {
   if (!item) return null;
 
-  // Collect all real vendors from order details and vendorOrders
+  // Collect real vendor from order.vendor and order details
   const orderVendorsMap = new Map();
+
+  const directVendor = item.vendor;
+  const directVendorId = directVendor?.id || item.vendorId;
+  if (directVendorId) {
+    orderVendorsMap.set(directVendorId, {
+      id: directVendorId,
+      name:
+        directVendor?.storeName ||
+        directVendor?.fullName ||
+        `Gian hàng đối tác (${directVendorId.slice(0, 8)})`,
+      storeName: directVendor?.storeName || directVendor?.fullName || 'Gian hàng đối tác',
+      code: formatVendorCode(directVendorId, directVendor?.vendorCode),
+      phone: directVendor?.phone || '0900000000',
+      region: directVendor?.address || 'Kho hàng đối tác MIVA',
+      slaHours: 12,
+      avatarUrl: directVendor?.avatarUrl,
+    });
+  }
 
   (item.details || []).forEach((d) => {
     const v = d.productVariant?.productColor?.product?.vendor;
@@ -18,24 +36,6 @@ export const formatOrder = (item) => {
         name: v?.storeName || v?.fullName || `Gian hàng đối tác (${vId.slice(0, 8)})`,
         storeName: v?.storeName || v?.fullName || 'Gian hàng đối tác',
         code: formatVendorCode(vId, v?.vendorCode),
-        phone: v?.phone || '0900000000',
-        region: v?.address || 'Kho hàng đối tác MIVA',
-        slaHours: 12,
-        avatarUrl: v?.avatarUrl,
-      });
-    }
-  });
-
-  (item.vendorOrders || []).forEach((vo) => {
-    const v = vo.vendor;
-    const vId = v?.id || vo.vendorId;
-    if (vId && !orderVendorsMap.has(vId)) {
-      orderVendorsMap.set(vId, {
-        id: vId,
-        name: v?.storeName || v?.fullName || `Gian hàng đối tác (${vId.slice(0, 8)})`,
-        storeName: v?.storeName || v?.fullName || 'Gian hàng đối tác',
-        code: formatVendorCode(vId, v?.vendorCode),
-        vendorOrderCode: vo.vendorOrderCode || null,
         phone: v?.phone || '0900000000',
         region: v?.address || 'Kho hàng đối tác MIVA',
         slaHours: 12,
