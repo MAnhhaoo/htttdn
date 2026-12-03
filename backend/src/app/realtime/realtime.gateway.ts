@@ -4,7 +4,8 @@ import {
   OnGatewayConnection,
   OnGatewayInit,
   WebSocketGateway,
-  WebSocketServer} from '@nestjs/websockets';
+  WebSocketServer,
+} from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 
 import { AuthService } from 'src/app/auth/auth.service';
@@ -27,7 +28,8 @@ import { TokenKeys } from '../auth/consts/jwt.const';
         .filter(Boolean);
       if (
         !origin ||
-        (process.env.NODE_ENV === 'development' && /^http:\/\/localhost:\d+$/.test(origin)) ||
+        (process.env.NODE_ENV === 'development' &&
+          /^http:\/\/localhost:\d+$/.test(origin)) ||
         allowedOrigins.includes(origin)
       ) {
         callback(null, true);
@@ -35,7 +37,9 @@ import { TokenKeys } from '../auth/consts/jwt.const';
       }
       callback(new Error('Origin không được phép'));
     },
-    credentials: true}})
+    credentials: true,
+  },
+})
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   @WebSocketServer() server: Server;
   private readonly logger = new Logger(RealtimeGateway.name);
@@ -71,11 +75,14 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       const cookies = Object.fromEntries(
         (client.handshake.headers.cookie ?? '').split(';').map((part) => {
           const index = part.indexOf('=');
-          return index < 0 ? ['', ''] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
+          return index < 0
+            ? ['', '']
+            : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
         }),
       );
       const cookieToken =
-        typeof role === 'string' && ['client', 'vendor', 'admin', 'employee'].includes(role)
+        typeof role === 'string' &&
+        ['client', 'vendor', 'admin', 'employee'].includes(role)
           ? cookies[`${TokenKeys.ACCESS_TOKEN_KEY}_${role}`]
           : undefined;
       const raw = client.handshake.auth?.token || authorization || cookieToken;

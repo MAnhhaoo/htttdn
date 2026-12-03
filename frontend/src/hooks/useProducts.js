@@ -47,7 +47,8 @@ export const useProducts = (params = {}) => {
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     isError: query.isError,
-    error: query.error
+    error: query.error,
+    refetch: query.refetch,
   };
 };
 
@@ -67,6 +68,7 @@ export const useBestSellingProducts = (params = {}) => {
     isFetching: query.isFetching,
     isError: query.isError,
     error: query.error,
+    refetch: query.refetch,
   };
 };
 
@@ -83,6 +85,7 @@ export const useProductById = (id) => {
     product: query.data || null,
     isLoading: query.isLoading,
     isError: query.isError,
-    error: query.error
+    error: query.error,
+    refetch: query.refetch,
   };
 };

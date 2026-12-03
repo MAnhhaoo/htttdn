@@ -14,7 +14,12 @@ import {
 } from '@nestjs/common';
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
-import { extname } from 'path';
+import * as fs from 'node:fs';
+import {
+  assertValidImageMagicBytes,
+  resolveSafeImageFilename,
+  validateImageUploadFilter,
+} from 'src/common/utils/upload-image.util';
 
 import { ProductService } from './products.service';
 import { Roles } from 'src/common/guards/access-control/roles.decorator';
@@ -40,30 +45,16 @@ export class ProductsController {
   @UseInterceptors(
     AnyFilesInterceptor({
       storage: diskStorage({
-        destination: './uploads/products',
+        destination: (_req, _file, callback) => {
+          const uploadDir = './uploads/products';
+          fs.mkdirSync(uploadDir, { recursive: true });
+          callback(null, uploadDir);
+        },
         filename: (_req, file, callback) => {
-          const fileName =
-            `${Date.now()}-${Math.round(Math.random() * 1e9)}` +
-            extname(file.originalname);
-          callback(null, fileName);
+          callback(null, resolveSafeImageFilename(file));
         },
       }),
-      fileFilter: (_req, file, callback) => {
-        const allowedTypes = [
-          'image/jpeg',
-          'image/png',
-          'image/webp',
-          'image/gif',
-          'image/jpg',
-        ];
-        if (!allowedTypes.includes(file.mimetype)) {
-          return callback(
-            new BadRequestException('Chỉ chấp nhận ảnh JPEG, PNG, WEBP hoặc GIF'),
-            false,
-          );
-        }
-        callback(null, true);
-      },
+      fileFilter: validateImageUploadFilter,
       limits: {
         fileSize: 10 * 1024 * 1024,
         files: 10,
@@ -73,6 +64,9 @@ export class ProductsController {
   uploadProductImage(@UploadedFiles() files: Express.Multer.File[]) {
     if (!files || files.length === 0) {
       throw new BadRequestException('Vui lòng chọn ít nhất một file ảnh');
+    }
+    for (const file of files) {
+      assertValidImageMagicBytes(file.path);
     }
     const urls = files.map((file) => `/uploads/products/${file.filename}`);
     return {
@@ -176,10 +170,6 @@ export class ProductsController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: UserInfo,
   ) {
-    return this.productService.deleteProduct(
-      id,
-      user.userID,
-      false,
-    );
+    return this.productService.deleteProduct(id, user.userID, false);
   }
 }

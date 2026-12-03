@@ -6,7 +6,13 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { OrderStatus, PaymentMethod, PaymentStatus, Prisma, ShipmentStatus } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  Prisma,
+  ShipmentStatus,
+} from '@prisma/client';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
 import {
@@ -98,7 +104,7 @@ export class ShippingService {
 
     const where: Prisma.ShipmentWhereInput = {
       ...baseWhere,
-      ...(status ? { status: status as ShipmentStatus } : {}),
+      ...(status ? { status: status } : {}),
     };
 
     const [groupedByStatus, list] = await Promise.all([
@@ -162,9 +168,7 @@ export class ShippingService {
       0,
     );
     const countDelivered = statusCountMap.get(ShipmentStatus.delivered) ?? 0;
-    const totalItems = status
-      ? (statusCountMap.get(status as ShipmentStatus) ?? 0)
-      : countTotal;
+    const totalItems = status ? (statusCountMap.get(status) ?? 0) : countTotal;
 
     const summary = {
       pending: countPending,
@@ -261,8 +265,13 @@ export class ShippingService {
     }
     await this.assertAssigned(shipment, user);
     if (shipment.status === dto.status) return shipment;
-    if (shipment.order.status === OrderStatus.cancelled || shipment.order.status === OrderStatus.completed) {
-      throw new BadRequestException('Đơn hàng đã kết thúc, không thể thay đổi vận đơn');
+    if (
+      shipment.order.status === OrderStatus.cancelled ||
+      shipment.order.status === OrderStatus.completed
+    ) {
+      throw new BadRequestException(
+        'Đơn hàng đã kết thúc, không thể thay đổi vận đơn',
+      );
     }
     const transitions: Record<ShipmentStatus, ShipmentStatus[]> = {
       pending: ['assigned', 'picking_up', 'failed', 'returned'],
@@ -275,10 +284,17 @@ export class ShippingService {
       returned: [],
     };
     if (!transitions[shipment.status].includes(dto.status)) {
-      throw new BadRequestException(`Không thể chuyển vận đơn từ ${shipment.status} sang ${dto.status}`);
+      throw new BadRequestException(
+        `Không thể chuyển vận đơn từ ${shipment.status} sang ${dto.status}`,
+      );
     }
-    if (shipment.order.status === OrderStatus.pending && !['failed', 'returned'].includes(dto.status)) {
-      throw new BadRequestException('Chờ xác nhận đơn hàng trước khi vận chuyển');
+    if (
+      shipment.order.status === OrderStatus.pending &&
+      !['failed', 'returned'].includes(dto.status)
+    ) {
+      throw new BadRequestException(
+        'Chờ xác nhận đơn hàng trước khi vận chuyển',
+      );
     }
 
     // [QUY TẮC BÀN GIAO VENDOR]: Vendor phải xác nhận đóng gói xong (ready_for_pickup) thì bưu tá mới có thể tiếp nhận và lấy đơn
@@ -289,7 +305,9 @@ export class ShippingService {
     ) {
       if (
         shipment.vendorOrder &&
-        !['ready_for_pickup', 'shipping', 'delivered'].includes(shipment.vendorOrder.status)
+        !['ready_for_pickup', 'shipping', 'delivered'].includes(
+          shipment.vendorOrder.status,
+        )
       ) {
         throw new BadRequestException(
           'Vendor chưa xác nhận đóng gói xong kiện hàng. Bưu tá chỉ có thể tiếp nhận sau khi Vendor hoàn tất đóng gói và sẵn sàng bàn giao.',
@@ -297,14 +315,29 @@ export class ShippingService {
       }
     }
     if (dto.status === ShipmentStatus.returned) {
-      await this.orders.updateStatus(
-        shipment.orderId,
-        { status: OrderStatus.cancelled, note: dto.description || dto.failedReason || 'Hoàn hàng về kho' },
-        user,
-      );
-      const returned = await this.prisma.extended.shipment.findUniqueOrThrow({ where: { id } });
-      await this.emitShipment(returned);
-      return returned;
+      const deliveredSiblingCount = await this.prisma.extended.shipment.count({
+        where: {
+          orderId: shipment.orderId,
+          id: { not: id },
+          status: ShipmentStatus.delivered,
+        },
+      });
+      if (deliveredSiblingCount === 0) {
+        await this.orders.updateStatus(
+          shipment.orderId,
+          {
+            status: OrderStatus.cancelled,
+            note: dto.description || dto.failedReason || 'Hoàn hàng về kho',
+          },
+          user,
+          { allowCourierReturn: true },
+        );
+        const returned = await this.prisma.extended.shipment.findUniqueOrThrow({
+          where: { id },
+        });
+        await this.emitShipment(returned);
+        return returned;
+      }
     }
 
     const defaultDescriptions: Record<string, string> = {
@@ -320,145 +353,199 @@ export class ShippingService {
 
     const isDelivered = dto.status === 'delivered';
 
-    const result = await this.prisma.extendedTransaction(async (tx) => {
-      const updatedShipment = await tx.shipment.update({
-        where: { id, status: shipment.status },
-        data: {
-          status: dto.status as ShipmentStatus,
-          notes: dto.notes !== undefined ? dto.notes : shipment.notes,
-          failedReason: dto.failedReason || null,
-          deliveredAt: isDelivered ? new Date() : shipment.deliveredAt,
-        },
-      });
-
-      await tx.shipmentEvent.create({
-        data: {
-          shipmentId: id,
-          status: dto.status as ShipmentStatus,
-          location: dto.location || 'MIVA Logistics Hub',
-          description: dto.description || defaultDescriptions[dto.status] || 'Cập nhật trạng thái vận đơn',
-          actorRole: user.role,
-          actorId: user.userID,
-        },
-      });
-
-      // Update parent Order if all shipments delivered
-      let surveyNotifications: Awaited<
-        ReturnType<OrdersService['deliverOrderCompletedSurveys']>
-      > = [];
-      if (isDelivered) {
-        const [, remainingUndelivered] = await Promise.all([
-          shipment.vendorOrderId
-            ? tx.vendorOrder.update({
-                where: { id: shipment.vendorOrderId },
-                data: { status: 'delivered' },
-              })
-            : Promise.resolve(null),
-          tx.shipment.count({
-            where: {
-              orderId: shipment.orderId,
-              id: { not: id },
-              status: { not: ShipmentStatus.delivered },
-            },
-          }),
-        ]);
-
-        const allDelivered = remainingUndelivered === 0;
-
-        if (allDelivered) {
-          await tx.order.update({
-            where: { id: shipment.orderId },
-            data: { status: OrderStatus.completed },
-          });
-
-          if (
-            shipment.order.payment?.method === PaymentMethod.cod &&
-            shipment.order.payment.status === PaymentStatus.pending
-          ) {
-            await tx.payment.update({
-              where: { orderId: shipment.orderId },
-              data: { status: PaymentStatus.paid, paidAt: new Date() },
-            });
-          }
-
-          let carrierDisplay = 'nhân viên vận chuyển';
-          if (shipment.carrier?.fullName) {
-            carrierDisplay = `${shipment.carrier.fullName} / ${shipment.carrier.employeeCode || shipment.carrier.id.slice(0, 8)}`;
-          } else if (user.role === 'employee') {
-            const emp = await tx.employee.findUnique({ where: { id: user.userID } });
-            if (emp) {
-              carrierDisplay = `${emp.fullName} / ${emp.employeeCode}`;
-            } else {
-              carrierDisplay = user.fullName || user.userID;
-            }
-          } else {
-            carrierDisplay = user.fullName || user.userID;
-          }
-
-          await tx.orderStatusHistory.create({
+    const result = await this.prisma
+      .extendedTransaction(
+        async (tx) => {
+          const updatedShipment = await tx.shipment.update({
+            where: { id, status: shipment.status },
             data: {
-              orderId: shipment.orderId,
-              fromStatus: shipment.order.status,
-              toStatus: OrderStatus.completed,
-              note: `Toàn bộ các kiện hàng đã được giao thành công bởi nhân viên [${carrierDisplay}]`,
-              ...(user.role === 'admin' ? { adminId: user.userID } : {}),
-              ...(user.role === 'employee' ? { employeeId: user.userID } : {}),
+              status: dto.status,
+              notes: dto.notes !== undefined ? dto.notes : shipment.notes,
+              failedReason: dto.failedReason || null,
+              deliveredAt: isDelivered ? new Date() : shipment.deliveredAt,
             },
           });
 
-          surveyNotifications = await this.orders.deliverOrderCompletedSurveys(
-            tx,
-            shipment.orderId,
+          await tx.shipmentEvent.create({
+            data: {
+              shipmentId: id,
+              status: dto.status,
+              location: dto.location || 'MIVA Logistics Hub',
+              description:
+                dto.description ||
+                defaultDescriptions[dto.status] ||
+                'Cập nhật trạng thái vận đơn',
+              actorRole: user.role,
+              actorId: user.userID,
+            },
+          });
+
+          // Update parent Order if all shipments delivered
+          let surveyNotifications: Awaited<
+            ReturnType<OrdersService['deliverOrderCompletedSurveys']>
+          > = [];
+          if (isDelivered) {
+            const [, remainingUndelivered] = await Promise.all([
+              shipment.vendorOrderId
+                ? tx.vendorOrder.update({
+                    where: { id: shipment.vendorOrderId },
+                    data: { status: 'delivered' },
+                  })
+                : Promise.resolve(null),
+              tx.shipment.count({
+                where: {
+                  orderId: shipment.orderId,
+                  id: { not: id },
+                  status: { not: ShipmentStatus.delivered },
+                },
+              }),
+            ]);
+
+            const allDelivered = remainingUndelivered === 0;
+
+            if (allDelivered) {
+              await tx.order.update({
+                where: { id: shipment.orderId },
+                data: { status: OrderStatus.completed },
+              });
+
+              if (
+                shipment.order.payment?.method === PaymentMethod.cod &&
+                shipment.order.payment.status === PaymentStatus.pending
+              ) {
+                await tx.payment.update({
+                  where: { orderId: shipment.orderId },
+                  data: { status: PaymentStatus.paid, paidAt: new Date() },
+                });
+              }
+
+              let carrierDisplay = 'nhân viên vận chuyển';
+              if (shipment.carrier?.fullName) {
+                carrierDisplay = `${shipment.carrier.fullName} / ${shipment.carrier.employeeCode || shipment.carrier.id.slice(0, 8)}`;
+              } else if (user.role === 'employee') {
+                const emp = await tx.employee.findUnique({
+                  where: { id: user.userID },
+                });
+                if (emp) {
+                  carrierDisplay = `${emp.fullName} / ${emp.employeeCode}`;
+                } else {
+                  carrierDisplay = user.fullName || user.userID;
+                }
+              } else {
+                carrierDisplay = user.fullName || user.userID;
+              }
+
+              await tx.orderStatusHistory.create({
+                data: {
+                  orderId: shipment.orderId,
+                  fromStatus: shipment.order.status,
+                  toStatus: OrderStatus.completed,
+                  note: `Toàn bộ các kiện hàng đã được giao thành công bởi nhân viên [${carrierDisplay}]`,
+                  ...(user.role === 'admin' ? { adminId: user.userID } : {}),
+                  ...(user.role === 'employee'
+                    ? { employeeId: user.userID }
+                    : {}),
+                },
+              });
+
+              surveyNotifications =
+                await this.orders.deliverOrderCompletedSurveys(
+                  tx,
+                  shipment.orderId,
+                );
+            }
+          } else if (
+            dto.status === 'out_for_delivery' ||
+            dto.status === 'in_transit' ||
+            dto.status === 'picking_up'
+          ) {
+            if (shipment.vendorOrderId) {
+              await tx.vendorOrder.updateMany({
+                where: {
+                  id: shipment.vendorOrderId,
+                  status: { notIn: ['delivered', 'cancelled'] },
+                },
+                data: { status: 'shipping' },
+              });
+            }
+            if (
+              shipment.order.status === OrderStatus.confirmed ||
+              shipment.order.status === OrderStatus.processing
+            ) {
+              await tx.order.update({
+                where: { id: shipment.orderId },
+                data: { status: OrderStatus.shipping },
+              });
+            }
+          } else if (dto.status === 'returned') {
+            if (shipment.vendorOrderId) {
+              const parcelClaim = await tx.vendorOrder.updateMany({
+                where: {
+                  id: shipment.vendorOrderId,
+                  status: { notIn: ['delivered', 'cancelled'] },
+                },
+                data: { status: 'cancelled' },
+              });
+              if (parcelClaim.count > 0) {
+                const parcelDetails = await tx.orderDetail.findMany({
+                  where: { vendorOrderId: shipment.vendorOrderId },
+                  select: { productVariantId: true, quantity: true },
+                });
+                await Promise.all(
+                  parcelDetails.map((detail) =>
+                    tx.productVariant.update({
+                      where: { id: detail.productVariantId },
+                      data: { stock: { increment: detail.quantity } },
+                    }),
+                  ),
+                );
+              }
+            }
+          }
+
+          // Khi phát sinh sự cố giao hàng thất bại (failed) hoặc hoàn trả một phần (returned):
+          // Tự động chuyển giao hồ sơ tới Bộ phận Xử lý Sự cố & Ngoại lệ Đơn
+          let exceptionEmp: {
+            id: string;
+            fullName: string;
+            employeeCode: string;
+            department: string;
+          } | null = null;
+          if (dto.status === 'failed' || dto.status === 'returned') {
+            exceptionEmp = await this.orders.findBestExceptionEmployee(tx);
+
+            if (exceptionEmp) {
+              await tx.order.update({
+                where: { id: shipment.orderId },
+                data: { assignedEmployeeId: exceptionEmp.id },
+              });
+              await tx.orderStatusHistory.create({
+                data: {
+                  orderId: shipment.orderId,
+                  employeeId: exceptionEmp.id,
+                  fromStatus: shipment.order.status,
+                  toStatus: shipment.order.status,
+                  note: `[Sự cố vận đơn] Vận đơn #${shipment.trackingNumber} phát sinh sự cố (${dto.failedReason || defaultDescriptions[dto.status] || 'Sự cố giao nhận'}). Hồ sơ sự cố được chuyển tới chuyên viên [${exceptionEmp.fullName} / ${exceptionEmp.employeeCode}] (Bộ phận Xử lý Sự cố & Ngoại lệ Đơn) giải quyết`,
+                },
+              });
+            }
+          }
+
+          return { updatedShipment, exceptionEmp, surveyNotifications };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      )
+      .catch((error) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          ['P2034', 'P2025'].includes(error.code)
+        ) {
+          throw new ConflictException(
+            'Vận đơn vừa thay đổi, vui lòng tải lại và thử lại',
           );
         }
-      } else if (dto.status === 'out_for_delivery' || dto.status === 'in_transit' || dto.status === 'picking_up') {
-        if (shipment.vendorOrderId) {
-          await tx.vendorOrder.update({
-            where: { id: shipment.vendorOrderId },
-            data: { status: 'shipping' },
-          });
-        }
-        if (shipment.order.status === OrderStatus.confirmed || shipment.order.status === OrderStatus.processing) {
-          await tx.order.update({
-            where: { id: shipment.orderId },
-            data: { status: OrderStatus.shipping },
-          });
-        }
-      } else if (dto.status === 'returned') {
-        if (shipment.vendorOrderId) {
-          await tx.vendorOrder.update({
-            where: { id: shipment.vendorOrderId },
-            data: { status: 'cancelled' },
-          });
-        }
-      }
-
-      // Khi phát sinh sự cố giao hàng thất bại (failed) hoặc hoàn trả (returned):
-      // Tự động chuyển giao hồ sơ tới Bộ phận Xử lý Sự cố & Ngoại lệ Đơn
-      let exceptionEmp: { id: string; fullName: string; employeeCode: string; department: string } | null = null;
-      if (dto.status === 'failed' || dto.status === 'returned') {
-        exceptionEmp = await this.orders.findBestExceptionEmployee(tx);
-
-        if (exceptionEmp) {
-          await tx.orderStatusHistory.create({
-            data: {
-              orderId: shipment.orderId,
-              employeeId: exceptionEmp.id,
-              fromStatus: shipment.order.status,
-              toStatus: shipment.order.status,
-              note: `[Sự cố vận đơn] Vận đơn #${shipment.trackingNumber} phát sinh sự cố (${dto.failedReason || defaultDescriptions[dto.status] || 'Sự cố giao nhận'}). Hồ sơ sự cố được chuyển tới chuyên viên [${exceptionEmp.fullName} / ${exceptionEmp.employeeCode}] (Bộ phận Xử lý Sự cố & Ngoại lệ Đơn) giải quyết`,
-            },
-          });
-        }
-      }
-
-      return { updatedShipment, exceptionEmp, surveyNotifications };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).catch(error => {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2034', 'P2025'].includes(error.code)) {
-        throw new ConflictException('Vận đơn vừa thay đổi, vui lòng tải lại và thử lại');
-      }
-      throw error;
-    });
+        throw error;
+      });
 
     await this.emitShipment(result.updatedShipment);
     this.orders.emitSurveyNotifications(result.surveyNotifications);
@@ -503,7 +590,10 @@ export class ShippingService {
 
       if (
         shipment.order.assignedEmployeeId &&
-        !(user.role === 'employee' && user.userID === shipment.order.assignedEmployeeId)
+        !(
+          user.role === 'employee' &&
+          user.userID === shipment.order.assignedEmployeeId
+        )
       ) {
         shipNotifs.push({
           employeeId: shipment.order.assignedEmployeeId,
@@ -669,9 +759,12 @@ export class ShippingService {
 
     await this.emitShipment(updated, parentOrder);
     this.realtime.emitToAdmins('order:updated', { orderId: shipment.orderId });
-    this.realtime.emitToEmployees('order:updated', { orderId: shipment.orderId });
+    this.realtime.emitToEmployees('order:updated', {
+      orderId: shipment.orderId,
+    });
     if (this.notifications) {
-      const trackingCode = updated.trackingNumber || shipment.trackingNumber || shipment.id;
+      const trackingCode =
+        updated.trackingNumber || shipment.trackingNumber || shipment.id;
       await this.notifications.notifyOrderUpdates([
         {
           employeeId: carrier.id,
@@ -840,7 +933,9 @@ export class ShippingService {
           ship.order,
         );
         this.realtime.emitToAdmins('order:updated', { orderId: ship.orderId });
-        this.realtime.emitToEmployees('order:updated', { orderId: ship.orderId });
+        this.realtime.emitToEmployees('order:updated', {
+          orderId: ship.orderId,
+        });
       }
       if (this.notifications) {
         await this.notifications.notifyOrderUpdates(
@@ -867,47 +962,36 @@ export class ShippingService {
     };
   }
 
-  /**
-   * Nhân viên đang hoạt động thuộc phòng ban vận chuyển, nếu không có thì dùng mọi nhân viên đang hoạt động.
-   */
-  private async listShippingEmployees() {
-    let shippingEmployees = await this.prisma.extended.employee.findMany({
-      where: {
-        status: 'active',
-        deletedAt: null,
-        department: { contains: DEPARTMENT_KEYWORDS.SHIPPING, mode: 'insensitive' },
-      },
-      select: { id: true, fullName: true, employeeCode: true, phone: true },
-    });
-
-    if (!shippingEmployees.length) {
-      shippingEmployees = await this.prisma.extended.employee.findMany({
-        where: { status: 'active', deletedAt: null },
-        select: { id: true, fullName: true, employeeCode: true, phone: true },
-      });
-    }
-
-    if (!shippingEmployees.length) {
-      throw new NotFoundException('Không tìm thấy nhân viên vận chuyển nào đang hoạt động');
-    }
-
-    return shippingEmployees;
-  }
-
   private async emitShipment(
-    shipment: { id: string; orderId: string; status: ShipmentStatus; carrierId: string | null },
-    preloadedOrder?: { clientId: string; vendorOrders: Array<{ vendorId: string }> } | null,
+    shipment: {
+      id: string;
+      orderId: string;
+      status: ShipmentStatus;
+      carrierId: string | null;
+    },
+    preloadedOrder?: {
+      clientId: string;
+      vendorOrders: Array<{ vendorId: string }>;
+    } | null,
   ) {
-    const payload = { shipmentId: shipment.id, orderId: shipment.orderId, status: shipment.status };
+    const payload = {
+      shipmentId: shipment.id,
+      orderId: shipment.orderId,
+      status: shipment.status,
+    };
     this.realtime.emitToAdmins('shipment:updated', payload);
     this.realtime.emitToEmployees('shipment:updated', payload);
-    if (shipment.carrierId) this.realtime.emitToUser(shipment.carrierId, 'shipment:updated', payload);
+    if (shipment.carrierId)
+      this.realtime.emitToUser(shipment.carrierId, 'shipment:updated', payload);
     const order =
       preloadedOrder !== undefined
         ? preloadedOrder
         : await this.prisma.extended.order.findUnique({
             where: { id: shipment.orderId },
-            select: { clientId: true, vendorOrders: { select: { vendorId: true } } },
+            select: {
+              clientId: true,
+              vendorOrders: { select: { vendorId: true } },
+            },
           });
     if (order) {
       this.realtime.emitToUser(order.clientId, 'shipment:updated', payload);
@@ -948,7 +1032,9 @@ export class ShippingService {
 
       // Bưu tá chỉ được xem và cập nhật kiện hàng phân công cho mình
       if (shipment.carrierId !== user.userID) {
-        throw new ForbiddenException('Bạn chỉ được xem và xử lý vận đơn được phân công cho mình');
+        throw new ForbiddenException(
+          'Bạn chỉ được xem và xử lý vận đơn được phân công cho mình',
+        );
       }
     }
   }

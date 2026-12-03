@@ -87,7 +87,10 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     );
   }
 
-  async getVendor(where: Prisma.VendorWhereUniqueInput) {
+  async getVendor(
+    where: Prisma.VendorWhereUniqueInput,
+    options?: { maskCustomerPii?: boolean },
+  ) {
     const vendor = await this.extended.findUnique({
       where,
       omit: { password: true },
@@ -197,11 +200,16 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     );
 
     const formattedProducts = ((vendor as any).products || []).map((p: any) => {
-      const allVariants = (p.colors || []).flatMap((c: any) => c.variants || []);
+      const allVariants = (p.colors || []).flatMap(
+        (c: any) => c.variants || [],
+      );
       const prices = allVariants.map((v: any) => Number(v.price) || 0);
       const minPrice = prices.length ? Math.min(...prices) : 0;
       const maxPrice = prices.length ? Math.max(...prices) : 0;
-      const totalStock = allVariants.reduce((sum: number, v: any) => sum + (v.stock || 0), 0);
+      const totalStock = allVariants.reduce(
+        (sum: number, v: any) => sum + (v.stock || 0),
+        0,
+      );
       const thumbnail = p.colors?.[0]?.imageUrls?.[0] || null;
       return {
         id: p.id,
@@ -217,7 +225,27 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       };
     });
 
-    const formattedOrders = ((vendor as any).vendorOrders || []).map((vo: any) => ({
+    const maskPii = Boolean(options?.maskCustomerPii);
+    const sanitizedVendorOrders = maskPii
+      ? ((vendor as any).vendorOrders || []).map((vo: any) => ({
+          ...vo,
+          order: vo.order
+            ? {
+                id: vo.order.id,
+                orderCode: vo.order.orderCode,
+                receiverName: 'Khách hàng MIVA (Bảo mật)',
+                receiverPhone: '09******** (Bảo mật sàn MIVA)',
+                shippingAddress: 'Địa chỉ người nhận được bảo mật bởi sàn MIVA',
+                client: vo.order.client
+                  ? { id: vo.order.client.id, fullName: 'Khách hàng MIVA' }
+                  : null,
+                payment: vo.order.payment,
+              }
+            : null,
+        }))
+      : (vendor as any).vendorOrders || [];
+
+    const formattedOrders = sanitizedVendorOrders.map((vo: any) => ({
       id: vo.id,
       vendorOrderCode: vo.vendorOrderCode || vo.order?.orderCode || vo.id,
       orderCode: vo.order?.orderCode,
@@ -225,15 +253,23 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       status: vo.status,
       subtotalAmount: Number(vo.subtotalAmount) || 0,
       totalAmount: Number(vo.totalAmount) || 0,
-      customerName: vo.order?.receiverName || vo.order?.client?.fullName || 'Khách hàng',
-      customerPhone: vo.order?.receiverPhone || null,
+      customerName: maskPii
+        ? 'Khách hàng MIVA (Bảo mật)'
+        : vo.order?.receiverName || vo.order?.client?.fullName || 'Khách hàng',
+      customerPhone: maskPii
+        ? '09******** (Bảo mật sàn MIVA)'
+        : vo.order?.receiverPhone || null,
       paymentMethod: vo.order?.payment?.method || 'cod',
-      itemsCount: (vo.details || []).reduce((sum: number, d: any) => sum + (d.quantity || 1), 0),
+      itemsCount: (vo.details || []).reduce(
+        (sum: number, d: any) => sum + (d.quantity || 1),
+        0,
+      ),
       items: vo.details || [],
     }));
 
     return {
       ...vendor,
+      vendorOrders: sanitizedVendorOrders,
       totalRevenue: Number(revenueAgg._sum.totalAmount) || 0,
       isExpired,
       daysRemaining,
@@ -250,12 +286,15 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
 
   async createVendor(createVendorDto: CreateVendorDto) {
     const {
-      address: _address,
+      address,
       id: _id,
       createdBy: _createdBy,
       user: _user,
       ...vendorData
     } = createVendorDto as any;
+    if (typeof address === 'string') {
+      vendorData.address = address.trim() || null;
+    }
     if (typeof vendorData.email === 'string') {
       vendorData.email = vendorData.email.trim().toLowerCase();
       await assertEmailAvailable(this.prismaService.extended, vendorData.email);
@@ -271,7 +310,11 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     data: UpdateVendorDto;
   }) {
     const { where, data: dataUpdate } = params;
-    const { address: _address, ...vendorData } = dataUpdate as any;
+    const { address, ...vendorData } = dataUpdate as any;
+    if (address !== undefined) {
+      vendorData.address =
+        typeof address === 'string' ? address.trim() || null : null;
+    }
 
     if (vendorData.status) {
       vendorData.deletedAt = null;
@@ -408,10 +451,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       };
     } else if (tab === 'expired') {
       tabCondition = {
-        OR: [
-          { subscriptionExpiresAt: { lt: now } },
-          { status: 'inactive' },
-        ],
+        OR: [{ subscriptionExpiresAt: { lt: now } }, { status: 'inactive' }],
       };
     } else if (tab === 'rejected') {
       tabCondition = { approvalStatus: 'rejected' };
@@ -429,7 +469,9 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       expired: number;
       rejected: number;
     }> => {
-      if (typeof (this.prismaService.extended as any).$queryRaw === 'function') {
+      if (
+        typeof (this.prismaService.extended as any).$queryRaw === 'function'
+      ) {
         const rows = await this.prismaService.extended.$queryRaw<
           Array<{
             pending: number;
@@ -522,7 +564,12 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
 
   async approveRegistration(
     id: string,
-    user: { role: string; userID: string; fullName?: string; userEmail?: string },
+    user: {
+      role: string;
+      userID: string;
+      fullName?: string;
+      userEmail?: string;
+    },
     data?: { plan?: string; commissionRate?: number; note?: string },
   ) {
     await this.assertCanReviewRegistration(user);
@@ -556,13 +603,10 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       vendor.subscriptionExpiresAt > now
     ) {
       newExpiresAt = new Date(
-        vendor.subscriptionExpiresAt.getTime() +
-          years * 365 * 24 * 3600 * 1000,
+        vendor.subscriptionExpiresAt.getTime() + years * 365 * 24 * 3600 * 1000,
       );
     } else {
-      newExpiresAt = new Date(
-        now.getTime() + years * 365 * 24 * 3600 * 1000,
-      );
+      newExpiresAt = new Date(now.getTime() + years * 365 * 24 * 3600 * 1000);
     }
 
     const approverName =
@@ -593,7 +637,10 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       },
     });
     if (!changed.count) throw new ConflictException('Hồ sơ vừa được xử lý');
-    return this.extended.findUnique({ where: { id }, omit: { password: true } });
+    return this.extended.findUnique({
+      where: { id },
+      omit: { password: true },
+    });
   }
 
   async rejectRegistration(
@@ -637,7 +684,10 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       },
     });
     if (!changed.count) throw new ConflictException('Hồ sơ vừa được xử lý');
-    return this.extended.findUnique({ where: { id }, omit: { password: true } });
+    return this.extended.findUnique({
+      where: { id },
+      omit: { password: true },
+    });
   }
 
   private async assertCanReviewRegistration(user: {

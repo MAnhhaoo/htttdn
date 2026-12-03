@@ -184,14 +184,19 @@ export function BaseVoucherFormModal({
     (p.name || '').toLowerCase().includes(productSearch.trim().toLowerCase()),
   );
 
-  const availableTargetProducts = filteredProducts.filter((p) => p.available !== false);
-  const isAllTargetProductsSelected =
-    availableTargetProducts.length > 0 &&
-    availableTargetProducts.every((p) => formData.productIds.includes(p.id));
+  const allAvailableProducts = products.filter(
+    (p) => productOptions.get(p.id)?.available !== false,
+  );
+  const targetProductList = productSearch.trim()
+    ? filteredProducts.filter((p) => p.available !== false)
+    : allAvailableProducts;
+  const isAllProductsSelected =
+    targetProductList.length > 0 &&
+    targetProductList.every((p) => formData.productIds.includes(p.id));
 
   const handleToggleAllProducts = () => {
-    const targetIds = availableTargetProducts.map((p) => p.id);
-    if (isAllTargetProductsSelected) {
+    const targetIds = targetProductList.map((p) => p.id);
+    if (isAllProductsSelected) {
       setFormData((curr) => ({
         ...curr,
         productIds: curr.productIds.filter((id) => !targetIds.includes(id)),
@@ -370,17 +375,17 @@ export function BaseVoucherFormModal({
 
           {isVendorMode && (
             <section className="md:col-span-2 space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800" aria-label="Sản phẩm áp dụng">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   Sản phẩm áp dụng * ({formData.productIds.length}/100)
                 </h3>
-                {availableTargetProducts.length > 0 && (
+                {targetProductList.length > 0 && (
                   <button
                     type="button"
                     onClick={handleToggleAllProducts}
-                    className="text-xs font-semibold text-[#1A3A2C] dark:text-[#8BBAA1] hover:underline cursor-pointer"
+                    className="text-xs font-medium text-[#1A3A2C] hover:text-[#2A5C4A] dark:text-[#DEC47E] hover:underline cursor-pointer"
                   >
-                    {isAllTargetProductsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả sản phẩm'}
+                    {isAllProductsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả các sản phẩm'}
                   </button>
                 )}
               </div>
@@ -407,16 +412,16 @@ export function BaseVoucherFormModal({
                 </div>
               ) : (
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 p-2 space-y-1">
-                  {availableTargetProducts.length > 0 && (
-                    <label className="flex items-center gap-2 p-2 text-sm font-semibold border-b border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/90 sticky top-0 z-10 text-slate-800 dark:text-slate-100 cursor-pointer select-none rounded-t">
+                  {targetProductList.length > 0 && (
+                    <label className="flex items-center gap-2 p-2 text-sm font-semibold border-b border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/90 sticky top-0 z-10 text-slate-800 dark:text-slate-100 cursor-pointer select-none">
                       <input
                         type="checkbox"
-                        checked={isAllTargetProductsSelected}
+                        checked={isAllProductsSelected}
                         onChange={handleToggleAllProducts}
                       />
                       <span>
                         {productSearch.trim()
-                          ? `Chọn tất cả kết quả tìm kiếm (${availableTargetProducts.length})`
+                          ? `Chọn tất cả kết quả tìm kiếm (${targetProductList.length})`
                           : 'Chọn tất cả các sản phẩm'}
                       </span>
                     </label>

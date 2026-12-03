@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Star } from 'lucide-react';
 import { formatPrice } from '../../../utils/formatPrice';
 
@@ -14,6 +15,8 @@ export default function OrderItemRow({
   const isCompleted = orderStatus === 'completed';
   const isCancelled = orderStatus === 'cancelled';
 
+  const productId =
+    item.productId || item.productVariant?.productColor?.product?.id || null;
   const productName =
     item.productName ||
     item.productVariant?.productColor?.product?.name ||
@@ -32,13 +35,31 @@ export default function OrderItemRow({
     return (
       <li className="py-3 flex items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-12 h-12 rounded-lg bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border overflow-hidden shrink-0">
-            <img src={imageUrl} alt={productName} className="w-full h-full object-cover" />
-          </div>
+          {productId ? (
+            <Link
+              to={`/products/${productId}`}
+              className="w-12 h-12 rounded-lg bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border overflow-hidden shrink-0 hover:opacity-90 transition"
+            >
+              <img src={imageUrl} alt={productName} className="w-full h-full object-cover" />
+            </Link>
+          ) : (
+            <div className="w-12 h-12 rounded-lg bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border overflow-hidden shrink-0">
+              <img src={imageUrl} alt={productName} className="w-full h-full object-cover" />
+            </div>
+          )}
           <div className="min-w-0">
-            <p className="font-semibold text-xs line-clamp-1 text-light-text dark:text-dark-text">
-              {productName}
-            </p>
+            {productId ? (
+              <Link
+                to={`/products/${productId}`}
+                className="font-semibold text-xs line-clamp-1 text-light-text dark:text-dark-text hover:text-primary transition-colors"
+              >
+                {productName}
+              </Link>
+            ) : (
+              <p className="font-semibold text-xs line-clamp-1 text-light-text dark:text-dark-text">
+                {productName}
+              </p>
+            )}
             <p className="text-[11px] text-light-muted dark:text-dark-muted mt-0.5">
               {colorName} | Size {sizeName}
             </p>
@@ -87,13 +108,31 @@ export default function OrderItemRow({
   return (
     <li className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div className="flex gap-4 items-center min-w-0">
-        <div className="w-16 h-16 rounded-lg bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border overflow-hidden shrink-0">
-          <img src={imageUrl} alt={productName} className="w-full h-full object-cover" />
-        </div>
+        {productId ? (
+          <Link
+            to={`/products/${productId}`}
+            className="w-16 h-16 rounded-lg bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border overflow-hidden shrink-0 hover:opacity-90 transition"
+          >
+            <img src={imageUrl} alt={productName} className="w-full h-full object-cover" />
+          </Link>
+        ) : (
+          <div className="w-16 h-16 rounded-lg bg-light-bg dark:bg-dark-bg border border-light-border dark:border-dark-border overflow-hidden shrink-0">
+            <img src={imageUrl} alt={productName} className="w-full h-full object-cover" />
+          </div>
+        )}
         <div className="min-w-0">
-          <p className="font-semibold text-sm line-clamp-1 text-light-text dark:text-dark-text">
-            {productName}
-          </p>
+          {productId ? (
+            <Link
+              to={`/products/${productId}`}
+              className="font-semibold text-sm line-clamp-1 text-light-text dark:text-dark-text hover:text-primary transition-colors"
+            >
+              {productName}
+            </Link>
+          ) : (
+            <p className="font-semibold text-sm line-clamp-1 text-light-text dark:text-dark-text">
+              {productName}
+            </p>
+          )}
           <p className="text-xs text-light-muted dark:text-dark-muted mt-1">
             Màu sắc: {colorName} | Phân loại: {sizeName}
           </p>

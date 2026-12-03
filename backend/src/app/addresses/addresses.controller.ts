@@ -9,7 +9,6 @@ import {
   Post,
 } from '@nestjs/common';
 
-
 import { Roles } from '../../common/guards/access-control/roles.decorator';
 import { User as CurrentUser } from '../../common/decorators/user.decorator';
 import type { UserInfo } from '../../common/decorators/user.decorator';
@@ -38,7 +37,10 @@ export class AddressesController {
 
   @Get(':id')
   @Roles('client', 'vendor', 'admin')
-  getAddress(@CurrentUser() user: UserInfo, @Param('id', ParseUUIDPipe) id: string) {
+  getAddress(
+    @CurrentUser() user: UserInfo,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.addressesService.getAddress(user.userID, id);
   }
 
@@ -49,12 +51,19 @@ export class AddressesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateAddressDto: UpdateAddressDto,
   ) {
-    return this.addressesService.updateAddress(user.userID, id, updateAddressDto);
+    return this.addressesService.updateAddress(
+      user.userID,
+      id,
+      updateAddressDto,
+    );
   }
 
   @Delete(':id')
   @Roles('client', 'vendor', 'admin')
-  deleteAddress(@CurrentUser() user: UserInfo, @Param('id', ParseUUIDPipe) id: string) {
+  deleteAddress(
+    @CurrentUser() user: UserInfo,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.addressesService.deleteAddress(user.userID, id);
   }
 }

@@ -13,6 +13,7 @@ import { buildInsert, sqlSection } from '../utils/sqlBuilder';
 import { CONFIG } from '../config/dataset.config';
 import { createId } from '@paralleldrive/cuid2';
 import type { GeneratedClient } from './users.generator';
+import type { GeneratedEmployee } from './employees.generator';
 import type { GeneratedProduct } from './products.generator';
 import type { GeneratedProductColor } from './productColors.generator';
 import type { GeneratedProductVariant } from './productVariants.generator';
@@ -21,6 +22,7 @@ export interface GeneratedOrder {
   id: string;
   orderCode: string;
   clientId: string;
+  assignedEmployeeId: string | null;
   subtotalAmount: number;
   discountAmount: number;
   shippingFee: number;
@@ -71,14 +73,31 @@ export function generateOrders(
   colors: GeneratedProductColor[],
   variants: GeneratedProductVariant[],
   addresses?: GeneratedClientAddress[],
+  employees?: GeneratedEmployee[],
 ) {
   const orders: GeneratedOrder[] = [];
   const orderDetails: GeneratedOrderDetail[] = [];
   const payments: GeneratedPayment[] = [];
 
   if (variants.length === 0 || customers.length === 0) {
-    return { orders, orderDetails, payments, ordersSql: '', getOrderDetailsSql: () => '', paymentsSql: '' };
+    return {
+      orders,
+      orderDetails,
+      payments,
+      ordersSql: '',
+      getOrdersSql: () => '',
+      getOrderDetailsSql: () => '',
+      paymentsSql: '',
+      getPaymentsSql: () => '',
+    };
   }
+
+  const coordinators = (employees || []).filter(
+    (e) => e.status === 'active' && e.department.includes('Điều phối'),
+  );
+  const exceptionStaff = (employees || []).filter(
+    (e) => e.status === 'active' && e.department.includes('Sự cố'),
+  );
 
   // Build lookups
   const colorById = new Map(colors.map((c) => [c.id, c]));
@@ -168,10 +187,18 @@ export function generateOrders(
       ? `${clientAddr.addressLine}, ${clientAddr.ward}, ${clientAddr.district}, ${clientAddr.province}`
       : `${faker.number.int({ min: 1, max: 200 })} ${faker.helpers.arrayElement(VN_STREETS)}, ${faker.helpers.arrayElement(VN_CITIES)}`;
 
+    const assigneePool =
+      status === 'cancelled' && exceptionStaff.length > 0
+        ? exceptionStaff
+        : coordinators;
+    const assignedEmployeeId =
+      assigneePool.length > 0 ? faker.helpers.arrayElement(assigneePool).id : null;
+
     orders.push({
       id: orderId,
       orderCode,
       clientId: customer.id,
+      assignedEmployeeId,
       subtotalAmount: subtotal,
       discountAmount,
       shippingFee,
@@ -223,11 +250,20 @@ export function generateOrders(
     }
   }
 
-  const ordersSql = sqlSection('Orders', orders.length) + buildInsert('Order', orders);
+  const getOrdersSql = () => sqlSection('Orders', orders.length) + buildInsert('Order', orders);
   const getOrderDetailsSql = () => sqlSection('OrderDetails', orderDetails.length) + buildInsert('OrderDetail', orderDetails);
-  const paymentsSql = sqlSection('Payments', payments.length) + buildInsert('Payment', payments);
+  const getPaymentsSql = () => sqlSection('Payments', payments.length) + buildInsert('Payment', payments);
 
-  return { orders, orderDetails, payments, ordersSql, getOrderDetailsSql, paymentsSql };
+  return {
+    orders,
+    orderDetails,
+    payments,
+    ordersSql: getOrdersSql(),
+    getOrdersSql,
+    getOrderDetailsSql,
+    paymentsSql: getPaymentsSql(),
+    getPaymentsSql,
+  };
 }
 
 // ── Helpers ──────────────────────────────────────────────────────

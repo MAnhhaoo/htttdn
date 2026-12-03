@@ -35,13 +35,24 @@ export class CategoryService extends PrismaBaseService<'category'> {
    * - lọc trạng thái (all, active, inactive)
    */
   async getCategories(dto: GetCategoriesPaginationDto) {
-    const { page = 1, itemPerPage = 10, search, includeAll, status } = dto as any;
+    const {
+      page = 1,
+      itemPerPage = 10,
+      search,
+      includeAll,
+      status,
+    } = dto as any;
     const searchCondition = this.queryUtil.createStringSearchCondition(search, [
       'name',
       'slug',
     ]) as Prisma.CategoryWhereInput;
 
-    if (includeAll || status === 'all' || status === 'inactive' || status === 'active') {
+    if (
+      includeAll ||
+      status === 'all' ||
+      status === 'inactive' ||
+      status === 'active'
+    ) {
       const where: Prisma.CategoryWhereInput = { ...searchCondition };
       if (status === 'active') {
         where.deletedAt = null;
@@ -162,7 +173,7 @@ export class CategoryService extends PrismaBaseService<'category'> {
       isLockedNow = true;
     }
 
-    this.realtime.emitCategoryUpdated(where.id!);
+    this.realtime.emitCategoryUpdated(where.id);
     return {
       id: where.id,
       status: isLockedNow ? 'inactive' : 'active',

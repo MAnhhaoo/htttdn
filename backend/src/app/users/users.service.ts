@@ -244,7 +244,7 @@ export class UsersService {
     const role = query.role?.toLowerCase();
     const status =
       query.status === 'active' || query.status === 'inactive'
-        ? (query.status as UserStatus)
+        ? query.status
         : undefined;
 
     if (role === 'vendor') {
@@ -257,8 +257,8 @@ export class UsersService {
           (hasVendorPrefix || hex.replace(/-/g, '').length >= 6)
         ) {
           try {
-            const rawMatches: { id: string }[] =
-              await this.prisma.extended.$queryRaw`
+            const rawMatches: { id: string }[] = await this.prisma.extended
+              .$queryRaw`
                 SELECT id FROM "Vendor"
                 WHERE id::text ILIKE ${`%${hex}%`}
                    OR ('VND-' || UPPER(SUBSTRING(id::text, 1, 8))) ILIKE ${`%${search}%`}
@@ -383,7 +383,9 @@ export class UsersService {
 
     await assertEmailAvailable(this.prisma.extended, email);
 
-    const rawPassword = data.password?.trim() || 'admin123';
+    const rawPassword =
+      data.password?.trim() ||
+      `Miva@${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
     const roleInput = (data.role || 'customer').toLowerCase();
     const status: UserStatus =
@@ -423,6 +425,31 @@ export class UsersService {
         select: ADMIN_ACCOUNT_SELECT,
       });
       return this.mapAdminRecord(createdAdmin);
+    }
+
+    if (roleInput === 'employee' || roleInput === 'staff') {
+      const empCount = await this.prisma.extended.employee.count();
+      const employeeCode =
+        data.employeeCode?.trim() ||
+        `EMP${String(empCount + 1).padStart(4, '0')}`;
+      const createdEmployee = await this.prisma.extended.employee.create({
+        data: {
+          employeeCode,
+          fullName,
+          email,
+          password: hashedPassword,
+          phone: data.phone?.trim() || null,
+          avatarUrl: data.avatarUrl?.trim() || null,
+          address: data.address?.trim() || null,
+          department:
+            data.department?.trim() || 'Bộ phận Điều phối & Liên kết Vendor',
+          position: data.position?.trim() || 'Nhân viên vận hành',
+          hireDate: data.hireDate ? new Date(data.hireDate) : new Date(),
+          status,
+        },
+        select: EMPLOYEE_ACCOUNT_SELECT,
+      });
+      return this.mapEmployeeRecord(createdEmployee);
     }
 
     const dob =
@@ -570,8 +597,12 @@ export class UsersService {
 
     const pickAllowed = (role: AccountRole, source: Record<string, any>) => {
       const allowed = ROLE_ALLOWED_FIELDS[role];
-      const keys = Object.keys(source);
-      const invalid = keys.filter((k) => !allowed.includes(k));
+      const invalid = Object.entries(source)
+        .filter(
+          ([key, value]) =>
+            !allowed.includes(key) && value !== undefined && value !== null,
+        )
+        .map(([key]) => key);
       if (invalid.length > 0) {
         throw new BadRequestException(
           `Dữ liệu cập nhật chứa trường không hợp lệ: ${invalid.join(', ')}`,
@@ -639,7 +670,7 @@ export class UsersService {
       this.realtime?.disconnectUser(id);
     }
 
-    const { password: _, ...rest } = updated as any;
+    const { password: _, ...rest } = updated;
     return rest;
   }
 
@@ -675,7 +706,12 @@ export class UsersService {
     }
 
     const { role, delegate } = matched;
-    await this.assertCanChangeStatus(id, role, UserStatus.inactive, currentUser);
+    await this.assertCanChangeStatus(
+      id,
+      role,
+      UserStatus.inactive,
+      currentUser,
+    );
     const updated = await delegate.update({
       where: { id },
       omit: { password: true },
@@ -685,7 +721,7 @@ export class UsersService {
       },
     });
     this.realtime?.disconnectUser(id);
-    const { password: _, ...rest } = updated as any;
+    const { password: _, ...rest } = updated;
     return rest;
   }
 }

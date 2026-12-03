@@ -13,7 +13,7 @@ autoUpdater.logger.transports.file.level = 'info'
 // ---------------------------------------------------------------------------
 // Cấu hình
 // ---------------------------------------------------------------------------
-const isDev = process.argv.includes('--dev') || (!app.isPackaged && process.env.NODE_ENV === 'development')
+const isDev = !app.isPackaged && (process.argv.includes('--dev') || process.env.NODE_ENV === 'development')
 
 // URL Vite dev server của folder frontend
 const DEV_URL = process.env.FRONTEND_DEV_URL || 'http://localhost:5173'
@@ -180,13 +180,28 @@ function ensureLocalServer() {
       socket.on('error', () => proxyReq.destroy())
       proxyReq.end()
     })
-    server.on('error', reject)
-    // port 0 = hệ điều hành tự chọn port trống
-    server.listen(0, '127.0.0.1', () => {
-      localServer = server
-      localServerPort = server.address().port
-      resolve(localServerPort)
-    })
+    const preferredPorts = [45173, 45174, 45175, 0]
+    let portIdx = 0
+    const tryListen = () => {
+      const candidatePort = preferredPorts[portIdx] ?? 0
+      const onError = (err) => {
+        if (err && err.code === 'EADDRINUSE' && candidatePort !== 0 && portIdx < preferredPorts.length - 1) {
+          portIdx += 1
+          tryListen()
+          return
+        }
+        reject(err)
+      }
+      server.once('error', onError)
+      server.listen(candidatePort, '127.0.0.1', () => {
+        server.removeListener('error', onError)
+        server.on('error', (err) => log.error('Local server error:', err))
+        localServer = server
+        localServerPort = server.address().port
+        resolve(localServerPort)
+      })
+    }
+    tryListen()
   })
 }
 
@@ -227,6 +242,27 @@ async function createWindow() {
     return { action: 'deny' }
   })
 
+  // Chặn điều hướng cửa sổ chính ra ngoài origin nội bộ
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      const parsed = new URL(targetUrl)
+      const allowedOrigin = isDev
+        ? new URL(DEV_URL).origin
+        : localServerPort
+          ? `http://127.0.0.1:${localServerPort}`
+          : null
+      if (allowedOrigin && parsed.origin === allowedOrigin) {
+        return
+      }
+      event.preventDefault()
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        shell.openExternal(targetUrl)
+      }
+    } catch {
+      event.preventDefault()
+    }
+  })
+
   if (isDev) {
     await win.loadURL(DEV_URL)
     win.webContents.openDevTools({ mode: 'detach' })
@@ -261,8 +297,8 @@ if (!gotLock) {
   app.whenReady().then(() => {
     createWindow()
 
-    // Chỉ kiểm tra cập nhật ở bản đã đóng gói (.exe/.dmg)
-    if (app.isPackaged) {
+    // Chỉ kiểm tra cập nhật ở bản đã đóng gói khi đã cấu hình biến môi trường AUTO_UPDATE_ENABLED=true
+    if (app.isPackaged && process.env.AUTO_UPDATE_ENABLED === 'true') {
       autoUpdater.checkForUpdatesAndNotify()
     }
 

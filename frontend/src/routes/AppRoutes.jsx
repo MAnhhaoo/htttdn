@@ -20,6 +20,7 @@ const About = lazy(() => import('../pages/About/About'));
 const Contact = lazy(() => import('../pages/Contact/Contact'));
 const PaymentDemo = lazy(() => import('../pages/Cart/PaymentDemo'));
 const Favorites = lazy(() => import('../pages/Account/Favorites'));
+const Vouchers = lazy(() => import('../pages/Account/Vouchers'));
 const VendorShop = lazy(() => import('../pages/Shop/VendorShop'));
 const SurveyPage = lazy(() => import('../pages/Survey/SurveyPage'));
 
@@ -51,6 +52,7 @@ export default function AppRoutes() {
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/orders" element={<Orders />} />
                 <Route path="/favorites" element={<Favorites />} />
+                <Route path="/vouchers" element={<Vouchers />} />
                 <Route path="/surveys" element={<SurveyPage />} />
               </Route>
 

@@ -129,7 +129,7 @@ export const OrdersPage = () => {
   const [onlyExceptions, setOnlyExceptions] = useState(
     () => searchParams.get('exception') === 'true',
   );
-  const [onlyMyScope, setOnlyMyScope] = useState(true);
+  const [onlyMyScope, setOnlyMyScope] = useState(false);
   const [onlyMyAssigned, setOnlyMyAssigned] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebouncedValue(searchQuery, 300);
@@ -183,6 +183,7 @@ export const OrdersPage = () => {
       const params = {
         page,
         itemPerPage: pageSize,
+        sortOrder: 'desc',
         ...(activeView === 'list' && currentTab !== 'all' ? { status: currentTab } : {}),
         ...(activeView === 'list' && debouncedSearch.trim()
           ? { search: debouncedSearch.trim() }
@@ -290,7 +291,7 @@ export const OrdersPage = () => {
       }
 
       return true;
-    });
+    }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }, [orders, onlyExceptions, onlyMyScope, onlyMyAssigned, user]);
 
   // SLA Vendor sub-view list
@@ -696,11 +697,25 @@ export const OrdersPage = () => {
                           </td>
 
                           <td className="py-3.5 px-4 text-center">
-                            <span
-                              className={`inline-block px-2.5 py-1 text-[11px] font-bold rounded-full border ${statusBadge.class}`}
-                            >
-                              {statusBadge.label}
-                            </span>
+                            <div className="flex flex-col items-center gap-1">
+                              <span
+                                className={`inline-block px-2.5 py-1 text-[11px] font-bold rounded-full border ${statusBadge.class}`}
+                              >
+                                {statusBadge.label}
+                              </span>
+                              {order.refundRequest?.status === 'pending' && (
+                                <span className="inline-block px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40">
+                                  {order.refundRequest.type === 'cancel_refund'
+                                    ? 'YC hủy & hoàn tiền'
+                                    : 'YC hoàn tiền'}
+                                </span>
+                              )}
+                              {order.paymentStatus === 'refunded' && (
+                                <span className="inline-block px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40">
+                                  Đã hoàn tiền
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           <td className="py-3.5 px-4">
@@ -856,27 +871,30 @@ export const OrdersPage = () => {
               </button>
 
               <div className="flex items-center space-x-1">
-                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                  let pageNum = i + 1;
-                  if (totalPages > 5 && page > 3) {
-                    pageNum = page - 2 + i;
-                    if (pageNum > totalPages) pageNum = totalPages - 4 + i;
-                  }
-                  return (
-                    <button
-                      key={pageNum}
-                      type="button"
-                      onClick={() => updateUrlParams({ page: String(pageNum) })}
-                      className={`w-8 h-8 rounded-xl text-xs font-bold transition cursor-pointer ${
-                        page === pageNum
-                          ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
+                {(() => {
+                  const windowSize = Math.min(5, totalPages);
+                  const startPage = Math.max(
+                    1,
+                    Math.min(page - Math.floor(windowSize / 2), totalPages - windowSize + 1),
                   );
-                })}
+                  return Array.from({ length: windowSize }, (_, i) => {
+                    const pageNum = startPage + i;
+                    return (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        onClick={() => updateUrlParams({ page: String(pageNum) })}
+                        className={`w-8 h-8 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          page === pageNum
+                            ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  });
+                })()}
               </div>
 
               <button
@@ -1219,6 +1237,7 @@ export const OrdersPage = () => {
         onOpenReject={(o) => openActionModal(o, 'reject')}
         onOpenTransfer={(o) => openActionModal(o, 'transfer')}
         onOpenException={(o) => openActionModal(o, 'exception')}
+        onRefundHandled={fetchOrders}
       />
 
       {/* Unified Order Action Modal */}

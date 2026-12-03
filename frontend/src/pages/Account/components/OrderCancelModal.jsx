@@ -49,15 +49,30 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
       setLoading(true);
       setError('');
 
-      if (cancelTarget.type === 'batch' && Array.isArray(cancelTarget.subOrders)) {
-        const pendingSubOrders = cancelTarget.subOrders.filter((so) => so.status === 'pending');
-        await Promise.all(
-          pendingSubOrders.map((so) => orderService.cancelOrder(so.id, finalReason)),
+      if (cancelTarget.mode === 'refund') {
+        await orderService.requestRefund(cancelTarget.id, finalReason);
+        toast.success('Đã gửi yêu cầu hoàn tiền tới nhân viên điều phối phụ trách!');
+      } else if (cancelTarget.type === 'batch' && Array.isArray(cancelTarget.subOrders)) {
+        const cancellableSubs = cancelTarget.subOrders.filter((so) =>
+          ['pending', 'confirmed', 'processing'].includes(so.status),
         );
-        toast.success(`Đã hủy toàn bộ ${pendingSubOrders.length} đơn hàng thành công!`);
+        const results = await Promise.all(
+          cancellableSubs.map((so) => orderService.cancelOrder(so.id, finalReason)),
+        );
+        const hasRequested = results.some((r) => r?.requested || r?.data?.requested);
+        toast.success(
+          hasRequested
+            ? `Đã gửi yêu cầu hủy & hoàn tiền cho ${cancellableSubs.length} đơn hàng tới nhân viên điều phối!`
+            : `Đã hủy toàn bộ ${cancellableSubs.length} đơn hàng thành công!`,
+        );
       } else {
-        await orderService.cancelOrder(cancelTarget.id, finalReason);
-        toast.success('Đã hủy đơn hàng thành công!');
+        const res = await orderService.cancelOrder(cancelTarget.id, finalReason);
+        const requested = res?.requested || res?.data?.requested;
+        toast.success(
+          requested
+            ? res?.message || res?.data?.message || 'Đã gửi yêu cầu hủy đơn & hoàn tiền tới nhân viên điều phối!'
+            : 'Đã hủy đơn hàng thành công!',
+        );
       }
 
       await onCancelled?.();
@@ -77,9 +92,13 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
         <div className="flex items-center justify-between pb-3 border-b border-light-border dark:border-dark-border">
           <h3 className="font-bold text-base text-rose-600 dark:text-rose-400 flex items-center gap-2">
             <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-            {cancelTarget.type === 'batch'
-              ? `Hủy toàn bộ đơn gộp #${cancelTarget.code}`
-              : `Hủy đơn hàng #${cancelTarget.code}`}
+            {cancelTarget.mode === 'refund'
+              ? `Yêu cầu hoàn tiền đơn #${cancelTarget.code}`
+              : cancelTarget.type === 'batch'
+                ? `Hủy toàn bộ đơn gộp #${cancelTarget.code}`
+                : cancelTarget.isPrepaid
+                  ? `Yêu cầu hủy & hoàn tiền đơn #${cancelTarget.code}`
+                  : `Hủy đơn hàng #${cancelTarget.code}`}
           </h3>
           <button
             type="button"
@@ -147,7 +166,11 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
           )}
 
           <div className="p-3 bg-light-bg dark:bg-dark-bg/60 rounded-xl text-[11px] text-light-muted dark:text-dark-muted border border-light-border/60 dark:border-dark-border/60">
-            Lưu ý: Sau khi xác nhận hủy, các voucher đã dùng sẽ được hoàn lại (nếu còn hạn) và đơn hàng không thể khôi phục lại trạng thái ban đầu.
+            {cancelTarget.mode === 'refund'
+              ? 'Lưu ý: Yêu cầu hoàn tiền sẽ được gửi tới nhân viên điều phối phụ trách đơn hàng để xem xét và hoàn trả tiền.'
+              : cancelTarget.isPrepaid
+                ? 'Lưu ý: Vì đơn hàng đã thanh toán trước, yêu cầu hủy sẽ được gửi tới nhân viên điều phối. Khi được chấp nhận, hệ thống sẽ hoàn tiền và hủy đơn hàng.'
+                : 'Lưu ý: Sau khi xác nhận hủy, các voucher đã dùng sẽ được hoàn lại (nếu còn hạn) và đơn hàng không thể khôi phục lại trạng thái ban đầu.'}
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-light-border dark:border-dark-border">
@@ -165,10 +188,14 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
               className="px-5 py-2 text-xs bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold shadow-xs transition disabled:opacity-60 cursor-pointer"
             >
               {loading
-                ? 'Đang xử lý hủy...'
-                : cancelTarget.type === 'batch'
-                  ? `Xác nhận hủy cả ${cancelTarget.subOrders?.length || 2} đơn hàng`
-                  : 'Xác nhận hủy đơn hàng'}
+                ? 'Đang gửi yêu cầu...'
+                : cancelTarget.mode === 'refund'
+                  ? 'Gửi yêu cầu hoàn tiền'
+                  : cancelTarget.isPrepaid
+                    ? 'Gửi yêu cầu hủy & hoàn tiền'
+                    : cancelTarget.type === 'batch'
+                      ? `Xác nhận hủy cả ${cancelTarget.subOrders?.length || 2} đơn hàng`
+                      : 'Xác nhận hủy đơn hàng'}
             </button>
           </div>
         </form>

@@ -217,10 +217,12 @@ export class EmployeesService {
     }
 
     const isSalaryChanged =
-      (dto.salary !== undefined && Number(dto.salary) !== Number(existing.salary)) ||
+      (dto.salary !== undefined &&
+        Number(dto.salary) !== Number(existing.salary)) ||
       (dto.hourlyRate !== undefined &&
         Number(dto.hourlyRate || 0) !== Number(existing.hourlyRate || 0)) ||
-      (dto.employmentType !== undefined && dto.employmentType !== existing.employmentType);
+      (dto.employmentType !== undefined &&
+        dto.employmentType !== existing.employmentType);
 
     if (isSalaryChanged) {
       await this.prisma.extended.employeeSalaryHistory.create({
@@ -233,7 +235,9 @@ export class EmployeesService {
             dto.hourlyRate !== undefined ? dto.hourlyRate : existing.hourlyRate,
           employmentType: dto.employmentType || existing.employmentType,
           effectiveDate: new Date(),
-          reason: dto.salaryAdjustmentReason || 'Điều chỉnh lương định kỳ từ ban quản trị',
+          reason:
+            dto.salaryAdjustmentReason ||
+            'Điều chỉnh lương định kỳ từ ban quản trị',
           adminId,
         },
       });
@@ -262,7 +266,9 @@ export class EmployeesService {
         ...(dto.hourlyRate !== undefined ? { hourlyRate: dto.hourlyRate } : {}),
         ...(dto.hireDate ? { hireDate: new Date(dto.hireDate) } : {}),
         ...(dto.status ? { status: dto.status, deletedAt: null } : {}),
-        ...(dto.assignedOrderScope ? { assignedOrderScope: dto.assignedOrderScope } : {}),
+        ...(dto.assignedOrderScope
+          ? { assignedOrderScope: dto.assignedOrderScope }
+          : {}),
         ...(dto.permissions !== undefined
           ? {
               permissions:
@@ -284,9 +290,13 @@ export class EmployeesService {
 
   async updateStatus(id: string, status: 'active' | 'inactive') {
     if (status !== 'active' && status !== 'inactive') {
-      throw new BadRequestException('Trạng thái chỉ được là active hoặc inactive');
+      throw new BadRequestException(
+        'Trạng thái chỉ được là active hoặc inactive',
+      );
     }
-    const existing = await this.prisma.extended.employee.findUnique({ where: { id } });
+    const existing = await this.prisma.extended.employee.findUnique({
+      where: { id },
+    });
     if (!existing) {
       throw new NotFoundException('Không tìm thấy thông tin nhân viên');
     }
@@ -363,12 +373,15 @@ export class EmployeesService {
   }
 
   async updateSchedule(id: string, scheduleData: UpdateEmployeeScheduleDto) {
-    const employee = await this.prisma.extended.employee.findUnique({ where: { id } });
+    const employee = await this.prisma.extended.employee.findUnique({
+      where: { id },
+    });
     if (!employee) {
       throw new NotFoundException('Không tìm thấy thông tin nhân viên');
     }
 
-    const currentPermissions = (employee.permissions as Record<string, any>) || {};
+    const currentPermissions =
+      (employee.permissions as Record<string, any>) || {};
     const newSchedule = {
       shiftName: scheduleData.shiftName || 'Ca hành chính',
       shiftStart: scheduleData.shiftStart || '08:30',
@@ -400,10 +413,16 @@ export class EmployeesService {
     };
   }
 
-  async sendNotification(adminId: string, dto: { employeeId?: string; type?: string; title: string; content: string }) {
+  async sendNotification(
+    adminId: string,
+    dto: { employeeId?: string; type?: string; title: string; content: string },
+  ) {
     let senderName = 'Ban Quản Trị MIVA';
     try {
-      const admin = await this.prisma.extended.admin.findUnique({ where: { id: adminId }, select: { fullName: true } });
+      const admin = await this.prisma.extended.admin.findUnique({
+        where: { id: adminId },
+        select: { fullName: true },
+      });
       if (admin?.fullName) senderName = admin.fullName;
     } catch (error) {
       this.logger.warn(
@@ -476,7 +495,9 @@ export class EmployeesService {
       }
 
       const perms = (emp.permissions as Record<string, any>) || {};
-      const notifications = Array.isArray(perms.notifications) ? perms.notifications : [];
+      const notifications = Array.isArray(perms.notifications)
+        ? perms.notifications
+        : [];
       const updatedNotifs = [newNotif, ...notifications].slice(0, 50);
 
       await this.prisma.extended.employee.update({
@@ -489,7 +510,9 @@ export class EmployeesService {
           },
         },
       });
-      this.realtime.emitToUser(emp.id, 'notification:created', { id: newNotif.id });
+      this.realtime.emitToUser(emp.id, 'notification:created', {
+        id: newNotif.id,
+      });
 
       return {
         message: `Đã gửi thông báo tới nhân viên ${emp.fullName}`,
@@ -588,7 +611,9 @@ export class EmployeesService {
     const hasLegacyMatch = notifications.some((n) => n.id === notifId);
     if (hasLegacyMatch) {
       const updatedNotifs = notifications.map((n) =>
-        n.id === notifId ? { ...n, isRead: true, readAt: now.toISOString() } : n,
+        n.id === notifId
+          ? { ...n, isRead: true, readAt: now.toISOString() }
+          : n,
       );
 
       await this.prisma.extended.employee.update({
@@ -602,7 +627,9 @@ export class EmployeesService {
       });
     }
 
-    this.realtime.emitToUser(employeeId, 'notification:updated', { id: notifId });
+    this.realtime.emitToUser(employeeId, 'notification:updated', {
+      id: notifId,
+    });
 
     return { success: true };
   }

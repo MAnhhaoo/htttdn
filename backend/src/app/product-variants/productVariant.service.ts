@@ -76,7 +76,12 @@ export class ProductVariantService extends PrismaBaseService<'productVariant'> {
     const variant = await this.getActiveVariant(id, vendorId);
 
     if (data.size !== undefined && data.size !== variant.size) {
-      await this.checkDuplicateSize(variant.productColorId, data.size, id, true);
+      await this.checkDuplicateSize(
+        variant.productColorId,
+        data.size,
+        id,
+        true,
+      );
     }
 
     const updated = await this.extended.update({
@@ -151,7 +156,11 @@ export class ProductVariantService extends PrismaBaseService<'productVariant'> {
     includeDeleted = false,
   ) {
     // Bản ghi đã xóa mềm vẫn nằm trong ràng buộc unique, nên khi đổi size phải tính cả chúng.
-    const duplicate = await this.prismaDb.extended.productVariant.findFirst({
+    const variantReader = includeDeleted
+      ? ((this.prismaDb as any).productVariant ??
+        this.prismaDb.extended.productVariant)
+      : this.prismaDb.extended.productVariant;
+    const duplicate = await variantReader.findFirst({
       where: {
         productColorId,
         size,

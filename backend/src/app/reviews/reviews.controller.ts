@@ -10,7 +10,6 @@ import {
   Query,
 } from '@nestjs/common';
 
-
 import { SkipAuth } from 'src/app/auth/auth.decorator';
 import { User } from 'src/common/decorators/user.decorator';
 import type { UserInfo } from 'src/common/decorators/user.decorator';

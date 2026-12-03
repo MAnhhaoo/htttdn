@@ -29,7 +29,6 @@ const baseEnvSchema = z.object({
 
   MULTER_DESTINATION_FILE: z.string().default('./uploads'),
 
-
   CACHE_INTERNAL_TTL: z.coerce.number().default(30000),
 
   MAIL_INCOMING_USER: zodWarnOptional(z.string(), 'MAIL_INCOMING_USER'),
@@ -47,12 +46,15 @@ const envSchema = baseEnvSchema.transform((data) => {
     data = { ...data, APP_URL: expectedUrl };
   }
 
-  if (data.APP_URL !== expectedUrl) {
-    throw new Error(`APP_URL must be "${expectedUrl}"`);
-  }
-
   if (!data.JWT_SECRET) {
+    if (data.NODE_ENV === 'production') {
+      throw new Error(
+        'JWT_SECRET is required in production and must be at least 32 characters',
+      );
+    }
     data = { ...data, JWT_SECRET: `JWT_SECRET_${data.APP_NAME}` };
+  } else if (data.NODE_ENV === 'production' && data.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters in production');
   }
 
   return data;

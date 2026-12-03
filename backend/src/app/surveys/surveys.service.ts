@@ -4,7 +4,8 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  Optional} from '@nestjs/common';
+  Optional,
+} from '@nestjs/common';
 import {
   NotificationType,
   OrderStatus,
@@ -14,7 +15,8 @@ import {
   SurveyResponseStatus,
   SurveyScope,
   SurveyStatus,
-  SurveyTriggerType} from '@prisma/client';
+  SurveyTriggerType,
+} from '@prisma/client';
 
 import { RealtimeService } from 'src/app/realtime/realtime.service';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
@@ -25,13 +27,16 @@ import {
 } from 'src/common/utils/paginaton-util/pagintion-util.service';
 import {
   CreateSurveyDto,
-  type SurveyQuestionInput} from './dto/create-survey.dto';
+  type SurveyQuestionInput,
+} from './dto/create-survey.dto';
 import {
   GetSurveyResultsQueryDto,
-  GetSurveysQueryDto} from './dto/get-survey.dto';
+  GetSurveysQueryDto,
+} from './dto/get-survey.dto';
 import {
   SubmitSurveyDto,
-  type SubmitSurveyAnswerInput} from './dto/submit-survey.dto';
+  type SubmitSurveyAnswerInput,
+} from './dto/submit-survey.dto';
 import { GetSurveyInboxQueryDto } from './dto/survey-campaign.dto';
 import { UpdateSurveyDto } from './dto/update-survey.dto';
 import {
@@ -52,7 +57,8 @@ type SubmissionQuestion = {
 };
 type DeliverySurvey = {
   id: string;
-  adminId?: string, vendorId?: string;
+  adminId?: string;
+  vendorId?: string;
   title: string;
   description: string | null;
   audienceType: SurveyAudienceType;
@@ -101,7 +107,8 @@ export class SurveysService {
     if (user.role !== 'admin' && user.role !== 'vendor') {
       throw new ForbiddenException('Chỉ admin hoặc vendor được tạo khảo sát');
     }
-    const { questions, audienceType, triggerType, scope, status, ...fields } = dto;
+    const { questions, audienceType, triggerType, scope, status, ...fields } =
+      dto;
     const resolvedAudience =
       audienceType ??
       (user.role === 'vendor'
@@ -112,7 +119,16 @@ export class SurveysService {
     const endDate = this.toDate(fields.endDate);
     this.assertDateRange(startDate, endDate);
 
-    return this.prisma.extended.survey.create({
+    const resolvedStatus = status ?? SurveyStatus.draft;
+    if (resolvedStatus === SurveyStatus.active) {
+      this.assertPublishable({
+        startDate,
+        endDate,
+        questions,
+      } as any);
+    }
+
+    const created = await this.prisma.extended.survey.create({
       data: {
         ...fields,
         imageUrl: fields.imageUrl || null,
@@ -122,10 +138,8 @@ export class SurveysService {
         triggerType,
         scope:
           scope ??
-          (user.role === 'vendor'
-            ? SurveyScope.vendor
-            : SurveyScope.platform),
-        status: status ?? SurveyStatus.draft,
+          (user.role === 'vendor' ? SurveyScope.vendor : SurveyScope.platform),
+        status: resolvedStatus,
         adminId: user.role === 'admin' ? user.userID : undefined,
         vendorId: user.role === 'vendor' ? user.userID : undefined,
         questions: {
@@ -136,10 +150,31 @@ export class SurveysService {
       },
       include: this.managementInclude(),
     });
+
+    if (
+      resolvedStatus === SurveyStatus.active &&
+      triggerType === SurveyTriggerType.manual
+    ) {
+      const notifications = await this.prisma.extendedTransaction(
+        async (tx) => {
+          const recipients = await this.resolveManualRecipientIds(
+            tx,
+            created as any,
+          );
+          return this.createResponses(tx, created as any, recipients);
+        },
+      );
+      this.emitNotifications(notifications);
+    }
+
+    return created;
   }
 
   listMine(user: UserInfo, query: GetSurveysQueryDto) {
-    const where = user.role === 'vendor' ? { vendorId: user.userID } : { adminId: user.userID };
+    const where =
+      user.role === 'vendor'
+        ? { vendorId: user.userID }
+        : { adminId: user.userID };
     return this.listManagement(where, query);
   }
 
@@ -237,7 +272,10 @@ export class SurveysService {
             vendor: { select: { id: true, fullName: true, storeName: true } },
           },
         });
-        const recipients = await this.resolveManualRecipientIds(tx, activeSurvey);
+        const recipients = await this.resolveManualRecipientIds(
+          tx,
+          activeSurvey,
+        );
         const notifications =
           activeSurvey.triggerType === SurveyTriggerType.manual
             ? await this.createResponses(tx, activeSurvey, recipients)
@@ -275,11 +313,16 @@ export class SurveysService {
       throw new BadRequestException('Ngày kết thúc phải sau ngày bắt đầu');
     }
 
+    const nextStatus =
+      survey.status === SurveyStatus.draft
+        ? SurveyStatus.draft
+        : SurveyStatus.active;
+
     const updated = await this.prisma.extended.survey.update({
       where: { id },
       data: {
         endDate: newEndDate,
-        status: SurveyStatus.active,
+        status: nextStatus,
       },
       include: this.managementInclude(),
     });
@@ -322,13 +365,16 @@ export class SurveysService {
       notif.data && typeof notif.data === 'object' && !Array.isArray(notif.data)
         ? (notif.data as Record<string, any>)
         : {};
-    const status = (meta.status as SurveyResponseStatus) || SurveyResponseStatus.pending;
+    const status =
+      (meta.status as SurveyResponseStatus) || SurveyResponseStatus.pending;
     return {
       id: notif.id,
       orderId: null,
       status,
       notifiedAt: notif.createdAt,
-      openedAt: meta.openedAt ? new Date(meta.openedAt) : notif.readAt ?? null,
+      openedAt: meta.openedAt
+        ? new Date(meta.openedAt)
+        : (notif.readAt ?? null),
       submittedAt: meta.submittedAt ? new Date(meta.submittedAt) : null,
       skippedAt: meta.skippedAt ? new Date(meta.skippedAt) : null,
       expiresAt: notif.expiresAt,
@@ -368,7 +414,8 @@ export class SurveysService {
     const where: Prisma.SurveyResponseWhereInput = {
       clientId: userId,
       ...(status ? { status } : {}),
-      survey: { deletedAt: null }};
+      survey: { deletedAt: null },
+    };
     const [totalItems, list] = await Promise.all([
       this.prisma.extended.surveyResponse.count({ where }),
       this.prisma.extended.surveyResponse.findMany({
@@ -376,7 +423,8 @@ export class SurveysService {
         skip,
         take: itemPerPage,
         select: this.responsePromptSelect(),
-        orderBy: { createdAt: 'desc' }}),
+        orderBy: { createdAt: 'desc' },
+      }),
     ]);
     return formatPaginatedList(list, totalItems, { page, itemPerPage });
   }
@@ -422,7 +470,9 @@ export class SurveysService {
       });
       if (!notif) throw new NotFoundException('Khảo sát không tồn tại');
       const meta =
-        notif.data && typeof notif.data === 'object' && !Array.isArray(notif.data)
+        notif.data &&
+        typeof notif.data === 'object' &&
+        !Array.isArray(notif.data)
           ? { ...(notif.data as Record<string, any>) }
           : {};
       if (!meta.openedAt) {
@@ -501,7 +551,9 @@ export class SurveysService {
         throw new NotFoundException('Khảo sát không tồn tại');
       }
       const meta =
-        notif.data && typeof notif.data === 'object' && !Array.isArray(notif.data)
+        notif.data &&
+        typeof notif.data === 'object' &&
+        !Array.isArray(notif.data)
           ? { ...(notif.data as Record<string, any>) }
           : {};
       const currentStatus =
@@ -572,7 +624,9 @@ export class SurveysService {
                 },
               },
             },
-            answers: { select: { id: true }, take: 1 }}});
+            answers: { select: { id: true }, take: 1 },
+          },
+        });
         if (!response) throw new NotFoundException('Khảo sát không tồn tại');
         this.assertResponseAvailable(response);
         if (response.answers.length) {
@@ -588,14 +642,19 @@ export class SurveysService {
           data: {
             status: SurveyResponseStatus.submitted,
             submittedAt: now,
-            answers: { createMany: { data: answers } }},
+            answers: { createMany: { data: answers } },
+          },
           include: {
             answers: {
               include: { question: true, option: true },
-              orderBy: { createdAt: 'asc' }}}});
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+        });
         await tx.notification.updateMany({
           where: { surveyResponseId: responseId, clientId: userId },
-          data: { isRead: true, readAt: now }});
+          data: { isRead: true, readAt: now },
+        });
         return updated;
       });
     } catch (error) {
@@ -629,7 +688,9 @@ export class SurveysService {
         throw new NotFoundException('Khảo sát không tồn tại');
       }
       const meta =
-        notif.data && typeof notif.data === 'object' && !Array.isArray(notif.data)
+        notif.data &&
+        typeof notif.data === 'object' &&
+        !Array.isArray(notif.data)
           ? { ...(notif.data as Record<string, any>) }
           : {};
       const currentStatus =
@@ -665,10 +726,12 @@ export class SurveysService {
     return this.prisma.extendedTransaction(async (tx) => {
       const updated = await tx.surveyResponse.update({
         where: { id: responseId },
-        data: { status: SurveyResponseStatus.skipped, skippedAt: now }});
+        data: { status: SurveyResponseStatus.skipped, skippedAt: now },
+      });
       await tx.notification.updateMany({
         where: { surveyResponseId: responseId, clientId: userId },
-        data: { isRead: true, readAt: now }});
+        data: { isRead: true, readAt: now },
+      });
       return updated;
     });
   }
@@ -676,16 +739,19 @@ export class SurveysService {
   async listPendingForOrder(orderId: string, clientId: string) {
     const order = await this.prisma.extended.order.findFirst({
       where: { id: orderId, clientId },
-      select: { id: true }});
+      select: { id: true },
+    });
     if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
     return this.prisma.extended.surveyResponse.findMany({
       where: {
         orderId,
         clientId,
         status: SurveyResponseStatus.pending,
-        survey: this.availableWhere()},
+        survey: this.availableWhere(),
+      },
       select: this.responsePromptSelect(),
-      orderBy: { createdAt: 'asc' }});
+      orderBy: { createdAt: 'asc' },
+    });
   }
 
   async submit(
@@ -709,7 +775,8 @@ export class SurveysService {
         surveyId,
         orderId,
         clientId,
-        status: SurveyResponseStatus.submitted},
+        status: SurveyResponseStatus.submitted,
+      },
       include: {
         survey: { select: { id: true, title: true, status: true } },
         answers: {
@@ -720,9 +787,15 @@ export class SurveysService {
                 question: true,
                 type: true,
                 required: true,
-                position: true}},
-            option: { select: { id: true, content: true, position: true } }},
-          orderBy: { createdAt: 'asc' }}}});
+                position: true,
+              },
+            },
+            option: { select: { id: true, content: true, position: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
     if (!response) {
       throw new NotFoundException('Bạn chưa trả lời khảo sát này cho đơn hàng');
     }
@@ -740,7 +813,8 @@ export class SurveysService {
         question: answer.question,
         textAnswer: null,
         ratingValue: null,
-        options: []};
+        options: [],
+      };
       item.textAnswer ??= answer.textAnswer;
       item.ratingValue ??= answer.ratingValue;
       if (answer.option) item.options.push(answer.option);
@@ -752,7 +826,8 @@ export class SurveysService {
       submittedAt: response.submittedAt,
       answers: [...grouped.values()].sort(
         (left, right) => left.question.position - right.question.position,
-      )};
+      ),
+    };
   }
 
   async getResults(
@@ -791,7 +866,11 @@ export class SurveysService {
         return {
           notif: n,
           status,
-          opened: Boolean(meta.openedAt || n.isRead || status === SurveyResponseStatus.submitted),
+          opened: Boolean(
+            meta.openedAt ||
+            n.isRead ||
+            status === SurveyResponseStatus.submitted,
+          ),
           answers: Array.isArray(meta.answers) ? meta.answers : [],
         };
       });
@@ -805,7 +884,8 @@ export class SurveysService {
       const openedCount = parsed.filter((item) => item.opened).length;
       const responseCount = interactionCounts[SurveyResponseStatus.submitted];
       const pendingCount = interactionCounts[SurveyResponseStatus.pending];
-      const completionRate = invitedCount > 0 ? responseCount / invitedCount : 0;
+      const completionRate =
+        invitedCount > 0 ? responseCount / invitedCount : 0;
 
       const submittedItems = parsed.filter(
         (item) => item.status === SurveyResponseStatus.submitted,
@@ -828,7 +908,9 @@ export class SurveysService {
         );
         if (question.type === SurveyQuestionType.text) {
           const textRows = matchingAnswers
-            .filter((a: any) => a.textAnswer !== null && a.textAnswer !== undefined)
+            .filter(
+              (a: any) => a.textAnswer !== null && a.textAnswer !== undefined,
+            )
             .map((a: any, idx: number) => ({
               id: a.id || `${question.id}-txt-${idx}`,
               textAnswer: a.textAnswer,
@@ -837,7 +919,9 @@ export class SurveysService {
                 client: {
                   id: a.vendor?.id || '',
                   fullName:
-                    a.vendor?.storeName || a.vendor?.fullName || 'Đối tác Vendor',
+                    a.vendor?.storeName ||
+                    a.vendor?.fullName ||
+                    'Đối tác Vendor',
                 },
               },
             }));
@@ -964,8 +1048,7 @@ export class SurveysService {
     const invitedCount = survey._count.responses;
     const pendingCount = interactionCounts[SurveyResponseStatus.pending] ?? 0;
     const openedCount = rawOpenedCount ?? responseCount;
-    const completionRate =
-      invitedCount > 0 ? responseCount / invitedCount : 0;
+    const completionRate = invitedCount > 0 ? responseCount / invitedCount : 0;
 
     const ratingCountsByQuestion = new Map<string, Map<number, number>>();
     const optionCountsByQuestion = new Map<string, Map<string, number>>();
@@ -1083,7 +1166,8 @@ export class SurveysService {
         audienceType: survey.audienceType,
         triggerType: survey.triggerType,
         startDate: survey.startDate,
-        endDate: survey.endDate},
+        endDate: survey.endDate,
+      },
       summary: {
         invitedCount,
         openedCount,
@@ -1094,7 +1178,8 @@ export class SurveysService {
       responseCount,
       interactionCounts,
       responseRate: completionRate * 100,
-      questions};
+      questions,
+    };
   }
 
   async deliverForOrder(
@@ -1130,10 +1215,7 @@ export class SurveysService {
       where: {
         ...this.availableWhere(),
         triggerType,
-        OR: [
-          { adminId: { not: null } },
-          { vendorId: { in: [...vendorIds] } },
-        ],
+        OR: [{ adminId: { not: null } }, { vendorId: { in: [...vendorIds] } }],
       },
       select: {
         id: true,
@@ -1180,7 +1262,8 @@ export class SurveysService {
         content: notification.content,
         surveyId: notification.surveyId,
         responseId: notification.surveyResponseId ?? notification.id,
-        createdAt: notification.createdAt});
+        createdAt: notification.createdAt,
+      });
     }
   }
 
@@ -1210,7 +1293,12 @@ export class SurveysService {
       await tx.surveyResponse.createMany({ data: rows, skipDuplicates: true });
       const responses = await tx.surveyResponse.findMany({
         where: { deliveryKey: { in: rows.map((r) => r.deliveryKey) } },
-        select: { id: true, clientId: true, orderId: true, notification: { select: { id: true } } },
+        select: {
+          id: true,
+          clientId: true,
+          orderId: true,
+          notification: { select: { id: true } },
+        },
       });
       const withoutNotification = responses.filter((r) => !r.notification);
       newSurveyResponseIds = withoutNotification.map((r) => r.id);
@@ -1222,7 +1310,9 @@ export class SurveysService {
             surveyResponseId: response.id,
             type: NotificationType.survey_invitation,
             title: survey.title,
-            content: survey.description || 'Mời bạn tham gia khảo sát để đóng góp ý kiến.',
+            content:
+              survey.description ||
+              'Mời bạn tham gia khảo sát để đóng góp ý kiến.',
             data: {
               responseId: response.id,
               surveyId: survey.id,
@@ -1308,7 +1398,7 @@ export class SurveysService {
         surveyResponseId: true,
         createdAt: true,
       },
-    }) as any;
+    });
   }
 
   private async resolveManualRecipientIds(
@@ -1349,7 +1439,10 @@ export class SurveysService {
       distinct: ['clientId'],
     });
 
-    return orders.map((order) => ({ clientId: order.clientId, orderId: order.id }));
+    return orders.map((order) => ({
+      clientId: order.clientId,
+      orderId: order.id,
+    }));
   }
 
   private assertDeliveryRules(
@@ -1401,7 +1494,8 @@ export class SurveysService {
     const response = await this.prisma.extended.surveyResponse.findFirst({
       where: { surveyId, orderId, clientId },
       orderBy: { createdAt: 'desc' },
-      select: { id: true }});
+      select: { id: true },
+    });
     if (!response) {
       throw new BadRequestException('Khảo sát không dành cho đơn hàng này');
     }
@@ -1411,7 +1505,8 @@ export class SurveysService {
   private async getResponse(id: string, clientId: string) {
     const response = await this.prisma.extended.surveyResponse.findFirst({
       where: { id, clientId },
-      select: this.responsePromptSelect()});
+      select: this.responsePromptSelect(),
+    });
     if (!response) throw new NotFoundException('Khảo sát không tồn tại');
     return response;
   }
@@ -1429,11 +1524,19 @@ export class SurveysService {
       throw new BadRequestException('Khảo sát này đã được trả lời trước đó');
     }
     if (response.survey.status !== SurveyStatus.active) {
-      throw new BadRequestException('Khảo sát hiện không hoạt động hoặc đã đóng');
+      throw new BadRequestException(
+        'Khảo sát hiện không hoạt động hoặc đã đóng',
+      );
     }
     const now = new Date();
     if (response.survey.startDate && response.survey.startDate > now) {
       throw new BadRequestException('Khảo sát chưa đến ngày bắt đầu');
+    }
+    if (response.survey.endDate && response.survey.endDate < now) {
+      throw new BadRequestException('Khảo sát đã kết thúc thời hạn tiếp nhận');
+    }
+    if (response.expiresAt && response.expiresAt < now) {
+      throw new BadRequestException('Lời mời khảo sát này đã hết hạn');
     }
   }
 
@@ -1455,8 +1558,10 @@ export class SurveysService {
             OR: [
               { title: { contains: search, mode: 'insensitive' } },
               { description: { contains: search, mode: 'insensitive' } },
-            ]}
-        : {})};
+            ],
+          }
+        : {}),
+    };
     const [totalItems, list] = await Promise.all([
       this.prisma.extended.survey.count({ where }),
       this.prisma.extended.survey.findMany({
@@ -1464,7 +1569,8 @@ export class SurveysService {
         skip,
         take: itemPerPage,
         include: {
-          admin: { select: { id: true, fullName: true } }, vendor: { select: { id: true, fullName: true } },
+          admin: { select: { id: true, fullName: true } },
+          vendor: { select: { id: true, fullName: true } },
           _count: {
             select: {
               questions: { where: { deletedAt: null } },
@@ -1472,7 +1578,8 @@ export class SurveysService {
             },
           },
         },
-        orderBy: { createdAt: 'desc' }}),
+        orderBy: { createdAt: 'desc' },
+      }),
     ]);
     const vendorSurveyIds = list
       .filter((s) => s.audienceType === SurveyAudienceType.all_vendors)
@@ -1503,7 +1610,8 @@ export class SurveysService {
   private async getSurveyForManagement(id: string) {
     const survey = await this.prisma.extended.survey.findFirst({
       where: { id, deletedAt: null },
-      include: this.managementInclude()});
+      include: this.managementInclude(),
+    });
     if (!survey) throw new NotFoundException('Khảo sát không tồn tại');
     return survey;
   }
@@ -1607,7 +1715,8 @@ export class SurveysService {
       rows.push(
         ...answer.optionIds.map((optionId) => ({
           questionId: question.id,
-          optionId})),
+          optionId,
+        })),
       );
     }
     return rows;
@@ -1621,7 +1730,8 @@ export class SurveysService {
       AND: [
         { OR: [{ startDate: null }, { startDate: { lte: now } }] },
         { OR: [{ endDate: null }, { endDate: { gte: now } }] },
-      ]};
+      ],
+    };
   }
 
   private responsePromptSelect() {
@@ -1668,7 +1778,13 @@ export class SurveysService {
               options: {
                 where: { deletedAt: null },
                 orderBy: { position: 'asc' as const },
-                select: { id: true, content: true, position: true }}}}}}} satisfies Prisma.SurveyResponseSelect;
+                select: { id: true, content: true, position: true },
+              },
+            },
+          },
+        },
+      },
+    } satisfies Prisma.SurveyResponseSelect;
   }
 
   private surveyUpdateData(dto: UpdateSurveyDto): Prisma.SurveyUpdateInput {
@@ -1708,13 +1824,17 @@ export class SurveysService {
         ? {
             create: question.options.map((option) => ({
               content: option.content,
-              position: option.position}))}
-        : undefined};
+              position: option.position,
+            })),
+          }
+        : undefined,
+    };
   }
 
   private managementInclude() {
     return {
-      admin: { select: { id: true, fullName: true } }, vendor: { select: { id: true, fullName: true } },
+      admin: { select: { id: true, fullName: true } },
+      vendor: { select: { id: true, fullName: true } },
       questions: {
         where: { deletedAt: null },
         orderBy: { position: 'asc' as const },
@@ -1725,6 +1845,7 @@ export class SurveysService {
           },
         },
       },
-      _count: { select: { responses: true } }} satisfies Prisma.SurveyInclude;
+      _count: { select: { responses: true } },
+    } satisfies Prisma.SurveyInclude;
   }
 }

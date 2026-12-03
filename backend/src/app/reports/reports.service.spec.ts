@@ -117,7 +117,9 @@ describe('ReportsService', () => {
 
     // Quarter 4 derived in O(1) from months 10-12
     expect(result.statisticsTables.byQuarter).toHaveLength(4);
-    const q4Row = result.statisticsTables.byQuarter.find((q) => q.quarter === 4);
+    const q4Row = result.statisticsTables.byQuarter.find(
+      (q) => q.quarter === 4,
+    );
     expect(q4Row).toEqual(
       expect.objectContaining({
         quarter: 4,
@@ -193,7 +195,7 @@ describe('ReportsService', () => {
     const service = new ReportsService(prisma as unknown as PrismaService);
     const report = await service.customerReport(
       { userID: 'admin-1', role: 'admin' } as any,
-      { limit: 5 } as any,
+      { limit: 5 },
     );
 
     expect(prisma.order.findMany).not.toHaveBeenCalled();

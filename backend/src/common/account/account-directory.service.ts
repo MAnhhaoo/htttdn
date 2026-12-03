@@ -116,7 +116,10 @@ export class AccountDirectoryService {
     return (this.prisma as any)?.extended ?? this.prisma;
   }
 
-  private queryGuardAccountByRole(userId: string, role: UserRole): Promise<any> {
+  private queryGuardAccountByRole(
+    userId: string,
+    role: UserRole,
+  ): Promise<any> {
     if (role === 'vendor') {
       return this.db.vendor.findUnique({
         where: { id: userId },
@@ -176,7 +179,7 @@ export class AccountDirectoryService {
           select: ADMIN_AUTH_SUMMARY_SELECT,
         });
         if (!admin) return null;
-        const { password: _p, ...safeAdmin } = admin as any;
+        const { password: _p, ...safeAdmin } = admin;
         return safeAdmin;
       }
 
@@ -186,7 +189,7 @@ export class AccountDirectoryService {
           select: EMPLOYEE_AUTH_SUMMARY_SELECT,
         });
         if (!emp) return null;
-        const { password: _p, ...safeEmp } = emp as any;
+        const { password: _p, ...safeEmp } = emp;
         return safeEmp;
       }
 
@@ -196,7 +199,7 @@ export class AccountDirectoryService {
           select: CLIENT_AUTH_SUMMARY_SELECT,
         });
         if (!client) return null;
-        const { password: _p, addresses, ...safeClient } = client as any;
+        const { password: _p, addresses, ...safeClient } = client;
         return {
           ...safeClient,
           address: addresses?.[0]?.addressLine || safeClient.address || null,
@@ -209,7 +212,7 @@ export class AccountDirectoryService {
           select: VENDOR_AUTH_SUMMARY_SELECT,
         });
         if (!vendor) return null;
-        const { password: _p, ...safeVendor } = vendor as any;
+        const { password: _p, ...safeVendor } = vendor;
         return {
           ...safeVendor,
           ...computeVendorSubscriptionStatus(safeVendor.subscriptionExpiresAt),
@@ -260,4 +263,3 @@ export class AccountDirectoryService {
     }
   }
 }
-

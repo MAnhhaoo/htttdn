@@ -4,7 +4,8 @@ import {
   Prisma,
   ProductStatus,
   VoucherScope,
-  VoucherStatus} from '@prisma/client';
+  VoucherStatus,
+} from '@prisma/client';
 
 import { PrismaService } from 'src/common/prisma/prisma.service';
 import { VouchersService } from './vouchers.service';
@@ -41,7 +42,10 @@ describe('VouchersService', () => {
         status: ProductStatus.active,
         createdAt: new Date(),
         updatedAt: new Date(),
-        deletedAt: null}}});
+        deletedAt: null,
+      },
+    },
+  });
 
   const voucher = (
     id: string,
@@ -69,7 +73,8 @@ describe('VouchersService', () => {
     updatedAt: new Date(),
     deletedAt: null,
     details:
-      scope === VoucherScope.vendor ? [{ productId, orderId: null }] : []});
+      scope === VoucherScope.vendor ? [{ productId, orderId: null }] : [],
+  });
 
   it('applies vendor first, caps it to eligible products, then applies platform voucher', async () => {
     const db = {
@@ -83,7 +88,8 @@ describe('VouchersService', () => {
               80,
               anotherProductId,
             ),
-          ])},
+          ]),
+      },
       voucher: {
         findMany: jest
           .fn()
@@ -102,8 +108,10 @@ describe('VouchersService', () => {
               DiscountType.fixed_amount,
               30,
             ),
-          ])},
-      voucherDetail: { groupBy: jest.fn().mockResolvedValue([]) }};
+          ]),
+      },
+      voucherDetail: { groupBy: jest.fn().mockResolvedValue([]) },
+    };
     const service = new VouchersService({} as PrismaService);
     const result = await service.calculate(
       ['PLATFORM10', 'VENDOR30'],
@@ -111,10 +119,12 @@ describe('VouchersService', () => {
       [
         {
           productVariantId: '55555555-5555-4555-8555-555555555555',
-          quantity: 1},
+          quantity: 1,
+        },
         {
           productVariantId: '66666666-6666-4666-8666-666666666666',
-          quantity: 1},
+          quantity: 1,
+        },
       ],
       db as never,
     );
@@ -128,22 +138,51 @@ describe('VouchersService', () => {
     expect(result.totalAmount.toString()).toBe('72');
   });
 
-  it.each(['perUserLimit', 'quantity'] as const)('accounts for planned %s usage across multiple shops before placing an order', async limit => {
-    const variantId = '55555555-5555-4555-8555-555555555555';
-    const selectedVoucher = { ...voucher('77777777-7777-4777-8777-777777777777', 'ONE', VoucherScope.platform, DiscountType.percentage, 10),
-      perUserLimit: limit === 'perUserLimit' ? 1 : 100,
-      quantity: limit === 'quantity' ? 1 : 100 };
-    const db = {
-      productVariant: { findMany: jest.fn().mockResolvedValue([variant(variantId, 100, productId)]) },
-      voucher: { findMany: jest.fn().mockResolvedValue([selectedVoucher]) },
-      voucherDetail: { groupBy: jest.fn().mockResolvedValue([]) },
-    };
-    const service = new VouchersService({} as PrismaService);
-    const planned = new Map<string, number>();
-    const first = await service.calculate(['ONE'], vendorId, [{ productVariantId: variantId, quantity: 1 }], db as never, planned);
-    expect(first.totalAmount.toNumber()).toBe(90);
-    await expect(service.calculate(['ONE'], vendorId, [{ productVariantId: variantId, quantity: 1 }], db as never, planned)).rejects.toBeInstanceOf(BadRequestException);
-  });
+  it.each(['perUserLimit', 'quantity'] as const)(
+    'accounts for planned %s usage across multiple shops before placing an order',
+    async (limit) => {
+      const variantId = '55555555-5555-4555-8555-555555555555';
+      const selectedVoucher = {
+        ...voucher(
+          '77777777-7777-4777-8777-777777777777',
+          'ONE',
+          VoucherScope.platform,
+          DiscountType.percentage,
+          10,
+        ),
+        perUserLimit: limit === 'perUserLimit' ? 1 : 100,
+        quantity: limit === 'quantity' ? 1 : 100,
+      };
+      const db = {
+        productVariant: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([variant(variantId, 100, productId)]),
+        },
+        voucher: { findMany: jest.fn().mockResolvedValue([selectedVoucher]) },
+        voucherDetail: { groupBy: jest.fn().mockResolvedValue([]) },
+      };
+      const service = new VouchersService({} as PrismaService);
+      const planned = new Map<string, number>();
+      const first = await service.calculate(
+        ['ONE'],
+        vendorId,
+        [{ productVariantId: variantId, quantity: 1 }],
+        db as never,
+        planned,
+      );
+      expect(first.totalAmount.toNumber()).toBe(90);
+      await expect(
+        service.calculate(
+          ['ONE'],
+          vendorId,
+          [{ productVariantId: variantId, quantity: 1 }],
+          db as never,
+          planned,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    },
+  );
 
   it('rejects two vouchers of the same scope', async () => {
     const db = {
@@ -152,7 +191,8 @@ describe('VouchersService', () => {
           .fn()
           .mockResolvedValue([
             variant('55555555-5555-4555-8555-555555555555', 20, productId),
-          ])},
+          ]),
+      },
       voucher: {
         findMany: jest
           .fn()
@@ -171,8 +211,10 @@ describe('VouchersService', () => {
               DiscountType.percentage,
               20,
             ),
-          ])},
-      voucherDetail: { groupBy: jest.fn().mockResolvedValue([]) }};
+          ]),
+      },
+      voucherDetail: { groupBy: jest.fn().mockResolvedValue([]) },
+    };
     const service = new VouchersService({} as PrismaService);
 
     await expect(
@@ -182,7 +224,8 @@ describe('VouchersService', () => {
         [
           {
             productVariantId: '55555555-5555-4555-8555-555555555555',
-            quantity: 1},
+            quantity: 1,
+          },
         ],
         db as never,
       ),
@@ -196,17 +239,43 @@ describe('VouchersService', () => {
     const brandNewProdId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
     const existingVoucher = {
-      ...voucher(voucherId, 'VND20', VoucherScope.vendor, DiscountType.percentage, 20),
+      ...voucher(
+        voucherId,
+        'VND20',
+        VoucherScope.vendor,
+        DiscountType.percentage,
+        20,
+      ),
       vendorId,
       adminId: null,
-      details: [{ id: 'vd-active', voucherId, productId: removedProdId, orderId: null, reversedAt: null }],
+      details: [
+        {
+          id: 'vd-active',
+          voucherId,
+          productId: removedProdId,
+          orderId: null,
+          reversedAt: null,
+        },
+      ],
     };
 
     const tx = {
       voucherDetail: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'vd-active', voucherId, productId: removedProdId, orderId: null, reversedAt: null },
-          { id: 'vd-reversed', voucherId, productId: restoredProdId, orderId: null, reversedAt: new Date() },
+          {
+            id: 'vd-active',
+            voucherId,
+            productId: removedProdId,
+            orderId: null,
+            reversedAt: null,
+          },
+          {
+            id: 'vd-reversed',
+            voucherId,
+            productId: restoredProdId,
+            orderId: null,
+            reversedAt: new Date(),
+          },
         ]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         createMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -215,8 +284,18 @@ describe('VouchersService', () => {
         update: jest.fn().mockResolvedValue({
           ...existingVoucher,
           details: [
-            { id: 'vd-reversed', productId: restoredProdId, orderId: null, reversedAt: null },
-            { id: 'vd-new', productId: brandNewProdId, orderId: null, reversedAt: null },
+            {
+              id: 'vd-reversed',
+              productId: restoredProdId,
+              orderId: null,
+              reversedAt: null,
+            },
+            {
+              id: 'vd-new',
+              productId: brandNewProdId,
+              orderId: null,
+              reversedAt: null,
+            },
           ],
         }),
       },
@@ -227,13 +306,15 @@ describe('VouchersService', () => {
         voucher: { findFirst: jest.fn().mockResolvedValue(existingVoucher) },
         product: { count: jest.fn().mockResolvedValue(2) },
       },
-      extendedTransaction: jest.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
+      extendedTransaction: jest.fn((cb: (client: typeof tx) => unknown) =>
+        cb(tx),
+      ),
     };
 
     const service = new VouchersService(prisma as unknown as PrismaService);
     await service.update(
       voucherId,
-      { productIds: [restoredProdId, brandNewProdId] } as any,
+      { productIds: [restoredProdId, brandNewProdId] },
       { userID: vendorId, role: 'vendor' } as any,
     );
 

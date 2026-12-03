@@ -96,7 +96,7 @@ export default function Orders() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { orders, isLoading, refetch } = useOrders();
+  const { orders, isLoading, isError, refetch } = useOrders();
 
   const groupedOrders = useMemo(() => groupOrdersByCheckoutBatch(orders), [orders]);
 
@@ -189,10 +189,66 @@ export default function Orders() {
     refetch?.();
   };
 
+  const getCancelRefundState = (orderObj) => {
+    let pending = null;
+    let decision = null;
+    const chronological = [...(orderObj?.statusHistory || [])].sort(
+      (a, b) => new Date(a?.createdAt || 0).getTime() - new Date(b?.createdAt || 0).getTime(),
+    );
+    for (const h of chronological) {
+      const note = h.note || '';
+      if (note.startsWith('[YÊU CẦU HỦY & HOÀN TIỀN]')) {
+        pending = {
+          status: 'pending',
+          type: 'cancel_refund',
+          reason: note.replace('[YÊU CẦU HỦY & HOÀN TIỀN]', '').trim(),
+        };
+        decision = null;
+      } else if (note.startsWith('[YÊU CẦU HOÀN TIỀN]')) {
+        pending = {
+          status: 'pending',
+          type: 'refund',
+          reason: note.replace('[YÊU CẦU HOÀN TIỀN]', '').trim(),
+        };
+        decision = null;
+      } else if (
+        note.startsWith('[CHẤP NHẬN HỦY & HOÀN TIỀN]') ||
+        note.startsWith('[CHẤP NHẬN HOÀN TIỀN]')
+      ) {
+        decision = { status: 'approved', note };
+        pending = null;
+      } else if (note.startsWith('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]')) {
+        decision = {
+          status: 'rejected',
+          note: note.replace('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]', '').trim(),
+        };
+        pending = null;
+      }
+    }
+    return pending || decision;
+  };
+
   if (isLoading) {
     return (
       <div className="bg-white dark:bg-dark-card border border-light-border dark:border-dark-border rounded-2xl py-12">
         <Loading text="Đang tải danh sách đơn hàng..." />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="bg-white dark:bg-dark-card border border-rose-200 dark:border-rose-900 rounded-2xl p-8 text-center space-y-3">
+        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+          Không thể tải danh sách đơn hàng lúc này.
+        </p>
+        <button
+          type="button"
+          onClick={() => refetch?.()}
+          className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-dark transition cursor-pointer"
+        >
+          Thử lại
+        </button>
       </div>
     );
   }
@@ -650,44 +706,109 @@ export default function Orders() {
                                   </div>
                                 )}
 
-                                {(isSubPending || subOrder.status === 'completed') && (
-                                  <div className="pt-2 flex justify-end gap-2">
-                                    {isSubPending && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setCancelTarget({
-                                            type: 'single',
-                                            id: subOrder.id,
-                                            code: formatShortOrderCode(
-                                              subOrder.orderCode || subOrder.id,
-                                            ),
-                                          })
-                                        }
-                                        className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition cursor-pointer"
-                                      >
-                                        Hủy đơn hàng #{subIdx + 1}
-                                      </button>
-                                    )}
-                                    {subOrder.status === 'completed' && (
-                                      <button
-                                        type="button"
-                                        disabled={Boolean(reorderingKey)}
-                                        onClick={() =>
-                                          handleReorder([subOrder.id], `sub-${subOrder.id}`)
-                                        }
-                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary hover:bg-primary-dark text-white text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
-                                      >
-                                        {reorderingKey === `sub-${subOrder.id}` ? (
-                                          <Loader2 className="w-3 h-3 animate-spin" />
-                                        ) : (
-                                          <RotateCcw className="w-3 h-3" />
-                                        )}
-                                        Mua lại đơn #{subIdx + 1}
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
+                                {(() => {
+                                  const reqState = getCancelRefundState(subOrder);
+                                  const isCancellable = ['pending', 'confirmed', 'processing'].includes(subOrder.status);
+                                  const isShipping = subOrder.status === 'shipping';
+                                  const isCompleted = subOrder.status === 'completed';
+                                  const isPaid = subOrder.payment?.status === 'paid';
+                                  const isRefunded = subOrder.payment?.status === 'refunded';
+
+                                  if (!reqState && !isCancellable && !isShipping && !isCompleted) {
+                                    return null;
+                                  }
+
+                                  return (
+                                    <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+                                      {reqState?.status === 'pending' ? (
+                                        <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold">
+                                          {reqState.type === 'cancel_refund'
+                                            ? 'Đang chờ điều phối duyệt hủy & hoàn tiền'
+                                            : 'Đang chờ điều phối duyệt hoàn tiền'}
+                                        </span>
+                                      ) : isCancellable ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setCancelTarget({
+                                              type: 'single',
+                                              mode: 'cancel',
+                                              isPrepaid: isPaid,
+                                              id: subOrder.id,
+                                              code: formatShortOrderCode(
+                                                subOrder.orderCode || subOrder.id,
+                                              ),
+                                            })
+                                          }
+                                          className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition cursor-pointer"
+                                        >
+                                          {isPaid
+                                            ? `Yêu cầu hủy & hoàn tiền #${subIdx + 1}`
+                                            : `Hủy đơn hàng #${subIdx + 1}`}
+                                        </button>
+                                      ) : isShipping ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            toast.info(
+                                              'Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng.',
+                                            )
+                                          }
+                                          className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-[11px] font-medium cursor-not-allowed"
+                                          title="Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng"
+                                        >
+                                          Không thể hủy (Đang vận chuyển)
+                                        </button>
+                                      ) : isCompleted && isRefunded ? (
+                                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold">
+                                          Đã hoàn tiền
+                                        </span>
+                                      ) : isCompleted && isPaid ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setCancelTarget({
+                                              type: 'single',
+                                              mode: 'refund',
+                                              isPrepaid: true,
+                                              id: subOrder.id,
+                                              code: formatShortOrderCode(
+                                                subOrder.orderCode || subOrder.id,
+                                              ),
+                                            })
+                                          }
+                                          className="px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-semibold transition cursor-pointer"
+                                        >
+                                          Yêu cầu hoàn tiền #{subIdx + 1}
+                                        </button>
+                                      ) : null}
+
+                                      {isCompleted && (
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(reorderingKey)}
+                                          onClick={() =>
+                                            handleReorder([subOrder.id], `sub-${subOrder.id}`)
+                                          }
+                                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary hover:bg-primary-dark text-white text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                        >
+                                          {reorderingKey === `sub-${subOrder.id}` ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <RotateCcw className="w-3 h-3" />
+                                          )}
+                                          Mua lại đơn #{subIdx + 1}
+                                        </button>
+                                      )}
+
+                                      {reqState?.status === 'rejected' && (
+                                        <span className="text-[11px] text-rose-600 font-medium w-full text-right">
+                                          Từ chối hoàn tiền: {reqState.note}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             </div>
                           );
@@ -725,13 +846,17 @@ export default function Orders() {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {isMerged && isAllPending && (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {isMerged &&
+                      isAllPending &&
+                      !subOrders.some((so) => getCancelRefundState(so)?.status === 'pending') && (
                       <button
                         type="button"
                         onClick={() =>
                           setCancelTarget({
                             type: 'batch',
+                            mode: 'cancel',
+                            isPrepaid: subOrders.some((so) => so.payment?.status === 'paid'),
                             subOrders,
                             code: formatShortOrderCode(order.orderCode || order.id),
                           })
@@ -742,21 +867,85 @@ export default function Orders() {
                       </button>
                     )}
 
-                    {!isMerged && order.status === 'pending' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCancelTarget({
-                            type: 'single',
-                            id: order.id,
-                            code: formatShortOrderCode(order.orderCode || order.id),
-                          })
-                        }
-                        className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition cursor-pointer"
-                      >
-                        Hủy đơn hàng
-                      </button>
-                    )}
+                    {!isMerged && (() => {
+                      const reqState = getCancelRefundState(order);
+                      const isCancellable = ['pending', 'confirmed', 'processing'].includes(order.status);
+                      const isShipping = order.status === 'shipping';
+                      const isCompleted = order.status === 'completed';
+                      const isPaid = order.payment?.status === 'paid';
+                      const isRefunded = order.payment?.status === 'refunded';
+
+                      return (
+                        <>
+                          {reqState?.status === 'pending' ? (
+                            <span className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-semibold">
+                              {reqState.type === 'cancel_refund'
+                                ? 'Đang chờ điều phối duyệt hủy & hoàn tiền'
+                                : 'Đang chờ điều phối duyệt hoàn tiền'}
+                            </span>
+                          ) : isCancellable ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCancelTarget({
+                                  type: 'single',
+                                  mode: 'cancel',
+                                  isPrepaid: isPaid,
+                                  id: order.id,
+                                  code: formatShortOrderCode(order.orderCode || order.id),
+                                })
+                              }
+                              className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition cursor-pointer"
+                            >
+                              {isPaid ? 'Yêu cầu hủy & hoàn tiền' : 'Hủy đơn hàng'}
+                            </button>
+                          ) : isShipping ? (
+                            <div className="flex flex-col items-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  toast.info(
+                                    'Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng.',
+                                  )
+                                }
+                                className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-not-allowed"
+                              >
+                                Không thể hủy đơn
+                              </button>
+                              <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                                Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng.
+                              </span>
+                            </div>
+                          ) : isCompleted && isRefunded ? (
+                            <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold">
+                              Đã hoàn tiền
+                            </span>
+                          ) : isCompleted && isPaid ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCancelTarget({
+                                  type: 'single',
+                                  mode: 'refund',
+                                  isPrepaid: true,
+                                  id: order.id,
+                                  code: formatShortOrderCode(order.orderCode || order.id),
+                                })
+                              }
+                              className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold transition cursor-pointer"
+                            >
+                              Yêu cầu hoàn tiền
+                            </button>
+                          ) : null}
+
+                          {reqState?.status === 'rejected' && (
+                            <span className="text-[11px] text-rose-600 font-medium">
+                              Từ chối hoàn tiền: {reqState.note}
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {isMerged && isAllCompleted && (
                       <button

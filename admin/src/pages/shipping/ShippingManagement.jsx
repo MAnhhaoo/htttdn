@@ -23,7 +23,6 @@ import { Button, Input, Modal, Badge, PaginationFooter } from '../../components/
 
 export default function ShippingManagement() {
   const [shipments, setShipments] = useState([]);
-  const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -87,11 +86,8 @@ export default function ShippingManagement() {
       setShipments(list);
       setTotalItems(data.totalItems || 0);
       setTotalPages(data.totalPages || 1);
-      const serverSummary = data.summary || res.summary || null;
-      if (serverSummary) {
-        setSummary(serverSummary);
-      }
 
+      const srvSummary = data.summary || res.summary || data.counts || {};
       const fallbackPending = list.filter((s) => s.status === 'pending').length;
       const fallbackInTransit = list.filter(
         (s) => s.status === 'in_transit' || s.status === 'out_for_delivery' || s.status === 'picking_up' || s.status === 'assigned',
@@ -99,10 +95,10 @@ export default function ShippingManagement() {
       const fallbackDelivered = list.filter((s) => s.status === 'delivered').length;
 
       setShipmentCounts({
-        total: serverSummary?.total ?? data.countTotal ?? data.counts?.total ?? data.totalItems ?? list.length,
-        pending: serverSummary?.pending ?? data.countPending ?? data.counts?.pending ?? fallbackPending,
-        inTransit: serverSummary?.inTransit ?? data.countInTransit ?? data.counts?.inTransit ?? fallbackInTransit,
-        delivered: serverSummary?.delivered ?? data.countDelivered ?? data.counts?.delivered ?? fallbackDelivered,
+        total: data.countTotal ?? srvSummary.total ?? data.totalItems ?? list.length,
+        pending: data.countPending ?? srvSummary.pending ?? fallbackPending,
+        inTransit: data.countInTransit ?? srvSummary.inTransit ?? fallbackInTransit,
+        delivered: data.countDelivered ?? srvSummary.delivered ?? fallbackDelivered,
       });
     } catch (err) {
       console.error('Error fetching shipments:', err);
@@ -231,11 +227,11 @@ export default function ShippingManagement() {
     }
   };
 
-  // Server KPI counts (ưu tiên summary/counts từ server, fallback an toàn theo danh sách hiện tại)
-  const totalCount = summary?.total ?? shipmentCounts.total;
-  const pendingCount = summary?.pending ?? shipmentCounts.pending;
-  const inTransitCount = summary?.inTransit ?? shipmentCounts.inTransit;
-  const deliveredCount = summary?.delivered ?? shipmentCounts.delivered;
+  // Server KPI counts (falling back safely if not provided by API)
+  const totalCount = shipmentCounts.total;
+  const pendingCount = shipmentCounts.pending;
+  const inTransitCount = shipmentCounts.inTransit;
+  const deliveredCount = shipmentCounts.delivered;
 
   return (
     <div className="space-y-6">

@@ -38,7 +38,7 @@ export default function ProductSearch() {
     setInputMaxPrice(maxPrice);
   }, [minPrice, maxPrice]);
 
-  const { products, isLoading, isFetching, meta } = useProducts({
+  const { products, isLoading, isFetching, isError, refetch, meta } = useProducts({
     q,
     category,
     createdAfter,
@@ -448,25 +448,40 @@ export default function ProductSearch() {
 
           {/* Product Grid Area */}
           <div className="flex-1 min-w-0">
-            <ProductGrid
-              products={products}
-              isLoading={isLoading}
-              isFetching={isFetching}
-              skeletonCount={ITEMS_PER_PAGE}
-              gridClassName="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
-              emptyIcon={Search}
-              emptyTitle="Không tìm thấy sản phẩm"
-              emptyDescription="Thử thay đổi bộ lọc khoảng giá hoặc danh mục tìm kiếm"
-              emptyActionText={hasActiveFilters ? 'Xóa tất cả bộ lọc' : undefined}
-              onEmptyAction={hasActiveFilters ? handleResetFilters : undefined}
-              pagination={{
-                currentPage: page,
-                totalPages: meta.totalPages,
-                totalItems: meta.totalItems,
-                itemsPerPage: ITEMS_PER_PAGE,
-                onPageChange: handlePageChange,
-              }}
-            />
+            {isError ? (
+              <div className="card-surface rounded-2xl p-8 border border-rose-200 dark:border-rose-900 text-center space-y-3">
+                <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+                  Không thể tải danh sách sản phẩm. Vui lòng thử lại.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refetch?.()}
+                  className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-dark transition cursor-pointer"
+                >
+                  Thử lại
+                </button>
+              </div>
+            ) : (
+              <ProductGrid
+                products={products}
+                isLoading={isLoading}
+                isFetching={isFetching}
+                skeletonCount={ITEMS_PER_PAGE}
+                gridClassName="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
+                emptyIcon={Search}
+                emptyTitle="Không tìm thấy sản phẩm"
+                emptyDescription="Thử thay đổi bộ lọc khoảng giá hoặc danh mục tìm kiếm"
+                emptyActionText={hasActiveFilters ? 'Xóa tất cả bộ lọc' : undefined}
+                onEmptyAction={hasActiveFilters ? handleResetFilters : undefined}
+                pagination={{
+                  currentPage: page,
+                  totalPages: meta.totalPages,
+                  totalItems: meta.totalItems,
+                  itemsPerPage: ITEMS_PER_PAGE,
+                  onPageChange: handlePageChange,
+                }}
+              />
+            )}
           </div>
         </div>
       </div>

@@ -43,11 +43,11 @@ const productRelations = {
   },
   colors: {
     where: { deletedAt: null },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     include: {
       variants: {
         where: { deletedAt: null },
-        orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
+        orderBy: [{ price: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       },
     },
   },
@@ -258,7 +258,6 @@ export class ProductService extends PrismaBaseService<'product'> {
 
       ...(status && status !== 'all' ? { status } : {}),
     });
-
   }
 
   async getProductById(id: string) {
@@ -275,7 +274,15 @@ export class ProductService extends PrismaBaseService<'product'> {
       this.getSoldQuantityMap([id]),
     ]);
 
-    if (!product) {
+    if (
+      !product ||
+      ((product as any).vendor &&
+        (((product as any).vendor.status &&
+          (product as any).vendor.status !== 'active') ||
+          ((product as any).vendor.approvalStatus &&
+            (product as any).vendor.approvalStatus !== 'approved') ||
+          (product as any).vendor.deletedAt))
+    ) {
       throw new NotFoundException('Sản phẩm không tồn tại');
     }
 
@@ -289,6 +296,16 @@ export class ProductService extends PrismaBaseService<'product'> {
         deletedAt: null,
         status: ProductStatus.active,
         category: { deletedAt: null },
+        OR: [
+          { vendorId: null },
+          {
+            vendor: {
+              deletedAt: null,
+              status: 'active',
+              approvalStatus: 'approved',
+            },
+          },
+        ],
       },
       select: { id: true },
     });
@@ -313,27 +330,39 @@ export class ProductService extends PrismaBaseService<'product'> {
   }
 
   async favoriteStatus(productId: string, clientId: string) {
-    const favorite = await this.prismaService.extended.productFavorite.findFirst({
-      where: { clientId, productId, deletedAt: null },
-      select: { id: true },
-    });
+    const favorite =
+      await this.prismaService.extended.productFavorite.findFirst({
+        where: { clientId, productId, deletedAt: null },
+        select: { id: true },
+      });
     return { productId, favorited: Boolean(favorite) };
   }
 
   async listFavorites(clientId: string) {
-    const favorites = await this.prismaService.extended.productFavorite.findMany({
-      where: {
-        clientId,
-        deletedAt: null,
-        product: {
+    const favorites =
+      await this.prismaService.extended.productFavorite.findMany({
+        where: {
+          clientId,
           deletedAt: null,
-          status: ProductStatus.active,
-          category: { deletedAt: null },
+          product: {
+            deletedAt: null,
+            status: ProductStatus.active,
+            category: { deletedAt: null },
+            OR: [
+              { vendorId: null },
+              {
+                vendor: {
+                  deletedAt: null,
+                  status: 'active',
+                  approvalStatus: 'approved',
+                },
+              },
+            ],
+          },
         },
-      },
-      include: { product: { include: productRelations } },
-      orderBy: { createdAt: 'desc' },
-    });
+        include: { product: { include: productRelations } },
+        orderBy: { createdAt: 'desc' },
+      });
     const soldMap = await this.getSoldQuantityMap(
       favorites.map((favorite) => favorite.product.id),
     );

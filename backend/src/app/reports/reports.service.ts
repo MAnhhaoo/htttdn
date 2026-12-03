@@ -1,8 +1,5 @@
-
 import { Injectable, Logger } from '@nestjs/common';
-import {
-  normalizePagination,
-} from 'src/common/utils/paginaton-util/pagintion-util.service';
+import { normalizePagination } from 'src/common/utils/paginaton-util/pagintion-util.service';
 import { Gender, OrderStatus, Prisma } from '@prisma/client';
 
 import * as fs from 'fs';
@@ -45,14 +42,17 @@ export class ReportsService {
         if (Array.isArray(parsed?.history) && parsed.history.length > 0) {
           const sorted = [...parsed.history].sort(
             (a: FinanceConfigTier, b: FinanceConfigTier) =>
-              new Date(a.effectiveFrom).getTime() - new Date(b.effectiveFrom).getTime(),
+              new Date(a.effectiveFrom).getTime() -
+              new Date(b.effectiveFrom).getTime(),
           );
           this.financeConfigCache = sorted;
           return sorted.map((tier) => ({ ...tier }));
         }
       }
     } catch (e) {
-      this.logger.warn(`Error reading finance config history: ${(e as Error).message}`);
+      this.logger.warn(
+        `Error reading finance config history: ${(e as Error).message}`,
+      );
     }
 
     const fallback: FinanceConfigTier[] = [
@@ -73,7 +73,10 @@ export class ReportsService {
     return history[history.length - 1];
   }
 
-  getFinanceTierForDate(date: Date | string, history: FinanceConfigTier[]): FinanceConfigTier {
+  getFinanceTierForDate(
+    date: Date | string,
+    history: FinanceConfigTier[],
+  ): FinanceConfigTier {
     const targetTime = new Date(date).getTime();
     for (let i = history.length - 1; i >= 0; i--) {
       if (new Date(history[i].effectiveFrom).getTime() <= targetTime) {
@@ -91,16 +94,21 @@ export class ReportsService {
     const history = this.getFinanceConfigHistory();
     const current = history[history.length - 1];
 
+    const parsedRate = Number(dto.commissionTaxRate);
+    const parsedFee = Number(dto.vendorRegistrationFee);
     const newTier: FinanceConfigTier = {
       id: `config-${Date.now()}`,
       effectiveFrom: new Date().toISOString(),
       commissionTaxRate: Math.max(
         0,
-        Math.min(100, Number(dto.commissionTaxRate) || current.commissionTaxRate),
+        Math.min(
+          100,
+          Number.isFinite(parsedRate) ? parsedRate : current.commissionTaxRate,
+        ),
       ),
       vendorRegistrationFee: Math.max(
         0,
-        Number(dto.vendorRegistrationFee) || current.vendorRegistrationFee,
+        Number.isFinite(parsedFee) ? parsedFee : current.vendorRegistrationFee,
       ),
       note:
         dto.note ||
@@ -365,29 +373,37 @@ export class ReportsService {
             result[key] = (result[key] ?? 0) + 1;
             return result;
           }, {}),
-        ).map(([gender, count]) => ({ gender, count }))
+        ).map(([gender, count]) => ({ gender, count })),
       },
       interests: {
         favoriteProducts: this.top(favoriteProducts, query.limit),
         favoriteCategories: this.top(favoriteCategories, query.limit),
         purchasedProducts: this.top(purchasedProducts, query.limit),
-        purchasedCategories: this.top(purchasedCategories, query.limit)
+        purchasedCategories: this.top(purchasedCategories, query.limit),
       },
       commerce: {
         completedOrderCount: orderCount,
         revenue: revenue.toString(),
         averageOrderValue: orderCount
           ? revenue.div(orderCount).toDecimalPlaces(2).toString()
-          : '0'
-      }
+          : '0',
+      },
     };
   }
 
   async analyticsOverview(query: AnalyticsReportQueryDto) {
     const financeHistory = this.getFinanceConfigHistory();
     const currentTier = financeHistory[financeHistory.length - 1];
-    const feePerVendor = query.vendorRegistrationFee ? Number(query.vendorRegistrationFee) : currentTier.vendorRegistrationFee;
-    const taxRatePercent = query.commissionTaxRate ? Number(query.commissionTaxRate) : currentTier.commissionTaxRate;
+    const feePerVendor =
+      query.vendorRegistrationFee !== undefined &&
+      Number.isFinite(Number(query.vendorRegistrationFee))
+        ? Number(query.vendorRegistrationFee)
+        : currentTier.vendorRegistrationFee;
+    const taxRatePercent =
+      query.commissionTaxRate !== undefined &&
+      Number.isFinite(Number(query.commissionTaxRate))
+        ? Number(query.commissionTaxRate)
+        : currentTier.commissionTaxRate;
 
     const orderDateRange = await this.prisma.extended.order.aggregate({
       _min: { createdAt: true },
@@ -404,7 +420,8 @@ export class ReportsService {
     for (let y = maxYear; y >= minYear; y--) {
       availableYears.push(y);
     }
-    if (availableYears.length === 0) availableYears.push(new Date().getFullYear());
+    if (availableYears.length === 0)
+      availableYears.push(new Date().getFullYear());
 
     const targetYear = query.year ? Number(query.year) : availableYears[0];
     const period = query.period || 'month';
@@ -441,7 +458,9 @@ export class ReportsService {
       const startMonth = (quarter - 1) * 3;
       const endMonth = startMonth + 2;
       startDate = new Date(Date.UTC(targetYear, startMonth, 1, 0, 0, 0, 0));
-      endDate = new Date(Date.UTC(targetYear, endMonth + 1, 0, 23, 59, 59, 999));
+      endDate = new Date(
+        Date.UTC(targetYear, endMonth + 1, 0, 23, 59, 59, 999),
+      );
       chartBuckets = [
         {
           key: `${targetYear}-${String(startMonth + 1).padStart(2, '0')}`,
@@ -478,12 +497,14 @@ export class ReportsService {
       const month = query.month
         ? Number(query.month)
         : orderDateRange._max.createdAt &&
-          new Date(orderDateRange._max.createdAt).getFullYear() === targetYear
+            new Date(orderDateRange._max.createdAt).getFullYear() === targetYear
           ? new Date(orderDateRange._max.createdAt).getMonth() + 1
           : 9;
       startDate = new Date(Date.UTC(targetYear, month - 1, 1, 0, 0, 0, 0));
       const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
-      endDate = new Date(Date.UTC(targetYear, month - 1, lastDay, 23, 59, 59, 999));
+      endDate = new Date(
+        Date.UTC(targetYear, month - 1, lastDay, 23, 59, 59, 999),
+      );
 
       chartBuckets = Array.from({ length: lastDay }, (_, i) => {
         const dayStr = String(i + 1).padStart(2, '0');
@@ -502,7 +523,7 @@ export class ReportsService {
     } else if (period === 'week') {
       const refDate =
         orderDateRange._max.createdAt &&
-          new Date(orderDateRange._max.createdAt).getFullYear() === targetYear
+        new Date(orderDateRange._max.createdAt).getFullYear() === targetYear
           ? new Date(orderDateRange._max.createdAt)
           : new Date(Date.UTC(targetYear, 8, 20));
 
@@ -542,10 +563,31 @@ export class ReportsService {
 
       startDate = new Date(Date.UTC(sYear, sMonth - 1, sDay, 0, 0, 0, 0));
       endDate = new Date(Date.UTC(eYear, eMonth - 1, eDay, 23, 59, 59, 999));
+      if (
+        Number.isNaN(startDate.getTime()) ||
+        Number.isNaN(endDate.getTime()) ||
+        startDate > endDate
+      ) {
+        const now = new Date();
+        endDate = new Date(
+          Date.UTC(
+            now.getUTCFullYear(),
+            now.getUTCMonth(),
+            now.getUTCDate(),
+            23,
+            59,
+            59,
+            999,
+          ),
+        );
+        startDate = new Date(endDate.getTime() - 6 * 86400000);
+        startDate.setUTCHours(0, 0, 0, 0);
+      }
 
       chartBuckets = [];
       const cur = new Date(startDate);
-      while (cur <= endDate) {
+      let dayGuard = 0;
+      while (cur <= endDate && dayGuard < 366) {
         const curDateStr = cur.toISOString().split('T')[0];
         const day = cur.getUTCDate();
         const m = cur.getUTCMonth() + 1;
@@ -561,6 +603,7 @@ export class ReportsService {
           cancelledOrders: 0,
         });
         cur.setUTCDate(cur.getUTCDate() + 1);
+        dayGuard++;
       }
     } else {
       startDate = new Date(Date.UTC(2020, 0, 1, 0, 0, 0, 0));
@@ -710,7 +753,11 @@ export class ReportsService {
         bucketKey = `${orderDate.getUTCFullYear()}-${String(
           orderDate.getUTCMonth() + 1,
         ).padStart(2, '0')}`;
-      } else if (period === 'month' || period === 'week' || period === 'custom') {
+      } else if (
+        period === 'month' ||
+        period === 'week' ||
+        period === 'custom'
+      ) {
         bucketKey = orderDate.toISOString().split('T')[0];
       } else {
         bucketKey = `${orderDate.getUTCFullYear()}`;
@@ -722,11 +769,13 @@ export class ReportsService {
       }
 
       const orderAmount = Number(order.totalAmount || 0);
+      const isRefunded = order.payment?.status === 'refunded';
 
       let orderCashIn = 0;
       if (order.payment?.status === 'paid') {
         orderCashIn = Number(order.payment.amount || orderAmount);
       } else if (
+        !isRefunded &&
         order.payment?.method === 'cod' &&
         order.status === OrderStatus.completed
       ) {
@@ -737,12 +786,15 @@ export class ReportsService {
         bucket.cashIn += orderCashIn;
       }
 
-      if (order.status === OrderStatus.completed) {
+      if (order.status === OrderStatus.completed && !isRefunded) {
         completedOrdersCount++;
         totalGmv += orderAmount;
 
         // Apply tax rate effective at order creation time
-        const effectiveTier = this.getFinanceTierForDate(order.createdAt, financeHistory);
+        const effectiveTier = this.getFinanceTierForDate(
+          order.createdAt,
+          financeHistory,
+        );
         const effectiveTaxRate = effectiveTier.commissionTaxRate;
         const tax = Math.round((orderAmount * effectiveTaxRate) / 100);
         orderTaxRevenueTotal += tax;
@@ -1329,7 +1381,14 @@ export class ReportsService {
               id: true,
               name: true,
               vendorId: true,
-              vendor: { select: { id: true, storeName: true, fullName: true, avatarUrl: true } },
+              vendor: {
+                select: {
+                  id: true,
+                  storeName: true,
+                  fullName: true,
+                  avatarUrl: true,
+                },
+              },
             },
           },
         },
@@ -1358,7 +1417,14 @@ export class ReportsService {
                   product: {
                     select: {
                       vendorId: true,
-                      vendor: { select: { id: true, storeName: true, fullName: true, avatarUrl: true } },
+                      vendor: {
+                        select: {
+                          id: true,
+                          storeName: true,
+                          fullName: true,
+                          avatarUrl: true,
+                        },
+                      },
                     },
                   },
                 },
@@ -1379,7 +1445,14 @@ export class ReportsService {
                   product: {
                     select: {
                       vendorId: true,
-                      vendor: { select: { id: true, storeName: true, fullName: true, avatarUrl: true } },
+                      vendor: {
+                        select: {
+                          id: true,
+                          storeName: true,
+                          fullName: true,
+                          avatarUrl: true,
+                        },
+                      },
                     },
                   },
                 },
@@ -1402,7 +1475,10 @@ export class ReportsService {
 
     let totalAgeSum = 0;
     let ageCount = 0;
-    const clientAgeMap = new Map<string, { age: number; groupKey: string; groupLabel: string }>();
+    const clientAgeMap = new Map<
+      string,
+      { age: number; groupKey: string; groupLabel: string }
+    >();
 
     for (const c of clients) {
       if (!c.dateOfBirth) continue;
@@ -1420,13 +1496,18 @@ export class ReportsService {
       const grp = ageGroups.find((g) => age >= g.min && age <= g.max);
       if (grp) {
         grp.count++;
-        clientAgeMap.set(c.id, { age, groupKey: grp.key, groupLabel: grp.label });
+        clientAgeMap.set(c.id, {
+          age,
+          groupKey: grp.key,
+          groupLabel: grp.label,
+        });
       }
     }
 
     const averageAge = ageCount > 0 ? (totalAgeSum / ageCount).toFixed(1) : '0';
     ageGroups.forEach((g) => {
-      g.percentage = ageCount > 0 ? Number(((g.count / ageCount) * 100).toFixed(1)) : 0;
+      g.percentage =
+        ageCount > 0 ? Number(((g.count / ageCount) * 100).toFixed(1)) : 0;
     });
 
     const dominantGroup = [...ageGroups].sort((a, b) => b.count - a.count)[0];
@@ -1456,7 +1537,10 @@ export class ReportsService {
     const clientFavCountMap = new Map<string, number>();
 
     for (const f of favorites) {
-      clientFavCountMap.set(f.clientId, (clientFavCountMap.get(f.clientId) || 0) + 1);
+      clientFavCountMap.set(
+        f.clientId,
+        (clientFavCountMap.get(f.clientId) || 0) + 1,
+      );
 
       const v = f.product?.vendor;
       if (!v) continue;
@@ -1497,7 +1581,10 @@ export class ReportsService {
         avatarUrl: v.avatarUrl,
         favoriteCount: v.favoriteCount,
         uniqueClientsCount: v.clients.size,
-        topProduct: Array.from(v.topProducts.entries()).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] || '',
+        topProduct:
+          Array.from(v.topProducts.entries()).sort(
+            (a: any, b: any) => b[1] - a[1],
+          )[0]?.[0] || '',
       }))
       .sort((a, b) => b.favoriteCount - a.favoriteCount)
       .slice(0, 10);
@@ -1613,16 +1700,24 @@ export class ReportsService {
 
     // 5. Cross-analysis: Age groups vs Vendor Preferences (derived from O(F + D) group maps)
     const ageGroupAnalysis = ageGroups.map((grp) => {
-      const topFav = Array.from(grp.vendorFavInGroup.entries()).sort((a, b) => b[1] - a[1])[0];
-      const topBuy = Array.from(grp.vendorBuyInGroup.entries()).sort((a, b) => b[1] - a[1])[0];
+      const topFav = Array.from(grp.vendorFavInGroup.entries()).sort(
+        (a, b) => b[1] - a[1],
+      )[0];
+      const topBuy = Array.from(grp.vendorBuyInGroup.entries()).sort(
+        (a, b) => b[1] - a[1],
+      )[0];
 
       return {
         key: grp.key,
         label: grp.label,
         clientCount: grp.count,
         percentage: grp.percentage,
-        topFavoriteVendor: topFav ? { name: topFav[0], count: topFav[1] } : null,
-        topPurchasedVendor: topBuy ? { name: topBuy[0], count: topBuy[1] } : null,
+        topFavoriteVendor: topFav
+          ? { name: topFav[0], count: topFav[1] }
+          : null,
+        topPurchasedVendor: topBuy
+          ? { name: topBuy[0], count: topBuy[1] }
+          : null,
         totalSpent: Math.round(grp.totalSpentInGroup),
       };
     });
@@ -1632,7 +1727,9 @@ export class ReportsService {
       const ageInfo = clientAgeMap.get(c.id);
       const purchaseInfo = clientPurchaseMap.get(c.id);
       const topStorePurchased = purchaseInfo?.vendorCounts
-        ? Array.from(purchaseInfo.vendorCounts.entries()).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] || 'Chưa mua'
+        ? Array.from(purchaseInfo.vendorCounts.entries()).sort(
+            (a: any, b: any) => b[1] - a[1],
+          )[0]?.[0] || 'Chưa mua'
         : 'Chưa mua';
 
       return {
@@ -1654,7 +1751,9 @@ export class ReportsService {
     });
 
     if (filterAgeGroup && filterAgeGroup !== 'all') {
-      enrichedClients = enrichedClients.filter((c) => c.ageGroupKey === filterAgeGroup);
+      enrichedClients = enrichedClients.filter(
+        (c) => c.ageGroupKey === filterAgeGroup,
+      );
     }
 
     if (search) {
@@ -1677,14 +1776,23 @@ export class ReportsService {
         unknownAgeCount: clients.length - ageCount,
         averageAge,
         dominantGroup: {
-          key: dominantGroup && dominantGroup.count > 0 ? dominantGroup.key : '',
-          label: dominantGroup && dominantGroup.count > 0 ? dominantGroup.label : 'Chưa xác định',
+          key:
+            dominantGroup && dominantGroup.count > 0 ? dominantGroup.key : '',
+          label:
+            dominantGroup && dominantGroup.count > 0
+              ? dominantGroup.label
+              : 'Chưa xác định',
           count: dominantGroup?.count || 0,
           percentage: dominantGroup?.percentage || 0,
         },
         genderStats,
       },
-      ageGroups: ageGroups.map(({ key, label, count, percentage }) => ({ key, label, count, percentage })),
+      ageGroups: ageGroups.map(({ key, label, count, percentage }) => ({
+        key,
+        label,
+        count,
+        percentage,
+      })),
       ageGroupAnalysis,
       topFavoriteVendors,
       topPurchasedVendors,
@@ -1699,4 +1807,3 @@ export class ReportsService {
     };
   }
 }
-

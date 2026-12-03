@@ -201,6 +201,7 @@ export default function VoucherManagement() {
               ) : (
                 filtered.map((v) => {
                   const isLocked = v.status === 'inactive';
+                  const isDraft = v.status === 'draft';
                   const isExpired =
                     v.status === 'expired' || (v.endDate && new Date(v.endDate) < new Date());
                   return (
@@ -235,8 +236,8 @@ export default function VoucherManagement() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant={isLocked ? 'default' : isExpired ? 'error' : 'success'}>
-                          {isLocked ? 'ĐÃ KHÓA' : isExpired ? 'HẾT HẠN' : 'HOẠT ĐỘNG'}
+                        <Badge variant={isLocked ? 'default' : isDraft ? 'warning' : isExpired ? 'error' : 'success'}>
+                          {isLocked ? 'ĐÃ KHÓA' : isDraft ? 'BẢN NHÁP' : isExpired ? 'HẾT HẠN' : 'HOẠT ĐỘNG'}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right">

@@ -172,6 +172,7 @@ export default function VoucherManagement() {
               <tbody>
                 {currentVouchers.map(v => {
                   const isLocked = v.status === 'inactive';
+                  const isDraft = v.status === 'draft';
                   const isExpired = v.status === 'expired' || (v.endDate && new Date(v.endDate) < new Date());
                   return (
                     <tr key={v.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
@@ -209,8 +210,8 @@ export default function VoucherManagement() {
                         {isExpired && <span className="text-[10px] text-rose-500 font-semibold">(Đã hết hạn)</span>}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant={isLocked ? 'default' : isExpired ? 'error' : 'success'}>
-                          {isLocked ? 'ĐÃ KHÓA' : isExpired ? 'HẾT HẠN' : 'HOẠT ĐỘNG'}
+                        <Badge variant={isLocked ? 'default' : isDraft ? 'warning' : isExpired ? 'error' : 'success'}>
+                          {isLocked ? 'ĐÃ KHÓA' : isDraft ? 'BẢN NHÁP' : isExpired ? 'HẾT HẠN' : 'HOẠT ĐỘNG'}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right">

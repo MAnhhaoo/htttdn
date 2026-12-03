@@ -12,7 +12,7 @@ export function Badge({ children, variant = 'info', className = '' }) {
   };
 
   return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 ${variants[variant] || variants.default} ${className}`}>
+    <span className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap ${variants[variant] || variants.default} ${className}`}>
       {children}
     </span>
   );

@@ -13,6 +13,7 @@ import type { UserInfo } from '../../common/decorators/user.decorator';
 import {
   COOKIE_CONFIG_DEFAULT,
   CookiesToken,
+  resolveAppRoleSuffix,
 } from '../../common/decorators/cookie/cookie.const';
 
 //  /api/auth/sign-up
@@ -59,10 +60,11 @@ export class AuthController {
     @Res({ passthrough: true })
     response: Response,
   ) {
-    const appRole = request.headers['x-app-role'] as string;
+    const rawRole = request.headers['x-app-role'];
+    const suffix = resolveAppRoleSuffix(rawRole);
+    const appRole = suffix ? suffix.slice(1) : undefined;
     const result = await this.authService.signIn(signInDto, appRole);
 
-    const suffix = appRole ? `_${appRole}` : '';
     const accessKey = `${TokenKeys.ACCESS_TOKEN_KEY}${suffix}`;
     const refreshKey = `${TokenKeys.REFRESH_TOKEN_KEY}${suffix}`;
 
@@ -91,12 +93,13 @@ export class AuthController {
     @Res({ passthrough: true })
     response: Response,
   ) {
-    const appRole = request.headers['x-app-role'] as string;
-    const suffix = appRole ? `_${appRole}` : '';
+    const suffix = resolveAppRoleSuffix(request.headers['x-app-role']);
     const accessKey = `${TokenKeys.ACCESS_TOKEN_KEY}${suffix}`;
     const refreshKey = `${TokenKeys.REFRESH_TOKEN_KEY}${suffix}`;
 
-    const refreshToken = (request.cookies as Record<string, string>)?.[refreshKey];
+    const refreshToken = (request.cookies as Record<string, string>)?.[
+      refreshKey
+    ];
 
     const result = await this.authService.refreshToken(refreshToken);
 
@@ -125,8 +128,7 @@ export class AuthController {
     @Res({ passthrough: true })
     response: Response,
   ) {
-    const appRole = request.headers['x-app-role'] as string;
-    const suffix = appRole ? `_${appRole}` : '';
+    const suffix = resolveAppRoleSuffix(request.headers['x-app-role']);
     const accessKey = `${TokenKeys.ACCESS_TOKEN_KEY}${suffix}`;
     const refreshKey = `${TokenKeys.REFRESH_TOKEN_KEY}${suffix}`;
 

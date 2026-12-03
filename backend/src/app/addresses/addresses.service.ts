@@ -14,27 +14,29 @@ export class AddressesService extends PrismaBaseService<'clientAddress'> {
     if (data.isDefault) {
       await this.extended.updateMany({
         where: { clientId, deletedAt: null },
-        data: { isDefault: false }});
+        data: { isDefault: false },
+      });
     }
 
     return this.extended.create({
       data: {
         ...data,
-        clientId}});
+        clientId,
+      },
+    });
   }
 
   async getUserAddresses(clientId: string) {
     return this.extended.findMany({
       where: { clientId },
-      orderBy: [
-        { isDefault: 'desc' },
-        { createdAt: 'desc' },
-      ]});
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    });
   }
 
   async getAddress(clientId: string, id: string) {
     const address = await this.extended.findFirst({
-      where: { id, clientId }});
+      where: { id, clientId },
+    });
 
     if (!address) {
       throw new NotFoundException('Address not found');
@@ -49,12 +51,14 @@ export class AddressesService extends PrismaBaseService<'clientAddress'> {
     if (data.isDefault) {
       await this.extended.updateMany({
         where: { clientId, deletedAt: null, id: { not: id } },
-        data: { isDefault: false }});
+        data: { isDefault: false },
+      });
     }
 
     return this.extended.update({
       where: { id },
-      data});
+      data,
+    });
   }
 
   async deleteAddress(clientId: string, id: string) {
@@ -62,6 +66,7 @@ export class AddressesService extends PrismaBaseService<'clientAddress'> {
 
     return this.extended.update({
       where: { id },
-      data: { deletedAt: new Date() }});
+      data: { deletedAt: new Date() },
+    });
   }
 }

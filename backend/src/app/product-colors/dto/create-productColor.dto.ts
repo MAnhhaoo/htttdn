@@ -8,4 +8,6 @@ const CreateProductColorSchema = z.object({
   imageUrls: z.array(z.string()).optional(),
 });
 
-export class CreateProductColorDto extends createZodDto(CreateProductColorSchema) {}
+export class CreateProductColorDto extends createZodDto(
+  CreateProductColorSchema,
+) {}

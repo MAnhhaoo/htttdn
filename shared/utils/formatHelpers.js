@@ -46,18 +46,85 @@ export function formatCompactVND(amount) {
   return formatCurrency(num);
 }
 
-export function formatDate(dateString) {
-  if (!dateString) return '';
+export function formatDate(dateString, fallback = '') {
+  if (!dateString) return fallback;
   const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) return fallback;
   return dateTimeFormatter.format(date);
 }
 
-export function formatDateOnly(dateString) {
-  if (!dateString) return '';
+export function formatDateOnly(dateString, fallback = '') {
+  if (!dateString) return fallback;
   const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) return fallback;
   return dateOnlyFormatter.format(date);
+}
+
+export function normalizeEmployeePermissions(perms, department = '') {
+  const raw = perms && typeof perms === 'object' ? perms : {};
+  const dept = String(department || '').toLowerCase();
+  const isCoord = dept.includes('điều phối') || dept.includes('vendor');
+  const isException = dept.includes('sự cố') || dept.includes('ngoại lệ');
+  const isShipping = dept.includes('vận chuyển') || dept.includes('giao nhận');
+
+  const orders_read =
+    raw.orders_read !== undefined
+      ? Boolean(raw.orders_read)
+      : raw.orders?.canViewOrders !== undefined
+        ? Boolean(raw.orders.canViewOrders)
+        : true;
+  const orders_confirm =
+    raw.orders_confirm !== undefined
+      ? Boolean(raw.orders_confirm)
+      : raw.orders?.canConfirmOrder !== undefined
+        ? Boolean(raw.orders.canConfirmOrder)
+        : isCoord;
+  const orders_dispatch =
+    raw.orders_dispatch !== undefined
+      ? Boolean(raw.orders_dispatch)
+      : raw.orders?.canTransferToVendor !== undefined
+        ? Boolean(raw.orders.canTransferToVendor)
+        : isCoord;
+  const orders_reject =
+    raw.orders_reject !== undefined
+      ? Boolean(raw.orders_reject)
+      : raw.orders?.canRejectUnconfirmed !== undefined
+        ? Boolean(raw.orders.canRejectUnconfirmed)
+        : isException;
+  const orders_issue_handle =
+    raw.orders_issue_handle !== undefined
+      ? Boolean(raw.orders_issue_handle)
+      : raw.orders?.canHandleExceptions !== undefined
+        ? Boolean(raw.orders.canHandleExceptions)
+        : isException;
+  const shipping_manage =
+    raw.shipping_manage !== undefined
+      ? Boolean(raw.shipping_manage)
+      : raw.shipping?.canManageShipments !== undefined
+        ? Boolean(raw.shipping.canManageShipments)
+        : isShipping;
+
+  return {
+    ...raw,
+    orders_read,
+    orders_confirm,
+    orders_dispatch,
+    orders_reject,
+    orders_issue_handle,
+    shipping_manage,
+    orders: {
+      ...(raw.orders || {}),
+      canViewOrders: orders_read,
+      canConfirmOrder: orders_confirm,
+      canTransferToVendor: orders_dispatch,
+      canRejectUnconfirmed: orders_reject,
+      canHandleExceptions: orders_issue_handle,
+    },
+    shipping: {
+      ...(raw.shipping || {}),
+      canManageShipments: shipping_manage,
+    },
+  };
 }
 
 export const formatDateTime = formatDate;

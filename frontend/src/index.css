@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "../../shared/styles/miva-theme.css";
+@config "../tailwind.config.js";
 @source "../../shared";
 
 @theme {

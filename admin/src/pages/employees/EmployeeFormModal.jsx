@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Modal, Button, Input, AvatarUploadField } from '../../components/ui';
 import { employeesApi } from '../../api';
 import { formatVND } from '../../utils/formatHelpers';
+import { normalizeEmployeePermissions } from '@shared/utils/formatHelpers';
 import { User, ShieldCheck, Briefcase, AlertCircle } from 'lucide-react';
 
 const PERMISSION_OPTIONS = [
@@ -45,21 +46,10 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
         salary: employeeToEdit.salary ? Number(employeeToEdit.salary) : 0,
         hourlyRate: employeeToEdit.hourlyRate ? Number(employeeToEdit.hourlyRate) : 0,
         salaryAdjustmentReason: '',
-        permissions: employeeToEdit.permissions || {
-          orders_read: true,
-          orders_confirm: true,
-          orders_dispatch: true,
-          orders_reject: false,
-          orders_issue_handle: false,
-          shipping_manage: true,
-          schedule: {
-            shiftName: 'Ca hành chính',
-            shiftStart: '08:30',
-            shiftEnd: '16:30',
-            shiftHours: 8,
-            note: 'Ca tiêu chuẩn',
-          },
-        },
+        permissions: normalizeEmployeePermissions(
+          employeeToEdit.permissions,
+          employeeToEdit.department,
+        ),
       };
     }
     return {
@@ -142,7 +132,10 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
         employmentType: formData.employmentType,
         salary: Number(formData.salary) || 0,
         hourlyRate: formData.employmentType === 'part_time' ? Number(formData.hourlyRate) || 0 : null,
-        permissions: formData.permissions,
+        permissions: normalizeEmployeePermissions(
+          formData.permissions,
+          formData.department,
+        ),
       };
 
       if (formData.password) {

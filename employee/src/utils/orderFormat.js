@@ -78,12 +78,50 @@ export const formatOrder = (item) => {
 
   // Region inference
   const address = (item.shippingAddress || '').toLowerCase();
-  const region =
-    address.includes('hà nội') || address.includes('hải phòng') || address.includes('bắc')
-      ? 'region_north'
-      : address.includes('đà nẵng') || address.includes('huế') || address.includes('nha trang')
-        ? 'region_central'
-        : 'region_south';
+  const northKeywords = [
+    'hà nội',
+    'hải phòng',
+    'quảng ninh',
+    'bắc ninh',
+    'bắc giang',
+    'hải dương',
+    'hưng yên',
+    'nam định',
+    'thái bình',
+    'vĩnh phúc',
+    'thái nguyên',
+    'phú thọ',
+    'ninh bình',
+    'hà nam',
+    'lào cai',
+    'miền bắc',
+  ];
+  const centralKeywords = [
+    'đà nẵng',
+    'huế',
+    'nha trang',
+    'khánh hòa',
+    'quảng nam',
+    'quảng ngãi',
+    'bình định',
+    'quy nhơn',
+    'nghệ an',
+    'vinh',
+    'thanh hóa',
+    'hà tĩnh',
+    'quảng bình',
+    'quảng trị',
+    'phú yên',
+    'đắk lắk',
+    'lâm đồng',
+    'đà lạt',
+    'miền trung',
+  ];
+  const region = northKeywords.some((kw) => address.includes(kw))
+    ? 'region_north'
+    : centralKeywords.some((kw) => address.includes(kw))
+      ? 'region_central'
+      : 'region_south';
 
   return {
     id: item.id,
@@ -109,6 +147,47 @@ export const formatOrder = (item) => {
     isVendorSlaWarning,
     vendorSlaDeadline: assignedVendor?.slaDeadline || null,
     shipments: item.shipments || [],
+    refundRequest: (() => {
+      let pending = null;
+      let decision = null;
+      const chronological = [...(item.statusHistory || [])].sort(
+        (a, b) => new Date(a?.createdAt || 0).getTime() - new Date(b?.createdAt || 0).getTime(),
+      );
+      for (const h of chronological) {
+        const note = h.note || '';
+        if (note.startsWith('[YÊU CẦU HỦY & HOÀN TIỀN]')) {
+          pending = {
+            status: 'pending',
+            type: 'cancel_refund',
+            reason: note.replace('[YÊU CẦU HỦY & HOÀN TIỀN]', '').trim(),
+            requestedAt: h.createdAt,
+          };
+          decision = null;
+        } else if (note.startsWith('[YÊU CẦU HOÀN TIỀN]')) {
+          pending = {
+            status: 'pending',
+            type: 'refund',
+            reason: note.replace('[YÊU CẦU HOÀN TIỀN]', '').trim(),
+            requestedAt: h.createdAt,
+          };
+          decision = null;
+        } else if (
+          note.startsWith('[CHẤP NHẬN HỦY & HOÀN TIỀN]') ||
+          note.startsWith('[CHẤP NHẬN HOÀN TIỀN]')
+        ) {
+          decision = { status: 'approved', note, decidedAt: h.createdAt };
+          pending = null;
+        } else if (note.startsWith('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]')) {
+          decision = {
+            status: 'rejected',
+            note: note.replace('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]', '').trim(),
+            decidedAt: h.createdAt,
+          };
+          pending = null;
+        }
+      }
+      return pending || decision;
+    })(),
     assignedEmployee: item.assignedEmployee || null,
     handlingEmployee:
       (item.assignedEmployee && !item.assignedEmployee.department?.includes('Sự cố')

@@ -226,15 +226,17 @@ export class VouchersService {
 
   async update(id: string, dto: UpdateVoucherDto, user: UserInfo) {
     const current = await this.getById(id, user);
-    if (user.role !== 'admin' && current.vendorId !== user.userID && current.adminId !== user.userID) {
+    if (
+      user.role !== 'admin' &&
+      current.vendorId !== user.userID &&
+      current.adminId !== user.userID
+    ) {
       throw new ForbiddenException(
         'Admin chỉ được vô hiệu hóa voucher của vendor',
       );
     }
 
-    let productIds = dto.productIds
-      ? [...new Set(dto.productIds)]
-      : undefined;
+    let productIds = dto.productIds ? [...new Set(dto.productIds)] : undefined;
     if (current.scope === VoucherScope.vendor && productIds) {
       await this.assertOwnedProducts(productIds, current.vendorId!);
     }
@@ -393,11 +395,22 @@ export class VouchersService {
       throw new BadRequestException('Ngày kết thúc phải sau ngày bắt đầu');
     }
 
+    if (user.role === 'vendor' && voucher.status === VoucherStatus.inactive) {
+      throw new ForbiddenException(
+        'Voucher đang tạm ngưng hoặc bị khóa, không thể tự động kích hoạt khi gia hạn',
+      );
+    }
+
+    const nextStatus =
+      voucher.status === VoucherStatus.expired
+        ? VoucherStatus.active
+        : voucher.status;
+
     const updated = await this.prisma.extended.voucher.update({
       where: { id },
       data: {
         endDate: newEndDate,
-        status: VoucherStatus.active,
+        status: nextStatus,
       },
       include: this.detailsInclude(),
     });
@@ -408,7 +421,11 @@ export class VouchersService {
 
   async remove(id: string, user: UserInfo) {
     const voucher = await this.getById(id, user);
-    if (voucher.vendorId !== user.userID && voucher.adminId !== user.userID) {
+    if (
+      user.role !== 'admin' &&
+      voucher.vendorId !== user.userID &&
+      voucher.adminId !== user.userID
+    ) {
       throw new ForbiddenException('Bạn không có quyền xóa voucher này');
     }
     const now = new Date();
@@ -678,7 +695,9 @@ export class VouchersService {
     }
   }
 
-  private async resolveCategoryProductIds(categoryIds: string[]): Promise<string[]> {
+  private async resolveCategoryProductIds(
+    categoryIds: string[],
+  ): Promise<string[]> {
     const [validCategories, products] = await Promise.all([
       this.prisma.extended.category.count({
         where: { id: { in: categoryIds }, deletedAt: null },
@@ -692,7 +711,9 @@ export class VouchersService {
       throw new BadRequestException('Có danh mục áp dụng không tồn tại');
     }
     if (products.length === 0) {
-      throw new BadRequestException('Các danh mục đã chọn hiện chưa có sản phẩm nào');
+      throw new BadRequestException(
+        'Các danh mục đã chọn hiện chưa có sản phẩm nào',
+      );
     }
     return products.map((p) => p.id);
   }
@@ -707,7 +728,10 @@ export class VouchersService {
       }>;
     },
   >(voucher: T) {
-    const categoryMap = new Map<string, { id: string; name: string; slug: string }>();
+    const categoryMap = new Map<
+      string,
+      { id: string; name: string; slug: string }
+    >();
     for (const detail of voucher.details ?? []) {
       const cat = detail.product?.category;
       if (cat?.id && !categoryMap.has(cat.id)) {

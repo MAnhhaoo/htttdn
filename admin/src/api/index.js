@@ -53,6 +53,7 @@ export const categoriesApi = {
 
 export const ordersApi = {
   getOrders: (params = {}) => axiosClient.get('/orders/admin/all', { params }),
+  getOrder: (id) => axiosClient.get(`/orders/${id}`),
   updateOrderStatus: (id, status, note) => axiosClient.patch(`/orders/${id}/status`, { status, note }),
   assignOrder: (id, data) => axiosClient.patch(`/orders/${id}/assign`, data),
   autoAssignOrder: (id, params = {}) => axiosClient.post(`/orders/${id}/auto-assign`, null, { params }),

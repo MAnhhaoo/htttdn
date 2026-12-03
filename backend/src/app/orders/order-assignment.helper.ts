@@ -194,4 +194,3 @@ export function pickNextShipperFromPool(
 
   return chosen ?? null;
 }
-

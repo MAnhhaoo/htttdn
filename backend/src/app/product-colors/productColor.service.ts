@@ -277,7 +277,10 @@ export class ProductColorService extends PrismaBaseService<'productColor'> {
    * Ảnh cũ trong imageUrls vẫn được giữ nguyên.
    */
   async restoreProductColor(id: string, vendorId: string) {
-    const productColor = await this.prismaDb.extended.productColor.findFirst({
+    const rawProductColor =
+      (this.prismaDb as any).productColor ??
+      this.prismaDb.extended.productColor;
+    const productColor = await rawProductColor.findFirst({
       where: { id, product: { vendorId, deletedAt: null } },
     });
 

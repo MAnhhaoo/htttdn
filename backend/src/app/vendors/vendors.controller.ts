@@ -19,7 +19,10 @@ import type { UserInfo as VendorInfo } from '../../common/decorators/user.decora
 
 import { VendorsService } from './vendors.service';
 
-import { UpdateVendorProfileDto, UpdateVendorDto } from './dto/update-vendor.dto';
+import {
+  UpdateVendorProfileDto,
+  UpdateVendorDto,
+} from './dto/update-vendor.dto';
 
 import { GetVendorsPaginationDto } from './dto/get-vendor.dto';
 
@@ -55,9 +58,12 @@ export class VendorsController {
     @User()
     vendor: VendorInfo,
   ) {
-    return this.vendorsService.getVendor({
-      id: vendor.userID,
-    });
+    return this.vendorsService.getVendor(
+      {
+        id: vendor.userID,
+      },
+      { maskCustomerPii: true },
+    );
   }
 
   /**
@@ -149,11 +155,7 @@ export class VendorsController {
     @User() user: VendorInfo,
     @Body() body: RejectRegistrationDto,
   ) {
-    return this.vendorsService.rejectRegistration(
-      id,
-      user,
-      body?.reason || '',
-    );
+    return this.vendorsService.rejectRegistration(id, user, body?.reason || '');
   }
 
   /**

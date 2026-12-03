@@ -205,29 +205,14 @@ export default function Checkout() {
       let receiverPhone = '';
       let shippingAddress = '';
 
-      if (selectedAddressId === REORDER_ADDRESS_ID && hasReorderAddress) {
-        receiverName = reorderData.receiverName;
-        receiverPhone = reorderData.receiverPhone;
-        shippingAddress = reorderData.shippingAddress;
-      } else if (selectedAddressId && Array.isArray(addresses)) {
-        const addr = addresses.find((a) => a.id === selectedAddressId);
-        if (addr) {
-          receiverName = addr.receiverName;
-          receiverPhone = addr.phone;
-          shippingAddress = [addr.addressLine, addr.ward, addr.district, addr.province]
-            .filter(Boolean)
-            .join(', ');
-        }
-      }
-
-      if (!shippingAddress && isAddingNewAddress) {
+      if (isAddingNewAddress) {
         if (
           !newAddressForm.receiverName?.trim() ||
           !newAddressForm.phone?.trim() ||
           !newAddressForm.addressLine?.trim()
         ) {
           toast.warning(
-            'Vui lòng nhập đầy đủ thông tin địa chỉ giao hàng và bấm "Xác nhận & Lưu địa chỉ mới"',
+            'Vui lòng nhập đầy đủ thông tin địa chỉ giao hàng hoặc chọn lại địa chỉ đã lưu',
           );
           setIsSubmitting(false);
           return;
@@ -243,6 +228,19 @@ export default function Checkout() {
         receiverName = created.receiverName || newAddressForm.receiverName.trim();
         receiverPhone = created.phone || newAddressForm.phone.trim();
         shippingAddress = created.addressLine || newAddressForm.addressLine.trim();
+      } else if (selectedAddressId === REORDER_ADDRESS_ID && hasReorderAddress) {
+        receiverName = reorderData.receiverName;
+        receiverPhone = reorderData.receiverPhone;
+        shippingAddress = reorderData.shippingAddress;
+      } else if (selectedAddressId && Array.isArray(addresses)) {
+        const addr = addresses.find((a) => a.id === selectedAddressId);
+        if (addr) {
+          receiverName = addr.receiverName;
+          receiverPhone = addr.phone;
+          shippingAddress = [addr.addressLine, addr.ward, addr.district, addr.province]
+            .filter(Boolean)
+            .join(', ');
+        }
       }
 
       if (!receiverName || receiverName.trim().length < 2) {

@@ -24,7 +24,11 @@ export function normalizePagination(params?: {
 export function formatPaginatedList<T>(
   list: T,
   totalItems: number,
-  params?: { page?: number | string; itemPerPage?: number | string; defaultItemPerPage?: number },
+  params?: {
+    page?: number | string;
+    itemPerPage?: number | string;
+    defaultItemPerPage?: number;
+  },
 ) {
   const { page, itemPerPage } = normalizePagination(params);
   const totalPages = Math.ceil(totalItems / itemPerPage) || 1;

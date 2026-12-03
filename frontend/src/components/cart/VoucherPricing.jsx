@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { useSelector } from 'react-redux';
 import { Store, Ticket, Tag } from 'lucide-react';
 import { useVoucherOffers } from '../../hooks/useVoucherOffers';
+import { voucherService } from '../../services/voucherService';
 import { formatPrice } from '../../utils/formatPrice';
 
 /**
@@ -21,7 +23,11 @@ export function VendorVoucherSelector({
       ? []
       : groupItems.map((item) => item.productVariant?.productColor?.product?.id),
   );
-  const offers = externalOffers || fallbackOffers;
+  const offers = Array.isArray(externalOffers)
+    ? externalOffers
+    : Array.isArray(fallbackOffers)
+      ? fallbackOffers
+      : [];
 
   const vendorCodes =
     pricing.vendorCodesMap?.[vendorId] ||
@@ -30,15 +36,19 @@ export function VendorVoucherSelector({
       ?.codes?.filter((c) => c !== pricing.platformCode) ||
     [];
 
-  const groupOffers = offers.filter(
-    (offer) =>
-      offer.scope === 'vendor' &&
-      offer.vendorId === vendorId &&
-      (!offer.productIds?.length ||
-        groupItems.some((item) =>
-          offer.productIds.includes(item.productVariant?.productColor?.product?.id),
-        )),
-  );
+  const userId = useSelector((state) => state.auth.user?.id || state.auth.user?.userID || 'guest');
+  const collectedIds = voucherService.getCollectedIds(userId);
+  const groupOffers = offers
+    .filter(
+      (offer) =>
+        offer.scope === 'vendor' &&
+        offer.vendorId === vendorId &&
+        (!offer.productIds?.length ||
+          groupItems.some((item) =>
+            offer.productIds.includes(item.productVariant?.productColor?.product?.id),
+          )),
+    )
+    .sort((a, b) => Number(collectedIds.includes(b.id)) - Number(collectedIds.includes(a.id)));
 
   const handleApplyVendor = () => {
     const raw = (draft ?? vendorCodes.join(', ')).trim().toUpperCase();
@@ -190,6 +200,9 @@ export function VendorVoucherSelector({
                 >
                   <span className="font-bold">{offer.code}</span>{' '}
                   <span className="opacity-90">({discountText})</span>
+                  {collectedIds.includes(offer.id) && (
+                    <span className="ml-1 text-[10px] font-bold">★ Đã lưu</span>
+                  )}
                   {offer.minOrderAmount ? (
                     <span className="block text-[10px] opacity-80">
                       Đơn từ {formatPrice(offer.minOrderAmount)}
@@ -287,8 +300,16 @@ export function PlatformVoucherPricing({ items, pricing, offers: externalOffers 
   const fallbackOffers = useVoucherOffers(
     externalOffers ? [] : items.map((item) => item.productVariant?.productColor?.product?.id),
   );
-  const offers = externalOffers || fallbackOffers;
-  const platformOffers = offers.filter((offer) => offer.scope === 'platform');
+  const offers = Array.isArray(externalOffers)
+    ? externalOffers
+    : Array.isArray(fallbackOffers)
+      ? fallbackOffers
+      : [];
+  const userId = useSelector((state) => state.auth.user?.id || state.auth.user?.userID || 'guest');
+  const collectedIds = voucherService.getCollectedIds(userId);
+  const platformOffers = offers
+    .filter((offer) => offer.scope === 'platform')
+    .sort((a, b) => Number(collectedIds.includes(b.id)) - Number(collectedIds.includes(a.id)));
   const appliedCode = pricing.platformCode;
 
   const targetItem = items.find(
@@ -458,6 +479,7 @@ export function PlatformVoucherPricing({ items, pricing, offers: externalOffers 
                   }}
                 >
                   Dùng mã {offer.code}
+                  {collectedIds.includes(offer.id) ? ' ★' : ''}
                 </button>
               );
             })}

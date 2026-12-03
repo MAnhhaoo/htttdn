@@ -32,6 +32,10 @@ import { Badge } from '../../components/ui';
 
 const DAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
+function toLocalDateKey(dateObj) {
+  return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+}
+
 function StatCard({ title, value, icon: Icon, color, subtitle }) {
   return (
     <div className="bg-white dark:bg-slate-900 transition-colors p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
@@ -59,7 +63,13 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
-  const [timeRange, setTimeRange] = useState('7d');
+  const [timeRange, setTimeRange] = useState('all');
+  const [startDate, setStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return toLocalDateKey(d);
+  });
+  const [endDate, setEndDate] = useState(() => toLocalDateKey(new Date()));
 
   const [allProducts, setAllProducts] = useState([]);
   const [allVendorOrderDetails, setAllVendorOrderDetails] = useState([]);
@@ -141,15 +151,30 @@ export default function Dashboard() {
       '6m': { months: 6, type: 'month' },
       '1y': { months: 12, type: 'month' },
       all: { months: 12, type: 'month' },
+      custom: { type: 'custom' },
     };
     const config = rangeConfig[timeRange] || rangeConfig['7d'];
     const chartDataMap = new Map();
 
-    if (config.type === 'day') {
+    if (config.type === 'custom') {
+      const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date();
+      const end = endDate ? new Date(`${endDate}T00:00:00`) : new Date();
+      if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && start <= end) {
+        const cursor = new Date(start);
+        let guard = 0;
+        while (cursor <= end && guard < 366) {
+          const dateStr = toLocalDateKey(cursor);
+          const name = `${String(cursor.getDate()).padStart(2, '0')}/${String(cursor.getMonth() + 1).padStart(2, '0')}`;
+          chartDataMap.set(dateStr, { name, revenue: 0, orderIds: new Set() });
+          cursor.setDate(cursor.getDate() + 1);
+          guard++;
+        }
+      }
+    } else if (config.type === 'day') {
       for (let i = config.days - 1; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().split('T')[0];
+        const dateStr = toLocalDateKey(d);
         const name =
           config.days === 7
             ? DAY_LABELS[d.getDay()]
@@ -188,8 +213,8 @@ export default function Dashboard() {
 
       const orderDate = new Date(od.order?.createdAt || 0);
       const matchKey =
-        config.type === 'day'
-          ? orderDate.toISOString().split('T')[0]
+        config.type === 'day' || config.type === 'custom'
+          ? toLocalDateKey(orderDate)
           : `${orderDate.getFullYear()}-${String(orderDate.getMonth() + 1).padStart(2, '0')}`;
 
       if (chartDataMap.has(matchKey)) {
@@ -244,7 +269,7 @@ export default function Dashboard() {
       topProductsData: topProds,
       recentOrderDetails: allVendorOrderDetails.slice(0, 8),
     };
-  }, [allProducts, allVendorOrderDetails, timeRange]);
+  }, [allProducts, allVendorOrderDetails, timeRange, startDate, endDate]);
 
   if (loading) {
     return (
@@ -266,9 +291,28 @@ export default function Dashboard() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Kỳ thống kê:</span>
+          {timeRange === 'custom' && (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={startDate}
+                max={endDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <span className="text-xs text-slate-400">-</span>
+              <input
+                type="date"
+                value={endDate}
+                min={startDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          )}
           <select
             value={timeRange}
             onChange={(e) => setTimeRange(e.target.value)}
@@ -279,6 +323,7 @@ export default function Dashboard() {
             <option value="6m">6 tháng gần nhất</option>
             <option value="1y">12 tháng gần nhất</option>
             <option value="all">Toàn thời gian</option>
+            <option value="custom">Tùy chọn ngày (Từ - Đến)</option>
           </select>
         </div>
       </div>

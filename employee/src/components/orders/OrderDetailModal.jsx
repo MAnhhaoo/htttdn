@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   X,
   User,
@@ -12,6 +13,8 @@ import {
   Package,
   UserCheck,
 } from 'lucide-react';
+import { useToast } from '@shared/components/ui';
+import { ordersApi } from '../../api/axiosClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatShortOrderCode } from '../../utils/orderFormat';
 
@@ -73,7 +76,12 @@ export const OrderDetailModal = ({
   onOpenReject,
   onOpenTransfer,
   onOpenException,
+  onRefundHandled,
 }) => {
+  const { toast } = useToast();
+  const [decidingRefund, setDecidingRefund] = useState(false);
+  const [isRejectingRefund, setIsRejectingRefund] = useState(false);
+  const [rejectReason, setRejectReason] = useState('Chưa đủ điều kiện hoàn tiền');
   const { user: authUser } = useAuth();
   const currentUser = propUser || authUser;
 
@@ -91,6 +99,31 @@ export const OrderDetailModal = ({
   const showTransferBtn = order.status === 'confirmed' && canDispatch;
   const showExceptionBtn = canHandleException;
   const hasAnyAction = showConfirmBtn || showRejectBtn || showTransferBtn || showExceptionBtn;
+
+  const handleRefundDecision = async (action, explicitNote) => {
+    const isApprove = action === 'approve';
+    const note = isApprove ? '' : (explicitNote ?? rejectReason).trim();
+    if (!isApprove && !note) {
+      toast.warning('Vui lòng nhập lý do từ chối yêu cầu hoàn tiền');
+      return;
+    }
+    try {
+      setDecidingRefund(true);
+      await ordersApi.decideRefund(order.id, { action, note: note || undefined });
+      toast.success(
+        isApprove
+          ? 'Đã chấp thuận và hoàn trả tiền cho khách hàng!'
+          : 'Đã từ chối yêu cầu hoàn tiền.',
+      );
+      setIsRejectingRefund(false);
+      onRefundHandled?.();
+      onClose();
+    } catch (err) {
+      toast.error(`Lỗi xử lý yêu cầu: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setDecidingRefund(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
@@ -192,6 +225,72 @@ export const OrderDetailModal = ({
             )}
           </div>
 
+          {/* Pending Cancel / Refund Request Banner for Coordinator */}
+          {order.refundRequest?.status === 'pending' && (
+            <div className="p-4 rounded-xl border-2 border-amber-300 dark:border-amber-500/50 bg-amber-50/80 dark:bg-amber-950/30 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    {order.refundRequest.type === 'cancel_refund'
+                      ? 'Khách hàng yêu cầu HỦY ĐƠN & HOÀN TIỀN (Đơn đã thanh toán trước)'
+                      : 'Khách hàng yêu cầu HOÀN TIỀN (Đơn đã giao thành công)'}
+                  </p>
+                  <p className="text-xs text-slate-700 dark:text-slate-200">
+                    Lý do: <span className="font-semibold">{order.refundRequest.reason || 'Không có ghi chú'}</span>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {isRejectingRefund ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        placeholder="Nhập lý do từ chối..."
+                        className="px-2.5 py-1.5 text-xs rounded-lg border border-rose-300 dark:border-rose-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-w-[200px] outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={decidingRefund}
+                        onClick={() => handleRefundDecision('reject', rejectReason)}
+                        className="px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition disabled:opacity-60 cursor-pointer"
+                      >
+                        {decidingRefund ? 'Đang gửi...' : 'Xác nhận từ chối'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={decidingRefund}
+                        onClick={() => setIsRejectingRefund(false)}
+                        className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={decidingRefund}
+                        onClick={() => handleRefundDecision('approve')}
+                        className="px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs transition disabled:opacity-60 cursor-pointer"
+                      >
+                        {decidingRefund ? 'Đang xử lý...' : 'Chấp nhận & Hoàn tiền'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={decidingRefund}
+                        onClick={() => setIsRejectingRefund(true)}
+                        className="px-3.5 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-300 dark:border-rose-500/40 rounded-lg transition disabled:opacity-60 cursor-pointer"
+                      >
+                        Từ chối
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1713] space-y-2">
               <div className="flex items-center space-x-2 text-xs font-bold text-slate-800 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
@@ -245,10 +344,22 @@ export const OrderDetailModal = ({
                     className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                       order.paymentStatus === 'paid'
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                        : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                        : order.paymentStatus === 'refunded'
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300'
+                          : order.paymentStatus === 'cancelled' || order.paymentStatus === 'failed'
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                     }`}
                   >
-                    {order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chờ thu tiền'}
+                    {order.paymentStatus === 'paid'
+                      ? 'Đã thanh toán'
+                      : order.paymentStatus === 'refunded'
+                        ? 'Đã hoàn tiền'
+                        : order.paymentStatus === 'cancelled'
+                          ? 'Đã hủy thanh toán'
+                          : order.paymentStatus === 'failed'
+                            ? 'Thanh toán thất bại'
+                            : 'Chờ thu tiền'}
                   </span>
                 </p>
                 {order.orderVendors?.length > 0 ? (

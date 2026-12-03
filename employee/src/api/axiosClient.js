@@ -1,41 +1,15 @@
-import axios from 'axios';
+import { createApiClient } from '@shared/api/createApiClient';
 
-export const axiosClient = axios.create({
-  baseURL: '/api',
-  withCredentials: true,
+export const axiosClient = createApiClient({
+  role: 'employee',
   timeout: 15000,
-  headers: {
-    'Content-Type': 'application/json',
-    'x-app-role': 'employee',
+  unwrapData: true,
+  onUnauthorized: () => {
+    localStorage.removeItem('employee_token');
+    localStorage.removeItem('employee_user');
+    window.dispatchEvent(new CustomEvent('miva:employee-unauthorized'));
   },
 });
-
-axiosClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('employee_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-axiosClient.interceptors.response.use(
-  (response) => (response.data?.data !== undefined ? response.data.data : response.data),
-  (error) => {
-    if (!error.response) {
-      error.message =
-        error.code === 'ECONNABORTED'
-          ? 'Yêu cầu quá thời gian. Vui lòng thử lại.'
-          : 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại.';
-    }
-    if (error.response?.status === 401) {
-      if (!window.location.pathname.includes('/login')) {
-        localStorage.removeItem('employee_token');
-        localStorage.removeItem('employee_user');
-      }
-    }
-    return Promise.reject(error);
-  },
-);
 
 export const authApi = {
   login: async (email, password) => {
@@ -63,6 +37,9 @@ export const ordersApi = {
       ...(notifyTarget ? { notifyTarget } : {}),
       ...(title ? { title } : {}),
     });
+  },
+  decideRefund: async (id, { action, note }) => {
+    return axiosClient.post(`/orders/${id}/refund-decision`, { action, note });
   },
 };
 

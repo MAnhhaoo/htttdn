@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 
 import { Prisma } from '@prisma/client';
 
@@ -96,7 +92,10 @@ export class AdminsService extends PrismaBaseService<'admin'> {
       throw new NotFoundException('Admin not found');
     }
 
-    return admin;
+    return {
+      ...admin,
+      role: 'admin' as const,
+    };
   }
 
   private async assertCanLockAdmin(

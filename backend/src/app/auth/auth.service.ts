@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  Optional,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 
 import { AdminsService } from '../admins/admins.service';
@@ -126,7 +122,7 @@ export class AuthService {
       ...(gender ? { gender } : {}),
       email,
       password: passwordHashed,
-    } as any); // cast to any temporarily to avoid typing issue with missing fields
+    }); // cast to any temporarily to avoid typing issue with missing fields
 
     const { password: _password, ...userResponse } =
       userCreated as typeof userCreated & { password?: string };
@@ -137,7 +133,7 @@ export class AuthService {
     const {
       email,
       password,
-      address: _addr,
+      address,
       businessType: _bt,
       dateOfBirth: _dob,
       gender: _gender,
@@ -145,12 +141,18 @@ export class AuthService {
     } = signUpDto;
     await assertEmailAvailable(this.prisma.extended, email);
     const passwordHashed = await this.stringUtilService.hash(password);
-    const storeName = (otherInformation as any).storeName || otherInformation.fullName;
-    const plan = normalizeSubscriptionPlan((otherInformation as any).subscriptionPlan);
+    const storeName =
+      (otherInformation as any).storeName || otherInformation.fullName;
+    const plan = normalizeSubscriptionPlan(
+      (otherInformation as any).subscriptionPlan,
+    );
     const fee = SUBSCRIPTION_PLAN_FEES[plan];
 
     const userCreated = await this.vendorsService.createVendor({
       ...otherInformation,
+      ...(typeof address === 'string' && address.trim()
+        ? { address: address.trim() }
+        : {}),
       storeName,
       commissionRate: 8.0,
       subscriptionPlan: plan,
@@ -178,15 +180,29 @@ export class AuthService {
     const preferred = ACCOUNT_ROLES.includes(appRole as AccountRole)
       ? (appRole as AccountRole)
       : undefined;
+    const strictPortalRoles: readonly AccountRole[] = [
+      'vendor',
+      'admin',
+      'employee',
+    ];
     const candidates = (await findAccountsByEmail(this.prisma.extended, email))
-      .filter(({ role }) => appRole !== 'vendor' || role === 'vendor')
+      .filter(
+        ({ role }) =>
+          !preferred ||
+          !strictPortalRoles.includes(preferred) ||
+          role === preferred,
+      )
       .filter(({ user }) => user.status === 'active' && !user.deletedAt)
-      .sort((a, b) => Number(b.role === preferred) - Number(a.role === preferred));
+      .sort(
+        (a, b) => Number(b.role === preferred) - Number(a.role === preferred),
+      );
 
     let user: any = null;
     let role: AccountRole = 'client';
     for (const candidate of candidates) {
-      if (await this.stringUtilService.compare(password, candidate.user.password)) {
+      if (
+        await this.stringUtilService.compare(password, candidate.user.password)
+      ) {
         user = candidate.user;
         role = candidate.role;
         break;

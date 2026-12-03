@@ -123,8 +123,13 @@ export class ClientsService extends PrismaBaseService<'client'> {
   }
 
   async createClient(createClientDto: CreateClientDto) {
-    const { address, id: _id, createdBy: _createdBy, user: _user, ...clientData } =
-      createClientDto as any;
+    const {
+      address,
+      id: _id,
+      createdBy: _createdBy,
+      user: _user,
+      ...clientData
+    } = createClientDto as any;
     if (typeof clientData.email === 'string') {
       clientData.email = clientData.email.trim().toLowerCase();
       await assertEmailAvailable(this.prismaService.extended, clientData.email);
@@ -141,7 +146,11 @@ export class ClientsService extends PrismaBaseService<'client'> {
       data: clientData,
     });
 
-    if (address && String(address).trim() && this.prismaService.extended.clientAddress) {
+    if (
+      address &&
+      String(address).trim() &&
+      this.prismaService.extended.clientAddress
+    ) {
       await this.prismaService.extended.clientAddress
         .create({
           data: {
@@ -210,11 +219,16 @@ export class ClientsService extends PrismaBaseService<'client'> {
       this.realtime?.disconnectUser(data.id);
     }
 
-    if (address !== undefined && where.id && this.prismaService.extended.clientAddress) {
+    if (
+      address !== undefined &&
+      where.id &&
+      this.prismaService.extended.clientAddress
+    ) {
       if (address) {
-        const defaultAddr = await this.prismaService.extended.clientAddress.findFirst({
-          where: { clientId: where.id, isDefault: true, deletedAt: null },
-        });
+        const defaultAddr =
+          await this.prismaService.extended.clientAddress.findFirst({
+            where: { clientId: where.id, isDefault: true, deletedAt: null },
+          });
         if (defaultAddr) {
           await this.prismaService.extended.clientAddress.update({
             where: { id: defaultAddr.id },
@@ -234,7 +248,22 @@ export class ClientsService extends PrismaBaseService<'client'> {
       }
     }
 
-    return { ...data, address: address ?? null };
+    let resolvedAddress: string | null = address ?? null;
+    if (
+      address === undefined &&
+      where.id &&
+      this.prismaService.extended.clientAddress
+    ) {
+      const defaultAddr =
+        await this.prismaService.extended.clientAddress.findFirst({
+          where: { clientId: where.id, deletedAt: null },
+          orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+          select: { addressLine: true },
+        });
+      resolvedAddress = defaultAddr?.addressLine || null;
+    }
+
+    return { ...data, address: resolvedAddress };
   }
 
   /**

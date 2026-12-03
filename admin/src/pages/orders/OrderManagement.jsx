@@ -16,7 +16,6 @@ import {
   extractOrderEmployees,
   formatShortOrderCode,
   groupOrdersByCheckoutBatch,
-  isOrderAssignedToEmployee,
 } from '../../utils/orderHelpers';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
 import { Button, Select } from '../../components/ui';
@@ -30,12 +29,12 @@ export default function OrderManagement() {
 
   useEffect(() => {
     employeesApi
-      .getEmployees({ limit: 100 })
+      .getEmployees({ itemPerPage: 100 })
       .then((res) => {
         const list = res?.data?.list || res?.list || (Array.isArray(res) ? res : []);
         setEmployeeList(list);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const employeeOptions = useMemo(() => {
@@ -89,41 +88,8 @@ export default function OrderManagement() {
   // Gộp các đơn hàng cùng 1 lượt checkout của cùng khách hàng thành 1 dòng hiển thị
   const rawGrouped = useMemo(() => groupOrdersByCheckoutBatch(orders), [orders]);
 
-  // Lọc chỉ hiển thị đơn hàng thuộc về nhân viên được chọn (hoặc tất cả nếu chọn 'all')
-  const groupedOrders = useMemo(() => {
-    if (!employeeFilter || employeeFilter === 'all') return rawGrouped;
-
-    const selectedEmp = employeeList.find((e) => e.id === employeeFilter);
-    const empDept = (selectedEmp?.department || '').toLowerCase();
-    const isCourierFilter =
-      selectedEmp &&
-      selectedEmp.assignedOrderScope !== 'all_orders' &&
-      (empDept.includes('vận chuyển') || empDept.includes('giao nhận'));
-
-    return rawGrouped
-      .map((gOrder) => {
-        const subOrders = gOrder.subOrders || [gOrder];
-        // Lọc các đơn con mà nhân viên đó phụ trách
-        const matchedSub = subOrders.filter((so) =>
-          isOrderAssignedToEmployee(so, employeeFilter, Boolean(isCourierFilter))
-        );
-        if (matchedSub.length === 0) return null;
-
-        if (matchedSub.length === 1) {
-          return {
-            ...matchedSub[0],
-            isMergedGroup: false,
-            subOrders: matchedSub,
-          };
-        }
-
-        return {
-          ...gOrder,
-          subOrders: matchedSub,
-        };
-      })
-      .filter(Boolean);
-  }, [rawGrouped, employeeFilter, employeeList]);
+  // Dữ liệu đã được lọc chính xác theo employeeId ở phía server qua extraParams
+  const groupedOrders = rawGrouped;
 
   const handleStatusChange = async (orderId, newStatus, note) => {
     try {
@@ -147,10 +113,10 @@ export default function OrderManagement() {
 
   const isFiltered = Boolean(
     search.trim() ||
-      statusFilter !== 'all' ||
-      employeeFilter !== 'all' ||
-      sortOrder !== 'desc' ||
-      page !== 1
+    statusFilter !== 'all' ||
+    employeeFilter !== 'all' ||
+    sortOrder !== 'desc' ||
+    page !== 1
   );
 
   return (
@@ -202,15 +168,15 @@ export default function OrderManagement() {
           <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-3">
             <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 flex-1">
               <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
-              <input 
-                type="text" 
-                placeholder="Tìm theo mã đơn (#...), tên khách hàng, số điện thoại, hoặc tên sản phẩm..." 
+              <input
+                type="text"
+                placeholder="Tìm theo mã đơn (#...), tên khách hàng, số điện thoại, hoặc tên sản phẩm..."
                 value={search}
                 onChange={e => {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                className="bg-transparent border-none outline-none text-sm w-full text-slate-800 dark:text-slate-100" 
+                className="bg-transparent border-none outline-none text-sm w-full text-slate-800 dark:text-slate-100"
               />
               {search && (
                 <button
@@ -224,7 +190,7 @@ export default function OrderManagement() {
               )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Select 
+              <Select
                 options={[
                   { value: 'all', label: 'Tất cả trạng thái' },
                   { value: 'pending', label: 'Chờ xử lý (Pending)' },
@@ -242,7 +208,7 @@ export default function OrderManagement() {
                 className="w-full"
               />
 
-              <Select 
+              <Select
                 options={[
                   { value: 'all', label: 'Tất cả nhân viên phụ trách' },
                   ...employeeOptions
@@ -270,121 +236,120 @@ export default function OrderManagement() {
             </div>
           </div>
 
-        <div className="overflow-x-auto">
-          {loading ? (
-             <div className="flex items-center justify-center py-20">
-               <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-               <span className="ml-2 text-slate-500">Đang tải...</span>
-             </div>
-          ) : groupedOrders.length === 0 ? (
-            <div className="text-center py-20 text-slate-500 dark:text-slate-400">
-              Không tìm thấy đơn hàng nào.
-            </div>
-          ) : (
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Mã đơn hàng</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Ngày tạo</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">Tổng tiền đơn hàng</th>
-                </tr>
-              </thead>
-              <tbody>
-                {groupedOrders.map(order => {
-                  const subOrders = order.subOrders || [order];
-                  const isMerged = subOrders.length > 1;
-                  const fin = computeBatchOrderFinancials(subOrders);
-                  const userName = order.client?.fullName || order.receiverName || order.user?.fullName || 'Khách hàng';
-                  const fullOrderCode = order.orderCode || order.id;
-                  const displayOrderCode = `#${formatShortOrderCode(fullOrderCode)}`;
-                  const isSelected = selectedOrder?.id === order.id;
+          <div className="overflow-x-auto">
+            {loading ? (
+              <div className="flex items-center justify-center py-20">
+                <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
+                <span className="ml-2 text-slate-500">Đang tải...</span>
+              </div>
+            ) : groupedOrders.length === 0 ? (
+              <div className="text-center py-20 text-slate-500 dark:text-slate-400">
+                Không tìm thấy đơn hàng nào.
+              </div>
+            ) : (
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
+                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Mã đơn hàng</th>
+                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Ngày tạo</th>
+                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">Tổng tiền đơn hàng</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupedOrders.map(order => {
+                    const subOrders = order.subOrders || [order];
+                    const isMerged = subOrders.length > 1;
+                    const fin = computeBatchOrderFinancials(subOrders);
+                    const userName = order.client?.fullName || order.receiverName || order.user?.fullName || 'Khách hàng';
+                    const fullOrderCode = order.orderCode || order.id;
+                    const displayOrderCode = `#${formatShortOrderCode(fullOrderCode)}`;
+                    const isSelected = selectedOrder?.id === order.id;
 
-                  return (
-                    <tr
-                      key={order.id}
-                      onClick={() => setSelectedOrder({ ...order, userName })}
-                      className={`border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer ${
-                        isSelected
+                    return (
+                      <tr
+                        key={order.id}
+                        onClick={() => setSelectedOrder({ ...order, userName })}
+                        className={`border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer ${isSelected
                           ? 'bg-blue-50/80 dark:bg-blue-950/35'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
-                      }`}
-                    >
-                      <td className="px-4 py-3.5 text-sm font-mono font-bold text-blue-600 dark:text-blue-400" title={fullOrderCode}>
-                        <div className="flex items-center gap-2">
-                          <span>{displayOrderCode}</span>
-                          {isMerged && (
-                            <span className="text-[11px] font-sans font-medium px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                              {subOrders.length} đơn
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-sm text-slate-600 dark:text-slate-400">
-                        {formatDate(order.createdAt)}
-                      </td>
-                      <td className="px-4 py-3.5 text-sm text-right">
-                        {fin.isPartiallyCancelled ? (
-                          <div className="leading-tight">
-                            <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                          }`}
+                      >
+                        <td className="px-4 py-3.5 text-sm font-mono font-bold text-blue-600 dark:text-blue-400" title={fullOrderCode}>
+                          <div className="flex items-center gap-2">
+                            <span>{displayOrderCode}</span>
+                            {isMerged && (
+                              <span className="text-[11px] font-sans font-medium px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                {subOrders.length} đơn
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-sm text-slate-600 dark:text-slate-400">
+                          {formatDate(order.createdAt)}
+                        </td>
+                        <td className="px-4 py-3.5 text-sm text-right">
+                          {fin.isPartiallyCancelled ? (
+                            <div className="leading-tight">
+                              <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                                {formatCurrency(fin.activeTotalAmount)}
+                              </span>
+                              <span className="text-[11px] text-slate-400 line-through">
+                                {formatCurrency(fin.originalTotalAmount)}
+                              </span>
+                              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
+                                • Hủy {fin.cancelledCount}/{fin.totalSubCount}
+                              </span>
+                            </div>
+                          ) : fin.isAllCancelled ? (
+                            <div className="leading-tight">
+                              <span className="font-bold text-slate-400 dark:text-slate-500 block">
+                                0 ₫
+                              </span>
+                              <span className="text-[11px] text-slate-400 line-through">
+                                {formatCurrency(fin.originalTotalAmount)}
+                              </span>
+                              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
+                                • {isMerged ? `Đã hủy ${fin.totalSubCount}/${fin.totalSubCount}` : 'Đã hủy'}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="font-bold text-slate-900 dark:text-slate-100">
                               {formatCurrency(fin.activeTotalAmount)}
                             </span>
-                            <span className="text-[11px] text-slate-400 line-through">
-                              {formatCurrency(fin.originalTotalAmount)}
-                            </span>
-                            <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
-                              • Hủy {fin.cancelledCount}/{fin.totalSubCount}
-                            </span>
-                          </div>
-                        ) : fin.isAllCancelled ? (
-                          <div className="leading-tight">
-                            <span className="font-bold text-slate-400 dark:text-slate-500 block">
-                              0 ₫
-                            </span>
-                            <span className="text-[11px] text-slate-400 line-through">
-                              {formatCurrency(fin.originalTotalAmount)}
-                            </span>
-                            <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
-                              • {isMerged ? `Đã hủy ${fin.totalSubCount}/${fin.totalSubCount}` : 'Đã hủy'}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="font-bold text-slate-900 dark:text-slate-100">
-                            {formatCurrency(fin.activeTotalAmount)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {/* Server Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Trang {page} / {totalPages}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                icon={ChevronLeft} 
-                disabled={page <= 1}
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-              />
-              <Button 
-                variant="outline" 
-                size="sm" 
-                icon={ChevronRight}
-                disabled={page >= totalPages}
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              />
-            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
-        )}
+
+          {/* Server Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Trang {page} / {totalPages}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={ChevronLeft}
+                  disabled={page <= 1}
+                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={ChevronRight}
+                  disabled={page >= totalPages}
+                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-1">

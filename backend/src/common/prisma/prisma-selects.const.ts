@@ -68,4 +68,3 @@ export const PRODUCT_VARIANT_SUMMARY_SELECT = {
     },
   },
 } satisfies Prisma.ProductVariantSelect;
-

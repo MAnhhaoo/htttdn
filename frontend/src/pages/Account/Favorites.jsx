@@ -10,7 +10,7 @@ import ProductGrid from '../../components/product/ProductGrid/ProductGrid';
 
 export default function Favorites() {
   const navigate = useNavigate();
-  const { favorites = [], isLoading } = useFavorites();
+  const { favorites = [], isLoading, isError, refetch } = useFavorites();
 
   const rawProducts = useMemo(
     () => favorites.map((fav) => fav?.product || fav).filter((p) => p?.id),
@@ -31,6 +31,23 @@ export default function Favorites() {
     return (
       <div className="bg-white dark:bg-dark-card border border-light-border dark:border-dark-border rounded-2xl py-12">
         <Loading text="Đang tải danh sách yêu thích..." />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="bg-white dark:bg-dark-card border border-rose-200 dark:border-rose-900 rounded-2xl p-8 text-center space-y-3">
+        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+          Không thể tải danh sách sản phẩm yêu thích.
+        </p>
+        <button
+          type="button"
+          onClick={() => refetch?.()}
+          className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-dark transition cursor-pointer"
+        >
+          Thử lại
+        </button>
       </div>
     );
   }

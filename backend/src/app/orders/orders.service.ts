@@ -154,8 +154,8 @@ const orderListInclude = {
       vendor: { select: { id: true, storeName: true, fullName: true } },
       client: { select: { id: true, fullName: true } },
     },
-    orderBy: { createdAt: 'desc' as const },
-    take: 5,
+    orderBy: { createdAt: 'asc' as const },
+    take: 25,
   },
 };
 
@@ -249,7 +249,8 @@ export class OrdersService {
               events: {
                 create: {
                   status: params.status,
-                  location: params.eventLocation || 'Trung tâm điều phối MIVA Hub',
+                  location:
+                    params.eventLocation || 'Trung tâm điều phối MIVA Hub',
                   description: params.eventDescription,
                   actorRole: params.actorRole || 'system',
                   ...(params.actorId ? { actorId: params.actorId } : {}),
@@ -339,7 +340,19 @@ export class OrdersService {
     if (requestedCodes.length) {
       const vouchers = await tx.voucher.findMany({
         where: { code: { in: requestedCodes }, deletedAt: null },
-        select: { code: true, scope: true, vendorId: true },
+        select: {
+          code: true,
+          scope: true,
+          vendorId: true,
+          details: {
+            where: {
+              productId: { not: null },
+              orderId: null,
+              reversedAt: null,
+            },
+            select: { productId: true },
+          },
+        },
       });
       if (vouchers.length !== requestedCodes.length)
         throw new BadRequestException('Voucher không tồn tại');
@@ -352,32 +365,48 @@ export class OrdersService {
         }
       }
 
-      for (const [vendorId] of vendorGroups) {
-        let codes = dto.voucherSelections
-          ? codesByVendor.get(vendorId) || []
-          : vouchers
-              .filter(
-                (voucher) =>
-                  voucher.scope === VoucherScope.platform ||
-                  voucher.vendorId === vendorId,
-              )
-              .map((voucher) => voucher.code);
-
-        if (dto.voucherSelections && platformCodesFromDto.length) {
-          for (const pCode of platformCodesFromDto) {
-            if (
-              !codes.includes(pCode) &&
-              !codes.some((c) =>
-                vouchers.some(
-                  (v) => v.code === c && v.scope === VoucherScope.platform,
-                ),
-              ) &&
-              ![...codesByVendor.values()].some((cList) => cList.includes(pCode))
-            ) {
-              codes = [...codes, pCode];
+      const pickBestVendorForPlatformVoucher = (
+        voucher: (typeof vouchers)[number],
+      ) => {
+        const restrictedIds = new Set(
+          (voucher.details || [])
+            .map((d) => d.productId)
+            .filter((pid): pid is string => Boolean(pid)),
+        );
+        let bestVendorId: string | null = null;
+        let bestEligibleSubtotal = -1;
+        for (const [vId, items] of vendorGroups.entries()) {
+          const existingCodes = codesByVendor.get(vId) || [];
+          const alreadyHasPlatform = existingCodes.some((c) =>
+            vouchers.some(
+              (v) => v.code === c && v.scope === VoucherScope.platform,
+            ),
+          );
+          if (alreadyHasPlatform && !existingCodes.includes(voucher.code)) {
+            continue;
+          }
+          const eligibleSubtotal = items.reduce((sum, item) => {
+            const pId = item.productVariant.productColor.product.id;
+            if (restrictedIds.size > 0 && !restrictedIds.has(pId)) {
+              return sum;
             }
+            return sum + Number(item.productVariant.price) * item.quantity;
+          }, 0);
+          if (eligibleSubtotal > 0 && eligibleSubtotal > bestEligibleSubtotal) {
+            bestEligibleSubtotal = eligibleSubtotal;
+            bestVendorId = vId;
           }
         }
+        return bestVendorId;
+      };
+
+      for (const [vendorId] of vendorGroups) {
+        const codes = dto.voucherSelections
+          ? codesByVendor.get(vendorId) || []
+          : vouchers
+              .filter((voucher) => voucher.vendorId === vendorId)
+              .map((voucher) => voucher.code);
+
         if (
           codes.some(
             (code) =>
@@ -394,6 +423,22 @@ export class OrdersService {
           );
         codesByVendor.set(vendorId, codes);
       }
+
+      const platformVouchersToAssign = vouchers.filter(
+        (v) =>
+          v.scope === VoucherScope.platform &&
+          ![...codesByVendor.values()].some((cList) => cList.includes(v.code)),
+      );
+      for (const pVoucher of platformVouchersToAssign) {
+        const targetVendorId = pickBestVendorForPlatformVoucher(pVoucher);
+        if (targetVendorId) {
+          const prev = codesByVendor.get(targetVendorId) || [];
+          if (!prev.includes(pVoucher.code)) {
+            codesByVendor.set(targetVendorId, [...prev, pVoucher.code]);
+          }
+        }
+      }
+
       if (
         requestedCodes.some(
           (code) =>
@@ -463,8 +508,7 @@ export class OrdersService {
   }
 
   async checkout(clientId: string, dto: CheckoutDto) {
-    let result:
-      { orderIds: string[]; surveyNotifications: any[] } | undefined;
+    let result: { orderIds: string[]; surveyNotifications: any[] } | undefined;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         result = await this.prisma.extendedTransaction(
@@ -482,7 +526,10 @@ export class OrdersService {
               loadShipperPoolWithLoads(tx),
             ]);
 
-            const createdOrderSummaries: Array<{ id: string; totalAmount: Prisma.Decimal }> = [];
+            const createdOrderSummaries: Array<{
+              id: string;
+              totalAmount: Prisma.Decimal;
+            }> = [];
 
             for (const [vId, vendorItems] of vendorGroups.entries()) {
               const calculated = await this.vouchersService.calculate(
@@ -581,7 +628,9 @@ export class OrdersService {
                       data: { usedQuantity: { increment: 1 } },
                     });
                     if (!reserved.count) {
-                      throw new ConflictException('Voucher vừa hết lượt sử dụng');
+                      throw new ConflictException(
+                        'Voucher vừa hết lượt sử dụng',
+                      );
                     }
                   }),
                 );
@@ -604,13 +653,14 @@ export class OrdersService {
                 excludeEmployeeId: handlingEmp?.id,
               });
 
-              const statusHistoryRows: Prisma.OrderStatusHistoryCreateManyInput[] = [
-                {
-                  orderId: order.id,
-                  clientId,
-                  toStatus: OrderStatus.pending,
-                },
-              ];
+              const statusHistoryRows: Prisma.OrderStatusHistoryCreateManyInput[] =
+                [
+                  {
+                    orderId: order.id,
+                    clientId,
+                    toStatus: OrderStatus.pending,
+                  },
+                ];
               if (handlingEmp) {
                 statusHistoryRows.push({
                   orderId: order.id,
@@ -786,7 +836,12 @@ export class OrdersService {
             vendorId,
             title: `Đơn hàng mới #${o.orderCode}`,
             content: `Khách hàng ${o.receiverName || o.client?.fullName || 'MIVA'} vừa đặt đơn hàng mới #${o.orderCode}. Vui lòng kiểm tra và chuẩn bị hàng.`,
-            data: { orderId: o.id, orderCode: o.orderCode, status: o.status, event: 'order_created' },
+            data: {
+              orderId: o.id,
+              orderCode: o.orderCode,
+              status: o.status,
+              event: 'order_created',
+            },
           });
         }
         if (o.assignedEmployeeId) {
@@ -794,12 +849,21 @@ export class OrdersService {
             employeeId: o.assignedEmployeeId,
             title: `Đơn hàng mới được phân công #${o.orderCode}`,
             content: `Bạn vừa được phân công tiếp nhận và điều phối đơn hàng #${o.orderCode}.`,
-            data: { orderId: o.id, orderCode: o.orderCode, status: o.status, event: 'order_assigned' },
+            data: {
+              orderId: o.id,
+              orderCode: o.orderCode,
+              status: o.status,
+              event: 'order_assigned',
+            },
           });
         }
         const notifiedCarriers = new Set<string>();
         for (const s of o.shipments || []) {
-          if (s.carrierId && s.carrierId !== o.assignedEmployeeId && !notifiedCarriers.has(s.carrierId)) {
+          if (
+            s.carrierId &&
+            s.carrierId !== o.assignedEmployeeId &&
+            !notifiedCarriers.has(s.carrierId)
+          ) {
             notifiedCarriers.add(s.carrierId);
             checkoutNotifs.push({
               employeeId: s.carrierId,
@@ -881,12 +945,16 @@ export class OrdersService {
     });
 
     if (orders.length !== uniqueOrderIds.length) {
-      throw new NotFoundException('Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập');
+      throw new NotFoundException(
+        'Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập',
+      );
     }
 
     const nonCompleted = orders.find((o) => o.status !== OrderStatus.completed);
     if (nonCompleted) {
-      throw new BadRequestException('Chỉ có thể mua lại đơn hàng đã hoàn thành');
+      throw new BadRequestException(
+        'Chỉ có thể mua lại đơn hàng đã hoàn thành',
+      );
     }
 
     // Aggregate quantities per variant across all selected completed orders
@@ -1502,7 +1570,10 @@ export class OrdersService {
         });
       }
 
-      if (parentOrder.assignedEmployeeId && parentOrder.assignedEmployeeId !== courierId) {
+      if (
+        parentOrder.assignedEmployeeId &&
+        parentOrder.assignedEmployeeId !== courierId
+      ) {
         vendorNotifs.push({
           employeeId: parentOrder.assignedEmployeeId,
           title: `Shop cập nhật đơn #${parentOrder.orderCode}`,
@@ -1563,8 +1634,7 @@ export class OrdersService {
   async listAll(query: GetOrdersPaginationDto, user?: UserInfo) {
     const { search, status, sortOrder, groupByBatch, employeeId } = query;
     const sortDir: 'asc' | 'desc' = sortOrder === 'asc' ? 'asc' : 'desc';
-    const shouldGroupByBatch =
-      groupByBatch === true || groupByBatch === 'true';
+    const shouldGroupByBatch = groupByBatch === true || groupByBatch === 'true';
     const { page, itemPerPage, skip } = normalizePagination({
       page: query.page,
       itemPerPage: query.itemPerPage,
@@ -1580,12 +1650,12 @@ export class OrdersService {
     const [emp, targetEmp] = await Promise.all([
       needViewerEmp
         ? this.prisma.extended.employee.findUnique({
-            where: { id: user!.userID },
+            where: { id: user.userID },
             select: { id: true, department: true, assignedOrderScope: true },
           })
         : Promise.resolve(null),
       needTargetEmp
-        ? needViewerEmp && employeeId === user!.userID
+        ? needViewerEmp && employeeId === user.userID
           ? Promise.resolve(undefined)
           : this.prisma.extended.employee.findUnique({
               where: { id: employeeId! },
@@ -1594,8 +1664,7 @@ export class OrdersService {
         : Promise.resolve(null),
     ]);
 
-    const resolvedTargetEmp =
-      targetEmp === undefined ? emp : targetEmp;
+    const resolvedTargetEmp = targetEmp === undefined ? emp : targetEmp;
 
     // [QUY TẮC CÔ LẬP NHÂN VIÊN]: Mọi tài khoản employee CHỈ thấy đơn hàng đang được phân công cho chính mình
     // (không được thấy đơn hàng của nhân viên khác, kể cả khi assignedOrderScope === 'all_orders').
@@ -1618,7 +1687,7 @@ export class OrdersService {
         isCourierUser = true;
         baseWhere.shipments = {
           some: {
-            carrierId: user!.userID,
+            carrierId: user.userID,
           },
         };
       }
@@ -1829,65 +1898,10 @@ export class OrdersService {
           })
         : Promise.resolve(prefetchedEmployee ?? null),
     ]);
-    let order = initialOrder;
+    const order = initialOrder;
     if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
 
     await this.assertCanView(order, user, resolvedEmp);
-
-    // Tự động phân công bưu tá nếu chưa có và đơn hàng chưa kết thúc
-    if (
-      order.status !== OrderStatus.cancelled &&
-      order.status !== OrderStatus.completed &&
-      !order.shipments?.some((s) => Boolean(s.carrierId))
-    ) {
-      try {
-        const shipper = await this.findBestShipperEmployee();
-        if (shipper) {
-          if (order.shipments && order.shipments.length > 0) {
-            await this.prisma.extended.shipment.updateMany({
-              where: { orderId: order.id, carrierId: null },
-              data: {
-                carrierId: shipper.id,
-                carrierType: 'employee',
-                status: ShipmentStatus.assigned,
-                notes: `[Tự động phân công] Bưu tá [${shipper.fullName} / ${shipper.employeeCode}] (Phòng Vận chuyển & Giao nhận) phụ trách giao kiện`,
-                updatedAt: new Date(),
-              },
-            });
-          } else {
-            await this.createShipmentWithInitialEvent(
-              this.prisma.extended as unknown as Prisma.TransactionClient,
-              {
-                orderId: order.id,
-                carrierId: shipper.id,
-                status: ShipmentStatus.assigned,
-                shippingAddress: order.shippingAddress,
-                receiverName: order.receiverName,
-                receiverPhone: order.receiverPhone,
-                notes: `[Tự động phân công] Bưu tá [${shipper.fullName} / ${shipper.employeeCode}] (Phòng Vận chuyển & Giao nhận) phụ trách giao nhận`,
-              },
-            );
-          }
-
-          await this.prisma.extended.orderStatusHistory.create({
-            data: {
-              orderId: order.id,
-              employeeId: shipper.id,
-              fromStatus: order.status,
-              toStatus: order.status,
-              note: `[Tự động phân công] Bưu tá [${shipper.fullName} / ${shipper.employeeCode}] (Phòng Vận chuyển & Giao nhận) phụ trách giao nhận đơn`,
-            },
-          });
-
-          order = await this.prisma.extended.order.findUniqueOrThrow({
-            where: { id },
-            include: orderInclude,
-          });
-        }
-      } catch {
-        // ignore
-      }
-    }
 
     if (user.role === 'vendor') {
       return this.sanitizeOrderForVendor(order, user.userID);
@@ -1969,7 +1983,56 @@ export class OrdersService {
     };
   }
 
-  async updateStatus(id: string, dto: UpdateOrderStatusDto, user: UserInfo) {
+  private hasEmployeeOrderPerm(
+    emp: { department?: string | null; permissions?: any } | null | undefined,
+    action: 'confirm' | 'dispatch' | 'exception' | 'reject' | 'shipping',
+  ): boolean {
+    if (!emp) return false;
+    const dept = emp.department || '';
+    const perms = emp.permissions || {};
+    if (action === 'confirm') {
+      return Boolean(
+        dept.includes(DEPARTMENT_KEYWORDS.VENDOR_COORDINATION) ||
+        perms.orders?.canConfirmOrder ||
+        perms.orders_confirm,
+      );
+    }
+    if (action === 'dispatch') {
+      return Boolean(
+        dept.includes(DEPARTMENT_KEYWORDS.VENDOR_COORDINATION) ||
+        perms.orders?.canTransferToVendor ||
+        perms.orders_dispatch,
+      );
+    }
+    if (action === 'exception') {
+      return Boolean(
+        dept.includes(DEPARTMENT_KEYWORDS.EXCEPTION) ||
+        perms.orders?.canHandleExceptions ||
+        perms.orders_issue_handle,
+      );
+    }
+    if (action === 'reject') {
+      return Boolean(
+        dept.includes(DEPARTMENT_KEYWORDS.EXCEPTION) ||
+        perms.orders?.canHandleExceptions ||
+        perms.orders?.canRejectUnconfirmed ||
+        perms.orders_issue_handle ||
+        perms.orders_reject,
+      );
+    }
+    return Boolean(
+      this.isShippingDepartment(dept) ||
+      perms.shipping?.canManageShipments ||
+      perms.shipping_manage,
+    );
+  }
+
+  async updateStatus(
+    id: string,
+    dto: UpdateOrderStatusDto,
+    user: UserInfo,
+    options?: { allowCourierReturn?: boolean },
+  ) {
     let cachedEmp: {
       id: string;
       fullName: string;
@@ -2002,11 +2065,25 @@ export class OrdersService {
     if (user.role === 'employee') {
       const isCourier =
         cachedEmp && this.isShippingDepartment(cachedEmp.department);
+      const isExceptionStaff = Boolean(
+        cachedEmp?.department?.includes(DEPARTMENT_KEYWORDS.EXCEPTION),
+      );
+      const isHistoricalExceptionAssignee =
+        isExceptionStaff &&
+        (current.statusHistory || []).some(
+          (h: any) =>
+            h.employeeId === user.userID &&
+            typeof h.note === 'string' &&
+            (h.note.startsWith('[Chuyển Ban Xử lý Sự cố]') ||
+              h.note.startsWith('[Sự cố vận đơn]') ||
+              h.note.startsWith('[Chỉ định Xử lý Sự cố]')),
+        );
       const isAssigned = isCourier
         ? (current.shipments || []).some(
             (s: any) => s.carrierId === user.userID,
           )
-        : current.assignedEmployeeId === user.userID;
+        : current.assignedEmployeeId === user.userID ||
+          isHistoricalExceptionAssignee;
       if (!isAssigned) {
         throw new ForbiddenException(
           'Bạn không có quyền thao tác trên đơn hàng được phân công cho nhân viên khác',
@@ -2030,35 +2107,75 @@ export class OrdersService {
       }
     }
     if (user.role === 'client') {
-      if (
-        dto.status !== OrderStatus.cancelled ||
-        current.status !== OrderStatus.pending
-      ) {
+      if (dto.status === OrderStatus.cancelled) {
+        if (current.status === OrderStatus.shipping) {
+          throw new BadRequestException(
+            'Đơn hàng đang vận chuyển, vui lòng thao tác lại sau khi nhận hàng',
+          );
+        }
+        if (current.status === OrderStatus.completed) {
+          throw new BadRequestException(
+            'Đơn hàng đã giao thành công, vui lòng gửi yêu cầu hoàn tiền',
+          );
+        }
+        if (
+          current.status !== OrderStatus.pending &&
+          current.status !== OrderStatus.confirmed &&
+          current.status !== OrderStatus.processing
+        ) {
+          throw new ForbiddenException(
+            'Không thể hủy đơn hàng ở trạng thái hiện tại',
+          );
+        }
+        if (current.payment?.status === PaymentStatus.paid) {
+          return this.submitPrepaidCancelRequest(current, dto.note, user);
+        }
+      } else {
         throw new ForbiddenException(
-          'Khách hàng chỉ được hủy đơn đang chờ xác nhận',
+          'Khách hàng chỉ được phép hủy đơn hàng chưa vận chuyển',
         );
       }
     }
 
     if (user.role === 'employee') {
       const emp = cachedEmp;
-      const perms = (emp?.permissions as any) || {};
 
       if (dto.status === OrderStatus.confirmed) {
         const canConfirm =
-          emp?.department?.includes(DEPARTMENT_KEYWORDS.VENDOR_COORDINATION) ||
-          perms.orders?.canConfirmOrder ||
-          perms.orders?.canTransferToVendor;
+          this.hasEmployeeOrderPerm(emp, 'confirm') ||
+          this.hasEmployeeOrderPerm(emp, 'dispatch') ||
+          this.hasEmployeeOrderPerm(emp, 'exception');
         if (!canConfirm) {
           throw new ForbiddenException(
             'Chỉ nhân viên thuộc Bộ phận Điều phối & Liên kết Vendor mới có quyền xác nhận và chuyển đơn cho Vendor',
           );
         }
+      } else if (dto.status === OrderStatus.processing) {
+        const canProcess =
+          this.hasEmployeeOrderPerm(emp, 'dispatch') ||
+          this.hasEmployeeOrderPerm(emp, 'confirm') ||
+          this.hasEmployeeOrderPerm(emp, 'exception');
+        if (!canProcess) {
+          throw new ForbiddenException(
+            'Chỉ nhân viên Điều phối hoặc Ban Xử lý Sự cố mới có quyền chuyển đơn sang bước đóng gói',
+          );
+        }
+      } else if (
+        dto.status === OrderStatus.shipping ||
+        dto.status === OrderStatus.completed
+      ) {
+        const canDeliver =
+          this.hasEmployeeOrderPerm(emp, 'shipping') ||
+          this.hasEmployeeOrderPerm(emp, 'exception');
+        if (!canDeliver) {
+          throw new ForbiddenException(
+            'Chỉ Bưu tá phụ trách hoặc Ban Xử lý Sự cố mới có quyền cập nhật trạng thái giao hàng',
+          );
+        }
       } else if (dto.status === OrderStatus.cancelled) {
         const canCancel =
-          emp?.department?.includes(DEPARTMENT_KEYWORDS.EXCEPTION) ||
-          perms.orders?.canHandleExceptions ||
-          perms.orders?.canRejectUnconfirmed;
+          Boolean(options?.allowCourierReturn) ||
+          this.hasEmployeeOrderPerm(emp, 'reject');
         if (!canCancel) {
           throw new ForbiddenException(
             'Chỉ nhân viên thuộc Bộ phận Xử lý Sự cố & Ngoại lệ Đơn mới có quyền xử lý ngoại lệ hoặc hủy đơn hàng',
@@ -2122,7 +2239,7 @@ export class OrdersService {
         const shipmentsToReturn = current.shipments.filter(
           (shipment) =>
             ![ShipmentStatus.returned, ShipmentStatus.delivered].includes(
-              shipment.status as any,
+              shipment.status,
             ),
         );
         const reversedAt = new Date();
@@ -2180,7 +2297,8 @@ export class OrdersService {
                     status: ShipmentStatus.returned,
                     actorRole: user.role,
                     actorId: user.userID,
-                    description: dto.note || 'Đơn hàng bị hủy, hoàn hàng về kho',
+                    description:
+                      dto.note || 'Đơn hàng bị hủy, hoàn hàng về kho',
                   })),
                 }),
               ]
@@ -2472,6 +2590,10 @@ export class OrdersService {
       if (isIncident) {
         assignedExceptionEmp = await this.findBestExceptionEmployee(tx);
         if (assignedExceptionEmp) {
+          await tx.order.update({
+            where: { id },
+            data: { assignedEmployeeId: assignedExceptionEmp.id },
+          });
           await tx.orderStatusHistory.create({
             data: {
               orderId: id,
@@ -2504,12 +2626,20 @@ export class OrdersService {
       const noteText = dto.note?.trim() ? ` (${dto.note.trim()})` : '';
       const statusNotifs: OrderNotificationInput[] = [];
 
-      if (result.updated.clientId && !(user.role === 'client' && user.userID === result.updated.clientId)) {
+      if (
+        result.updated.clientId &&
+        !(user.role === 'client' && user.userID === result.updated.clientId)
+      ) {
         statusNotifs.push({
           clientId: result.updated.clientId,
           title: `Đơn hàng #${orderCodeStr}: ${statusLabel}`,
           content: `Đơn hàng #${orderCodeStr} đã chuyển sang trạng thái "${statusLabel}"${noteText}.`,
-          data: { orderId: id, orderCode: orderCodeStr, status: dto.status, event: 'order_status_updated' },
+          data: {
+            orderId: id,
+            orderCode: orderCodeStr,
+            status: dto.status,
+            event: 'order_status_updated',
+          },
         });
       }
 
@@ -2527,21 +2657,34 @@ export class OrdersService {
           vendorId,
           title: `Đơn hàng #${orderCodeStr}: ${statusLabel}`,
           content: `Đơn hàng #${orderCodeStr} đã chuyển sang trạng thái "${statusLabel}"${noteText}.`,
-          data: { orderId: id, orderCode: orderCodeStr, status: dto.status, event: 'order_status_updated' },
+          data: {
+            orderId: id,
+            orderCode: orderCodeStr,
+            status: dto.status,
+            event: 'order_status_updated',
+          },
         });
       }
 
       const notifiedEmployees = new Set<string>();
       if (
         result.updated.assignedEmployeeId &&
-        !(user.role === 'employee' && user.userID === result.updated.assignedEmployeeId)
+        !(
+          user.role === 'employee' &&
+          user.userID === result.updated.assignedEmployeeId
+        )
       ) {
         notifiedEmployees.add(result.updated.assignedEmployeeId);
         statusNotifs.push({
           employeeId: result.updated.assignedEmployeeId,
           title: `Đơn hàng #${orderCodeStr}: ${statusLabel}`,
           content: `Đơn hàng #${orderCodeStr} bạn phụ trách đã chuyển sang trạng thái "${statusLabel}"${noteText}.`,
-          data: { orderId: id, orderCode: orderCodeStr, status: dto.status, event: 'order_status_updated' },
+          data: {
+            orderId: id,
+            orderCode: orderCodeStr,
+            status: dto.status,
+            event: 'order_status_updated',
+          },
         });
       }
 
@@ -2567,19 +2710,30 @@ export class OrdersService {
         }
       }
 
-      if (result.assignedExceptionEmp && !notifiedEmployees.has(result.assignedExceptionEmp.id)) {
+      if (
+        result.assignedExceptionEmp &&
+        !notifiedEmployees.has(result.assignedExceptionEmp.id)
+      ) {
         statusNotifs.push({
           employeeId: result.assignedExceptionEmp.id,
           title: `Phân công xử lý sự cố đơn #${orderCodeStr}`,
           content: `Hồ sơ sự cố đơn hàng #${orderCodeStr} vừa được chuyển giao cho bạn tiếp nhận và giải quyết${noteText}.`,
-          data: { orderId: id, orderCode: orderCodeStr, status: dto.status, event: 'order_exception' },
+          data: {
+            orderId: id,
+            orderCode: orderCodeStr,
+            status: dto.status,
+            event: 'order_exception',
+          },
         });
       }
 
       await this.notifications.notifyOrderUpdates(statusNotifs);
     }
 
-    if (user.role === 'employee' && (dto.notifyTarget === 'admin' || dto.notifyTarget === 'both')) {
+    if (
+      user.role === 'employee' &&
+      (dto.notifyTarget === 'admin' || dto.notifyTarget === 'both')
+    ) {
       this.realtime.emitToAdmins('notification:created', {
         orderId: id,
         orderCode: result.updated.orderCode,
@@ -2600,12 +2754,487 @@ export class OrdersService {
         orderCode: result.updated.orderCode,
       });
     }
+    if (user.role === 'vendor') {
+      return this.sanitizeOrderForVendor(result.updated, user.userID);
+    }
     return result.updated;
   }
 
   /**
    * Kích hoạt khảo sát sau khi đơn hàng hoàn tất (dùng chung cho cả OrdersService và ShippingService).
    */
+  private extractCancelRefundRequest(statusHistory: any[] = []) {
+    let pendingRequest: {
+      type: 'cancel_refund' | 'refund';
+      reason: string;
+      requestedAt: Date;
+    } | null = null;
+    let lastDecision: {
+      status: 'approved' | 'rejected';
+      note: string;
+      decidedAt: Date;
+    } | null = null;
+
+    const chronological = [...(statusHistory || [])].sort(
+      (a, b) =>
+        new Date(a?.createdAt || 0).getTime() -
+        new Date(b?.createdAt || 0).getTime(),
+    );
+
+    for (const h of chronological) {
+      const note = h.note || '';
+      if (note.startsWith('[YÊU CẦU HỦY & HOÀN TIỀN]')) {
+        pendingRequest = {
+          type: 'cancel_refund',
+          reason: note.replace('[YÊU CẦU HỦY & HOÀN TIỀN]', '').trim(),
+          requestedAt: h.createdAt,
+        };
+        lastDecision = null;
+      } else if (note.startsWith('[YÊU CẦU HOÀN TIỀN]')) {
+        pendingRequest = {
+          type: 'refund',
+          reason: note.replace('[YÊU CẦU HOÀN TIỀN]', '').trim(),
+          requestedAt: h.createdAt,
+        };
+        lastDecision = null;
+      } else if (
+        note.startsWith('[CHẤP NHẬN HỦY & HOÀN TIỀN]') ||
+        note.startsWith('[CHẤP NHẬN HOÀN TIỀN]')
+      ) {
+        lastDecision = {
+          status: 'approved',
+          note: note
+            .replace('[CHẤP NHẬN HỦY & HOÀN TIỀN]', '')
+            .replace('[CHẤP NHẬN HOÀN TIỀN]', '')
+            .trim(),
+          decidedAt: h.createdAt,
+        };
+        pendingRequest = null;
+      } else if (note.startsWith('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]')) {
+        lastDecision = {
+          status: 'rejected',
+          note: note.replace('[TỪ CHỐI YÊU CẦU HOÀN TIỀN]', '').trim(),
+          decidedAt: h.createdAt,
+        };
+        pendingRequest = null;
+      }
+    }
+
+    if (pendingRequest) {
+      return { status: 'pending' as const, ...pendingRequest };
+    }
+    if (lastDecision) {
+      return lastDecision;
+    }
+    return null;
+  }
+
+  private findHandlingCoordinatorId(order: any): string | null {
+    if (order?.assignedEmployeeId) {
+      const assignedDept = (
+        order.assignedEmployee?.department || ''
+      ).toLowerCase();
+      if (
+        !assignedDept ||
+        assignedDept.includes('điều phối') ||
+        assignedDept.includes('vendor')
+      ) {
+        return order.assignedEmployeeId;
+      }
+    }
+    const history = [...(order.statusHistory || [])].sort(
+      (a, b) =>
+        new Date(b?.createdAt || 0).getTime() -
+        new Date(a?.createdAt || 0).getTime(),
+    );
+    const found = history.find(
+      (h) =>
+        h.employee &&
+        (h.employee.department?.toLowerCase().includes('điều phối') ||
+          h.employee.department?.toLowerCase().includes('vendor')),
+    );
+    return (
+      found?.employee?.id ||
+      found?.employeeId ||
+      order?.assignedEmployeeId ||
+      null
+    );
+  }
+
+  private async submitPrepaidCancelRequest(
+    current: any,
+    reason: string | undefined,
+    user: UserInfo,
+  ) {
+    const existingReq = this.extractCancelRefundRequest(current.statusHistory);
+    if (existingReq?.status === 'pending') {
+      throw new BadRequestException(
+        'Yêu cầu hủy đơn & hoàn tiền đã được gửi và đang chờ nhân viên điều phối xử lý',
+      );
+    }
+
+    const reasonText =
+      reason?.trim() || 'Khách hàng yêu cầu hủy đơn đã thanh toán trước';
+    const updated = await this.prisma.extendedTransaction(async (tx) => {
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: current.id,
+          clientId: user.userID,
+          fromStatus: current.status,
+          toStatus: current.status,
+          note: `[YÊU CẦU HỦY & HOÀN TIỀN] ${reasonText}`,
+        },
+      });
+      return tx.order.findUniqueOrThrow({
+        where: { id: current.id },
+        include: orderInclude,
+      });
+    });
+
+    this.emitOrder(updated, 'order:updated');
+    const coordinatorId = this.findHandlingCoordinatorId(updated);
+    if (coordinatorId) {
+      this.realtime.emitToUser(coordinatorId, 'order:updated', {
+        orderId: updated.id,
+        orderCode: updated.orderCode,
+        type: 'cancel_refund_requested',
+      });
+      if (this.notifications) {
+        await this.notifications.notifyOrderUpdates([
+          {
+            employeeId: coordinatorId,
+            title: `Yêu cầu hủy & hoàn tiền đơn #${updated.orderCode}`,
+            content: `Khách hàng vừa gửi yêu cầu hủy đơn trả trước #${updated.orderCode}: "${reasonText}".`,
+            data: {
+              orderId: updated.id,
+              orderCode: updated.orderCode,
+              status: updated.status,
+              event: 'cancel_refund_requested',
+            },
+          },
+        ]);
+      }
+    }
+
+    return {
+      requested: true,
+      type: 'cancel_refund',
+      message:
+        'Đã gửi yêu cầu hủy đơn & hoàn tiền tới nhân viên điều phối phụ trách.',
+      order: updated,
+    };
+  }
+
+  async requestRefund(id: string, reason: string | undefined, user: UserInfo) {
+    const current = await this.prisma.extended.order.findUnique({
+      where: { id },
+      include: orderInclude,
+    });
+    if (!current || current.clientId !== user.userID) {
+      throw new NotFoundException('Đơn hàng không tồn tại');
+    }
+    if (current.status !== OrderStatus.completed) {
+      throw new BadRequestException(
+        'Chỉ có thể gửi yêu cầu hoàn tiền cho đơn hàng đã giao thành công',
+      );
+    }
+    if (current.payment?.status === PaymentStatus.refunded) {
+      throw new BadRequestException('Đơn hàng này đã được hoàn tiền trước đó');
+    }
+    if (current.payment?.status !== PaymentStatus.paid) {
+      throw new BadRequestException('Đơn hàng chưa ghi nhận thanh toán');
+    }
+    const existingReq = this.extractCancelRefundRequest(current.statusHistory);
+    if (existingReq?.status === 'pending') {
+      throw new BadRequestException(
+        'Yêu cầu hoàn tiền đã được gửi và đang chờ nhân viên điều phối xử lý',
+      );
+    }
+
+    const reasonText =
+      reason?.trim() || 'Khách hàng yêu cầu hoàn tiền sau khi nhận hàng';
+    const updated = await this.prisma.extendedTransaction(async (tx) => {
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: id,
+          clientId: user.userID,
+          fromStatus: OrderStatus.completed,
+          toStatus: OrderStatus.completed,
+          note: `[YÊU CẦU HOÀN TIỀN] ${reasonText}`,
+        },
+      });
+      return tx.order.findUniqueOrThrow({
+        where: { id },
+        include: orderInclude,
+      });
+    });
+
+    this.emitOrder(updated, 'order:updated');
+    const coordinatorId = this.findHandlingCoordinatorId(updated);
+    if (coordinatorId) {
+      this.realtime.emitToUser(coordinatorId, 'order:updated', {
+        orderId: updated.id,
+        orderCode: updated.orderCode,
+        type: 'refund_requested',
+      });
+      if (this.notifications) {
+        await this.notifications.notifyOrderUpdates([
+          {
+            employeeId: coordinatorId,
+            title: `Yêu cầu hoàn tiền đơn #${updated.orderCode}`,
+            content: `Khách hàng vừa gửi yêu cầu hoàn tiền sau giao cho đơn #${updated.orderCode}: "${reasonText}".`,
+            data: {
+              orderId: updated.id,
+              orderCode: updated.orderCode,
+              status: updated.status,
+              event: 'refund_requested',
+            },
+          },
+        ]);
+      }
+    }
+
+    return {
+      requested: true,
+      type: 'refund',
+      message: 'Đã gửi yêu cầu hoàn tiền tới nhân viên điều phối phụ trách.',
+      order: updated,
+    };
+  }
+
+  async decideRefundRequest(
+    id: string,
+    dto: { action: 'approve' | 'reject'; note?: string },
+    user: UserInfo,
+  ) {
+    if (!dto?.action || !['approve', 'reject'].includes(dto.action)) {
+      throw new BadRequestException('Hành động không hợp lệ');
+    }
+
+    if (user.role === 'employee') {
+      const emp = await this.prisma.extended.employee.findUnique({
+        where: { id: user.userID },
+        select: { id: true, department: true, permissions: true },
+      });
+      const isCoordinator =
+        this.hasEmployeeOrderPerm(emp, 'confirm') ||
+        this.hasEmployeeOrderPerm(emp, 'dispatch');
+      if (!isCoordinator) {
+        throw new ForbiddenException(
+          'Chỉ nhân viên thuộc Bộ phận Điều phối & Liên kết Vendor mới có quyền duyệt yêu cầu hoàn tiền / hủy đơn',
+        );
+      }
+    }
+
+    const actorData: { adminId?: string; employeeId?: string } =
+      user.role === 'admin'
+        ? { adminId: user.userID }
+        : { employeeId: user.userID };
+
+    const updated = await this.prisma.extendedTransaction(
+      async (tx) => {
+        const current = await tx.order.findUnique({
+          where: { id },
+          include: orderInclude,
+        });
+        if (!current) {
+          throw new NotFoundException('Đơn hàng không tồn tại');
+        }
+
+        if (user.role === 'employee') {
+          const handlingCoordinatorId = this.findHandlingCoordinatorId(current);
+          const isAssignedToMe =
+            current.assignedEmployeeId === user.userID ||
+            handlingCoordinatorId === user.userID;
+          if (!isAssignedToMe) {
+            throw new ForbiddenException(
+              'Bạn không có quyền xét duyệt yêu cầu hoàn tiền của đơn hàng do điều phối viên khác phụ trách',
+            );
+          }
+        }
+
+        const req = this.extractCancelRefundRequest(current.statusHistory);
+        if (!req || req.status !== 'pending') {
+          throw new BadRequestException(
+            'Đơn hàng không có yêu cầu hủy / hoàn tiền nào đang chờ duyệt',
+          );
+        }
+
+        if (dto.action === 'approve') {
+          if (req.type === 'cancel_refund') {
+            if (
+              current.status !== OrderStatus.pending &&
+              current.status !== OrderStatus.confirmed &&
+              current.status !== OrderStatus.processing
+            ) {
+              throw new BadRequestException(
+                'Đơn hàng đã chuyển sang trạng thái vận chuyển hoặc hoàn tất, không thể duyệt hủy trước giao hàng',
+              );
+            }
+
+            const claimed = await tx.order.updateMany({
+              where: { id, status: current.status },
+              data: { status: OrderStatus.cancelled, cancelledAt: new Date() },
+            });
+            if (!claimed.count) {
+              throw new ConflictException(
+                'Đơn hàng vừa thay đổi trạng thái, vui lòng tải lại và thử lại',
+              );
+            }
+
+            if (current.payment) {
+              const paidClaim = await tx.payment.updateMany({
+                where: { orderId: id, status: PaymentStatus.paid },
+                data: { status: PaymentStatus.refunded },
+              });
+              if (
+                !paidClaim.count &&
+                current.payment.status === PaymentStatus.paid
+              ) {
+                throw new ConflictException(
+                  'Yêu cầu hoàn tiền đã được xử lý bởi phiên làm việc khác',
+                );
+              }
+            }
+
+            const cancelledParcels = new Set(
+              current.vendorOrders
+                .filter(
+                  (parcel) => parcel.status === VendorOrderStatus.cancelled,
+                )
+                .map((parcel) => parcel.id),
+            );
+            for (const detail of current.details.filter(
+              (detail) =>
+                !detail.vendorOrderId ||
+                !cancelledParcels.has(detail.vendorOrderId),
+            )) {
+              await tx.productVariant.update({
+                where: { id: detail.productVariantId },
+                data: { stock: { increment: detail.quantity } },
+              });
+            }
+
+            const usages = current.voucherDetails.filter(
+              (detail) => !detail.reversedAt,
+            );
+            for (const usage of usages) {
+              await tx.voucherDetail.update({
+                where: { id: usage.id },
+                data: { reversedAt: new Date() },
+              });
+              await tx.voucher.updateMany({
+                where: { id: usage.voucherId, usedQuantity: { gt: 0 } },
+                data: { usedQuantity: { decrement: 1 } },
+              });
+            }
+
+            await tx.vendorOrder.updateMany({
+              where: { orderId: id, status: { not: 'delivered' } },
+              data: { status: 'cancelled' },
+            });
+
+            await tx.shipment.updateMany({
+              where: { orderId: id, status: { not: ShipmentStatus.delivered } },
+              data: {
+                status: ShipmentStatus.returned,
+                failedReason:
+                  dto.note || 'Điều phối viên chấp thuận hủy đơn & hoàn tiền',
+                notes:
+                  dto.note || 'Điều phối viên chấp thuận hủy đơn & hoàn tiền',
+              },
+            });
+
+            await tx.orderStatusHistory.create({
+              data: {
+                orderId: id,
+                ...actorData,
+                fromStatus: current.status,
+                toStatus: OrderStatus.cancelled,
+                note: `[CHẤP NHẬN HỦY & HOÀN TIỀN] ${dto.note?.trim() || 'Nhân viên điều phối đã chấp thuận hủy đơn và hoàn trả tiền cho khách hàng'}`,
+              },
+            });
+          } else if (
+            req.type === 'refund' &&
+            current.status === OrderStatus.completed
+          ) {
+            if (
+              !current.payment ||
+              current.payment.status !== PaymentStatus.paid
+            ) {
+              throw new ConflictException(
+                'Đơn hàng này đã được hoàn tiền hoặc chưa ghi nhận thanh toán',
+              );
+            }
+            const paidClaim = await tx.payment.updateMany({
+              where: { orderId: id, status: PaymentStatus.paid },
+              data: { status: PaymentStatus.refunded },
+            });
+            if (!paidClaim.count) {
+              throw new ConflictException(
+                'Yêu cầu hoàn tiền đã được xử lý bởi phiên làm việc khác',
+              );
+            }
+
+            await tx.orderStatusHistory.create({
+              data: {
+                orderId: id,
+                ...actorData,
+                fromStatus: current.status,
+                toStatus: current.status,
+                note: `[CHẤP NHẬN HOÀN TIỀN] ${dto.note?.trim() || 'Nhân viên điều phối đã chấp thuận hoàn tiền cho khách hàng'}`,
+              },
+            });
+          } else {
+            throw new BadRequestException(
+              'Trạng thái đơn hàng hiện tại không hợp lệ để phê duyệt hoàn tiền',
+            );
+          }
+        } else {
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId: id,
+              ...actorData,
+              fromStatus: current.status,
+              toStatus: current.status,
+              note: `[TỪ CHỐI YÊU CẦU HOÀN TIỀN] ${dto.note?.trim() || 'Yêu cầu chưa đáp ứng điều kiện hoàn tiền'}`,
+            },
+          });
+        }
+
+        return tx.order.findUniqueOrThrow({
+          where: { id },
+          include: orderInclude,
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+
+    if (this.notifications && updated.clientId) {
+      const isApproved = dto.action === 'approve';
+      await this.notifications.notifyOrderUpdates([
+        {
+          clientId: updated.clientId,
+          title: isApproved
+            ? `Đã hoàn tiền đơn #${updated.orderCode}`
+            : `Từ chối yêu cầu hoàn tiền đơn #${updated.orderCode}`,
+          content: isApproved
+            ? `Yêu cầu hoàn tiền cho đơn hàng #${updated.orderCode} đã được phê duyệt.`
+            : `Yêu cầu hoàn tiền đơn #${updated.orderCode} bị từ chối${dto.note?.trim() ? `: "${dto.note.trim()}"` : '.'}`,
+          data: {
+            orderId: updated.id,
+            orderCode: updated.orderCode,
+            status: updated.status,
+            event: isApproved ? 'refund_approved' : 'refund_rejected',
+          },
+        },
+      ]);
+    }
+
+    this.emitOrder(updated, 'order:updated');
+    return updated;
+  }
+
   async deliverOrderCompletedSurveys(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -2652,7 +3281,8 @@ export class OrdersService {
     tx?: Prisma.TransactionClient,
     excludeEmployeeId?: string,
   ) {
-    const client = tx || (this.prisma.extended as unknown as Prisma.TransactionClient);
+    const client =
+      tx || (this.prisma.extended as unknown as Prisma.TransactionClient);
     const candidates = await client.employee.findMany({
       where: {
         status: 'active',
@@ -2822,7 +3452,8 @@ export class OrdersService {
     const details =
       hasMultiVendorOrders && myVendorOrderIds.size > 0
         ? (order.details || []).filter(
-            (d: any) => !d.vendorOrderId || myVendorOrderIds.has(d.vendorOrderId),
+            (d: any) =>
+              !d.vendorOrderId || myVendorOrderIds.has(d.vendorOrderId),
           )
         : order.details;
 
@@ -2985,7 +3616,9 @@ export class OrdersService {
         where: { id },
         include: orderInclude,
       });
-      const siblingIds = targetOrders.map((t) => t.id).filter((sid) => sid !== id);
+      const siblingIds = targetOrders
+        .map((t) => t.id)
+        .filter((sid) => sid !== id);
       const updatedSiblings =
         siblingIds.length > 0 && typeof tx.order.findMany === 'function'
           ? await tx.order.findMany({
@@ -3159,14 +3792,28 @@ export class OrdersService {
         shipment,
         bestEmp: pickNextShipperFromPool(shipperPool),
       }))
-      .filter((item): item is { shipment: (typeof unassignedShipments)[number]; bestEmp: NonNullable<ReturnType<typeof pickNextShipperFromPool>> } => Boolean(item.bestEmp));
+      .filter(
+        (
+          item,
+        ): item is {
+          shipment: (typeof unassignedShipments)[number];
+          bestEmp: NonNullable<ReturnType<typeof pickNextShipperFromPool>>;
+        } => Boolean(item.bestEmp),
+      );
 
     const orderAssignments = ordersWithoutShipment
       .map((order) => ({
         order,
         bestEmp: pickNextShipperFromPool(shipperPool),
       }))
-      .filter((item): item is { order: (typeof ordersWithoutShipment)[number]; bestEmp: NonNullable<ReturnType<typeof pickNextShipperFromPool>> } => Boolean(item.bestEmp));
+      .filter(
+        (
+          item,
+        ): item is {
+          order: (typeof ordersWithoutShipment)[number];
+          bestEmp: NonNullable<ReturnType<typeof pickNextShipperFromPool>>;
+        } => Boolean(item.bestEmp),
+      );
 
     const CHUNK_SIZE = 50;
     for (let i = 0; i < shipmentAssignments.length; i += CHUNK_SIZE) {
@@ -3290,6 +3937,18 @@ export class OrdersService {
 
       if (order.assignedEmployeeId === user.userID) return;
 
+      if (emp?.department?.includes(DEPARTMENT_KEYWORDS.EXCEPTION)) {
+        const assignedInHistory = (order.statusHistory || []).some(
+          (h: any) =>
+            h.employeeId === user.userID &&
+            typeof h.note === 'string' &&
+            (h.note.startsWith('[Chuyển Ban Xử lý Sự cố]') ||
+              h.note.startsWith('[Sự cố vận đơn]') ||
+              h.note.startsWith('[Chỉ định Xử lý Sự cố]')),
+        );
+        if (assignedInHistory) return;
+      }
+
       throw new ForbiddenException(
         'Bạn chỉ được xem và xử lý đơn hàng được phân công cho mình',
       );
@@ -3340,7 +3999,14 @@ export class OrdersService {
           const product = item.productVariant?.productColor?.product;
           return product ? ([product.id, product] as const) : null;
         })
-        .filter((entry): entry is readonly [string, { id: string; vendorId: string | null }] => Boolean(entry)),
+        .filter(
+          (
+            entry,
+          ): entry is readonly [
+            string,
+            { id: string; vendorId: string | null },
+          ] => Boolean(entry),
+        ),
     ).values()) {
       if (product.id)
         this.realtime.emitProductUpdated(product.id, product.vendorId);

@@ -1,7 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException} from '@nestjs/common';
+  NotFoundException,
+} from '@nestjs/common';
 import { ProductStatus } from '@prisma/client';
 
 import { PrismaService } from 'src/common/prisma/prisma.service';
@@ -45,7 +46,8 @@ export class CartService {
       where: { clientId },
       create: { clientId },
       update: { deletedAt: null },
-      include: cartInclude});
+      include: cartInclude,
+    });
     return this.format(cart);
   }
 
@@ -55,12 +57,16 @@ export class CartService {
       where: { clientId },
       create: { clientId },
       update: { deletedAt: null },
-      select: { id: true }});
+      select: { id: true },
+    });
     const current = await this.prisma.extended.cartItem.findUnique({
       where: {
         cartId_productVariantId: {
           cartId: cart.id,
-          productVariantId: dto.productVariantId}}});
+          productVariantId: dto.productVariantId,
+        },
+      },
+    });
 
     if (current && current.deletedAt === null) {
       const nextQty = current.quantity + dto.quantity;
@@ -103,7 +109,8 @@ export class CartService {
     }
     await this.prisma.extended.cartItem.update({
       where: { id: item.id },
-      data: { quantity }});
+      data: { quantity },
+    });
     return this.get(clientId);
   }
 
@@ -117,7 +124,9 @@ export class CartService {
   }
 
   async clear(clientId: string) {
-    const cart = await this.prisma.extended.cart.findUnique({ where: { clientId } });
+    const cart = await this.prisma.extended.cart.findUnique({
+      where: { clientId },
+    });
     if (cart && !cart.deletedAt) {
       await this.prisma.extended.cartItem.updateMany({
         where: { cartId: cart.id, deletedAt: null },
@@ -135,7 +144,24 @@ export class CartService {
           deletedAt: null,
           productColor: {
             deletedAt: null,
-            product: { deletedAt: null, status: ProductStatus.active }}}})
+            product: {
+              deletedAt: null,
+              status: ProductStatus.active,
+              category: { deletedAt: null },
+              OR: [
+                { vendorId: null },
+                {
+                  vendor: {
+                    deletedAt: null,
+                    status: 'active',
+                    approvalStatus: 'approved',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      })
       .then((variant) => {
         if (!variant)
           throw new NotFoundException('Biến thể sản phẩm không tồn tại');
@@ -176,6 +202,7 @@ export class CartService {
     return {
       ...cart,
       totalQuantity: cart.items.reduce((sum, item) => sum + item.quantity, 0),
-      subtotalAmount: subtotal.toFixed(2)};
+      subtotalAmount: subtotal.toFixed(2),
+    };
   }
 }

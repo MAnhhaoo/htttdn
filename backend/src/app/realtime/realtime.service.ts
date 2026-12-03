@@ -37,7 +37,9 @@ export class RealtimeService {
   }
 
   emitCategoryUpdated(categoryId?: string) {
-    this.server?.to(['catalog', 'admins', 'vendors']).emit('category:updated', { categoryId });
+    this.server
+      ?.to(['catalog', 'admins', 'vendors'])
+      .emit('category:updated', { categoryId });
   }
 
   disconnectUser(userId: string) {

@@ -17,7 +17,10 @@ import type { UserInfo as ClientInfo } from '../../common/decorators/user.decora
 
 import { ClientsService } from './clients.service';
 
-import { UpdateClientProfileDto, UpdateClientDto } from './dto/update-client.dto';
+import {
+  UpdateClientProfileDto,
+  UpdateClientDto,
+} from './dto/update-client.dto';
 
 import { GetClientsPaginationDto } from './dto/get-client.dto';
 

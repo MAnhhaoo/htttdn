@@ -5,7 +5,7 @@
  */
 import { faker } from '../utils/faker';
 import { buildInsert, sqlSection } from '../utils/sqlBuilder';
-import type { GeneratedOrder } from './orders.generator';
+import type { GeneratedOrder, GeneratedPayment } from './orders.generator';
 import type { GeneratedVoucher } from './vouchers.generator';
 
 export interface GeneratedOrderVoucherDetail {
@@ -23,8 +23,10 @@ export interface GeneratedOrderVoucherDetail {
 export function generateOrderVoucherDetails(
   orders: GeneratedOrder[],
   vouchers: GeneratedVoucher[],
+  payments?: GeneratedPayment[],
 ) {
   const data: GeneratedOrderVoucherDetail[] = [];
+  const paymentByOrderId = new Map((payments || []).map((p) => [p.orderId, p]));
 
   // Only active vouchers can be applied
   const activeVouchers = vouchers.filter((v) => v.status === 'active');
@@ -61,6 +63,12 @@ export function generateOrderVoucherDetails(
       discountAmount = voucher.discountValue;
     }
     discountAmount = Math.min(discountAmount, order.subtotalAmount);
+    order.discountAmount = discountAmount;
+    order.totalAmount = Math.max(0, order.subtotalAmount - discountAmount + order.shippingFee);
+    const linkedPayment = paymentByOrderId.get(order.id);
+    if (linkedPayment) {
+      linkedPayment.amount = order.totalAmount;
+    }
 
     const isCancelled = order.status === 'cancelled';
     data.push({

@@ -9,7 +9,6 @@ import {
   Query,
 } from '@nestjs/common';
 
-
 import { User } from 'src/common/decorators/user.decorator';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { Roles } from 'src/common/guards/access-control/roles.decorator';
@@ -18,7 +17,9 @@ import { PaymentsService } from './payments.service';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
-class DemoPaymentDto extends createZodDto(z.object({ success: z.boolean() }).strict()) {}
+class DemoPaymentDto extends createZodDto(
+  z.object({ success: z.boolean() }).strict(),
+) {}
 
 @Controller('payments')
 export class PaymentsController {

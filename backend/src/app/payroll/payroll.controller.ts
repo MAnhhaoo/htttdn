@@ -61,14 +61,22 @@ export class PayrollController {
   recordAttendance(@Body() dto: RecordAttendanceDto, @User() user: UserInfo) {
     if (user?.role === 'employee') {
       if (dto.employeeId && dto.employeeId !== user.userID) {
-        throw new ForbiddenException('Nhân viên không được chấm công hộ người khác');
+        throw new ForbiddenException(
+          'Nhân viên không được chấm công hộ người khác',
+        );
       }
-      return this.payrollService.recordAttendance({ ...dto, employeeId: user.userID });
+      return this.payrollService.recordAttendance({
+        ...dto,
+        employeeId: user.userID,
+      });
     }
     if (!dto.employeeId) {
       throw new BadRequestException('Thiếu employeeId');
     }
-    return this.payrollService.recordAttendance({ ...dto, employeeId: dto.employeeId });
+    return this.payrollService.recordAttendance({
+      ...dto,
+      employeeId: dto.employeeId,
+    });
   }
 
   @Get('attendance')
@@ -79,7 +87,8 @@ export class PayrollController {
     @Query('year') year?: number,
     @User() user?: UserInfo,
   ) {
-    const targetEmployeeId = user?.role === 'employee' ? user.userID : employeeId;
+    const targetEmployeeId =
+      user?.role === 'employee' ? user.userID : employeeId;
     return this.payrollService.listAttendance(targetEmployeeId, month, year);
   }
 }

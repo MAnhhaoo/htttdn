@@ -80,7 +80,9 @@ export class NotificationsService {
     const validItems = items.filter(
       (item) =>
         Boolean(item.title) &&
-        Boolean(item.clientId || item.vendorId || item.employeeId || item.adminId),
+        Boolean(
+          item.clientId || item.vendorId || item.employeeId || item.adminId,
+        ),
     );
     if (!validItems.length) return;
 
@@ -110,22 +112,42 @@ export class NotificationsService {
         };
         if (item.clientId && !notifiedUsers.has(item.clientId)) {
           notifiedUsers.add(item.clientId);
-          this.realtime.emitToUser(item.clientId, 'notification:created', payload);
+          this.realtime.emitToUser(
+            item.clientId,
+            'notification:created',
+            payload,
+          );
         }
         if (item.employeeId && !notifiedUsers.has(item.employeeId)) {
           notifiedUsers.add(item.employeeId);
-          this.realtime.emitToUser(item.employeeId, 'notification:created', payload);
+          this.realtime.emitToUser(
+            item.employeeId,
+            'notification:created',
+            payload,
+          );
         }
         if (item.vendorId && !notifiedVendors.has(item.vendorId)) {
           notifiedVendors.add(item.vendorId);
-          this.realtime.emitToVendor(item.vendorId, 'notification:created', payload);
-          this.realtime.emitToUser(item.vendorId, 'notification:created', payload);
+          this.realtime.emitToVendor(
+            item.vendorId,
+            'notification:created',
+            payload,
+          );
+          this.realtime.emitToUser(
+            item.vendorId,
+            'notification:created',
+            payload,
+          );
         }
         if (item.adminId) {
           shouldEmitAdmins = true;
           if (!notifiedUsers.has(item.adminId)) {
             notifiedUsers.add(item.adminId);
-            this.realtime.emitToUser(item.adminId, 'notification:created', payload);
+            this.realtime.emitToUser(
+              item.adminId,
+              'notification:created',
+              payload,
+            );
           }
         }
       }
@@ -205,9 +227,10 @@ export class NotificationsService {
     if (!changed.count) {
       throw new NotFoundException('Thông báo không tồn tại');
     }
-    const notification = await this.prisma.extended.notification.findUniqueOrThrow({
-      where: { id },
-    });
+    const notification =
+      await this.prisma.extended.notification.findUniqueOrThrow({
+        where: { id },
+      });
     this.emitUpdatedToRecipient(user, { id });
     return notification;
   }

@@ -13,7 +13,7 @@ describe('ProductService', () => {
   const productDelegate = {
     count: jest.fn(),
     findMany: jest.fn(),
-    findFirst: jest.fn()
+    findFirst: jest.fn(),
   };
 
   const service = new ProductService(
@@ -38,7 +38,7 @@ describe('ProductService', () => {
     category: {
       id: '88888888-8888-4888-8888-888888888888',
       name: 'Shoes',
-      slug: 'shoes'
+      slug: 'shoes',
     },
     colors: [
       {
@@ -58,7 +58,7 @@ describe('ProductService', () => {
             price: new Prisma.Decimal('150.50'),
             createdAt: new Date('2026-01-01T00:00:00.000Z'),
             updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            deletedAt: null
+            deletedAt: null,
           },
           {
             id: '66666666-6666-4666-8666-666666666666',
@@ -68,11 +68,11 @@ describe('ProductService', () => {
             price: new Prisma.Decimal('200'),
             createdAt: new Date('2026-01-01T00:00:00.000Z'),
             updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-            deletedAt: null
+            deletedAt: null,
           },
-        ]
+        ],
       },
-    ]
+    ],
   };
 
   beforeEach(() => {
@@ -85,7 +85,7 @@ describe('ProductService', () => {
   it('returns only active public products with catalog summary fields', async () => {
     const result = await service.getProducts({
       page: 1,
-      itemPerPage: 10
+      itemPerPage: 10,
     });
 
     expect(productDelegate.findMany).toHaveBeenCalledWith(
@@ -93,15 +93,15 @@ describe('ProductService', () => {
         where: {
           deletedAt: null,
           status: ProductStatus.active,
-          category: { deletedAt: null }
-        }
+          category: { deletedAt: null },
+        },
       }),
     );
     expect(result.list[0]).toMatchObject({
       thumbnail: '/uploads/products/sneaker.webp',
       minPrice: '150.5',
       maxPrice: '200',
-      totalStock: 5
+      totalStock: 5,
     });
   });
 
@@ -116,8 +116,8 @@ describe('ProductService', () => {
         where: {
           deletedAt: null,
           vendorId: product.vendorId,
-          status: ProductStatus.inactive
-        }
+          status: ProductStatus.inactive,
+        },
       }),
     );
   });
@@ -131,8 +131,8 @@ describe('ProductService', () => {
           id: product.id,
           deletedAt: null,
           status: ProductStatus.active,
-          category: { deletedAt: null }
-        }
+          category: { deletedAt: null },
+        },
       }),
     );
 
@@ -145,9 +145,9 @@ describe('ProductService', () => {
   it('keeps sales from historical variants in the best-seller total', async () => {
     const db = {
       extended: {
-        $queryRaw: jest.fn().mockResolvedValue([
-          { productId: product.id, soldQty: 5 },
-        ]),
+        $queryRaw: jest
+          .fn()
+          .mockResolvedValue([{ productId: product.id, soldQty: 5 }]),
         product: { findMany: jest.fn().mockResolvedValue([product]) },
       },
     };
@@ -173,7 +173,9 @@ describe('ProductService â€“ ownership and shared rules', () => {
 
   function setup() {
     const tx = {
-      product: { update: jest.fn().mockResolvedValue({ id: productId, vendorId }) },
+      product: {
+        update: jest.fn().mockResolvedValue({ id: productId, vendorId }),
+      },
       productColor: {
         findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn(),
@@ -186,10 +188,14 @@ describe('ProductService â€“ ownership and shared rules', () => {
         create: jest.fn(),
       },
     };
-    const productDelegate = { findFirst: jest.fn().mockResolvedValue({ id: productId }) };
+    const productDelegate = {
+      findFirst: jest.fn().mockResolvedValue({ id: productId }),
+    };
     const prisma = {
       extended: { product: productDelegate },
-      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
     };
     Object.assign(prisma, { extendedTransaction: prisma.$transaction });
     const realtime = { emitProductUpdated: jest.fn() };
@@ -209,7 +215,11 @@ describe('ProductService â€“ ownership and shared rules', () => {
     await expect(
       service.updateProduct(
         productId,
-        { colors: [{ id: otherColorId, color: 'Red', imageUrls: [], variants: [] }] },
+        {
+          colors: [
+            { id: otherColorId, color: 'Red', imageUrls: [], variants: [] },
+          ],
+        },
         vendorId,
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -280,7 +290,12 @@ describe('ProductService â€“ ownership and shared rules', () => {
       productId,
       {
         colors: [
-          { id: 'own-color', color: 'Red', imageUrls: [], variants: [{ size: 'S', price: 10, stock: 2 }] },
+          {
+            id: 'own-color',
+            color: 'Red',
+            imageUrls: [],
+            variants: [{ size: 'S', price: 10, stock: 2 }],
+          },
         ],
       },
       vendorId,
@@ -295,7 +310,10 @@ describe('ProductService â€“ ownership and shared rules', () => {
 
   it('runs the whole update in one transaction and rejects too many images', async () => {
     const { service, tx } = setup();
-    const images = Array.from({ length: 21 }, (_, index) => `/uploads/products/${index}.png`);
+    const images = Array.from(
+      { length: 21 },
+      (_, index) => `/uploads/products/${index}.png`,
+    );
 
     await expect(
       service.updateProduct(
@@ -311,7 +329,10 @@ describe('ProductService â€“ ownership and shared rules', () => {
   it('lets the public list filter categories by UUID', async () => {
     const { service, productDelegate } = setup();
     const categoryId = '88888888-8888-4888-8888-888888888888';
-    const delegate = { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) };
+    const delegate = {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    };
     const prisma = { extended: { product: delegate } };
     const listService = new ProductService(
       prisma as unknown as PrismaService,
@@ -321,7 +342,11 @@ describe('ProductService â€“ ownership and shared rules', () => {
       { emitProductUpdated: jest.fn() } as unknown as RealtimeService,
     );
 
-    await listService.getProducts({ page: 1, itemPerPage: 10, category: categoryId });
+    await listService.getProducts({
+      page: 1,
+      itemPerPage: 10,
+      category: categoryId,
+    });
 
     for (const call of delegate.findMany.mock.calls) {
       expect(call[0].where.category).toEqual({
@@ -346,8 +371,16 @@ describe('ProductService â€“ ownership and shared rules', () => {
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
       deletedAt: null,
-      category: { id: '88888888-8888-4888-8888-888888888888', name: 'Shoes', slug: 'shoes' },
-      vendor: { id: '11111111-1111-4111-8111-111111111111', storeName: 'Shop A', address: 'Quận 1, TP. Hồ Chí Minh' },
+      category: {
+        id: '88888888-8888-4888-8888-888888888888',
+        name: 'Shoes',
+        slug: 'shoes',
+      },
+      vendor: {
+        id: '11111111-1111-4111-8111-111111111111',
+        storeName: 'Shop A',
+        address: 'Quận 1, TP. Hồ Chí Minh',
+      },
       colors: [
         {
           id: '44444444-4444-4444-8444-444444444444',
@@ -378,9 +411,13 @@ describe('ProductService â€“ ownership and shared rules', () => {
       findMany: jest.fn().mockResolvedValue([sampleProduct]),
       findFirst: jest.fn().mockResolvedValue(sampleProduct),
     };
-    const queryRaw = jest.fn().mockResolvedValue([{ productId: prodId, soldQuantity: 42n }]);
+    const queryRaw = jest
+      .fn()
+      .mockResolvedValue([{ productId: prodId, soldQuantity: 42n }]);
     const enrichedService = new ProductService(
-      { extended: { product: delegate, $queryRaw: queryRaw } } as unknown as PrismaService,
+      {
+        extended: { product: delegate, $queryRaw: queryRaw },
+      } as unknown as PrismaService,
       new PaginationUtilService(),
       new QueryUtilService(),
       new StringUtilService(),
@@ -399,18 +436,23 @@ describe('ProductService â€“ ownership and shared rules', () => {
     expect(sqlText).toContain(`'cancelled'::"OrderStatus"`);
 
     queryRaw.mockRejectedValueOnce(new Error('DB transient failure'));
-    const fallbackList = await enrichedService.getProducts({ page: 1, itemPerPage: 10 });
+    const fallbackList = await enrichedService.getProducts({
+      page: 1,
+      itemPerPage: 10,
+    });
     expect(fallbackList.list).toHaveLength(1);
     expect(fallbackList.list[0].soldQuantity).toBe(0);
   });
 
   it('soft-deletes vendor product (hidden on UI, preserved in database) and frees its slug', async () => {
     const deleteMock = jest.fn();
-    const updateMock = jest.fn().mockImplementation(async ({ data }) => ({
-      id: productId,
-      vendorId,
-      ...data,
-    }));
+    const updateMock = jest.fn().mockImplementation(({ data }) =>
+      Promise.resolve({
+        id: productId,
+        vendorId,
+        ...data,
+      }),
+    );
     const findFirstMock = jest.fn().mockResolvedValue({
       id: productId,
       slug: 'xit-khoang-aspasia',
@@ -433,7 +475,11 @@ describe('ProductService â€“ ownership and shared rules', () => {
       realtimeMock as unknown as RealtimeService,
     );
 
-    const deleted = await softDeleteService.deleteProduct(productId, vendorId, false);
+    const deleted = await softDeleteService.deleteProduct(
+      productId,
+      vendorId,
+      false,
+    );
 
     expect(findFirstMock).toHaveBeenCalledWith({
       where: { id: productId, vendorId, deletedAt: null },
@@ -450,7 +496,10 @@ describe('ProductService â€“ ownership and shared rules', () => {
     });
     expect(deleted.deletedAt).toBeInstanceOf(Date);
     expect(deleted.status).toBe(ProductStatus.inactive);
-    expect(realtimeMock.emitProductUpdated).toHaveBeenCalledWith(productId, vendorId);
+    expect(realtimeMock.emitProductUpdated).toHaveBeenCalledWith(
+      productId,
+      vendorId,
+    );
   });
 
   it('soft-deletes removed colors and variants in syncColors without physical deletion', async () => {
@@ -462,8 +511,18 @@ describe('ProductService â€“ ownership and shared rules', () => {
         color: 'Black',
         deletedAt: null,
         variants: [
-          { id: 'kept-var', productColorId: 'kept-color', size: 'S', deletedAt: null },
-          { id: 'removed-var', productColorId: 'kept-color', size: 'M', deletedAt: null },
+          {
+            id: 'kept-var',
+            productColorId: 'kept-color',
+            size: 'S',
+            deletedAt: null,
+          },
+          {
+            id: 'removed-var',
+            productColorId: 'kept-color',
+            size: 'M',
+            deletedAt: null,
+          },
         ],
       },
       {
@@ -472,7 +531,12 @@ describe('ProductService â€“ ownership and shared rules', () => {
         color: 'White',
         deletedAt: null,
         variants: [
-          { id: 'removed-color-var', productColorId: 'removed-color', size: 'L', deletedAt: null },
+          {
+            id: 'removed-color-var',
+            productColorId: 'removed-color',
+            size: 'L',
+            deletedAt: null,
+          },
         ],
       },
     ]);
@@ -509,7 +573,12 @@ describe('ProductService â€“ ownership and shared rules', () => {
   it('soft-deletes and restores product favorites while preserving rows', async () => {
     const clientId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     const favoriteDelegate = {
-      upsert: jest.fn().mockResolvedValue({ id: 'fav-1', clientId, productId, deletedAt: null }),
+      upsert: jest.fn().mockResolvedValue({
+        id: 'fav-1',
+        clientId,
+        productId,
+        deletedAt: null,
+      }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),

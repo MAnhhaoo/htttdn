@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
 
@@ -25,6 +25,7 @@ export function ToastProvider({ children }) {
     () => ({
       success: (msg, duration) => showToast(msg, 'success', duration),
       error: (msg, duration) => showToast(msg, 'error', duration),
+      warning: (msg, duration) => showToast(msg, 'warning', duration),
       info: (msg, duration) => showToast(msg, 'info', duration),
     }),
     [showToast],
@@ -40,7 +41,14 @@ export function ToastProvider({ children }) {
           {toasts.map((item) => {
             const isSuccess = item.type === 'success';
             const isError = item.type === 'error';
-            const Icon = isSuccess ? CheckCircle2 : isError ? AlertCircle : Info;
+            const isWarning = item.type === 'warning';
+            const Icon = isSuccess
+              ? CheckCircle2
+              : isError
+                ? AlertCircle
+                : isWarning
+                  ? AlertTriangle
+                  : Info;
             return (
               <div
                 key={item.id}
@@ -49,7 +57,9 @@ export function ToastProvider({ children }) {
                     ? 'bg-emerald-50 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
                     : isError
                       ? 'bg-rose-50 dark:bg-rose-950/90 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                      : isWarning
+                        ? 'bg-amber-50 dark:bg-amber-950/90 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0 mt-0.5" />
@@ -78,6 +88,7 @@ export function useToast() {
       toast: {
         success: (msg) => console.info('[Toast:success]', msg),
         error: (msg) => console.error('[Toast:error]', msg),
+        warning: (msg) => console.warn('[Toast:warning]', msg),
         info: (msg) => console.info('[Toast:info]', msg),
       },
     };

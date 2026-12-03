@@ -5,7 +5,8 @@ import {
   SurveyResponseStatus,
   SurveyScope,
   SurveyStatus,
-  SurveyTriggerType} from '@prisma/client';
+  SurveyTriggerType,
+} from '@prisma/client';
 
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
@@ -19,7 +20,10 @@ describe('SurveysService', () => {
   const optionOneId = '55555555-5555-4555-8555-555555555555';
   const optionTwoId = '66666666-6666-4666-8666-666666666666';
 
-  const user = (userID: string, role: 'admin' | 'client' | 'vendor'): UserInfo => ({
+  const user = (
+    userID: string,
+    role: 'admin' | 'client' | 'vendor',
+  ): UserInfo => ({
     userID,
     userEmail: `${role}@example.com`,
     fullName: role,
@@ -27,7 +31,8 @@ describe('SurveysService', () => {
     avatar: null,
     gender: null,
     address: null,
-    role});
+    role,
+  });
 
   const managementSurvey = (createdById = vendorId) => ({
     id: surveyId,
@@ -47,12 +52,14 @@ describe('SurveysService', () => {
     deletedAt: null,
     createdBy: { id: createdById, fullName: 'Vendor', role: 'vendor' as any },
     questions: [],
-    _count: { responses: 0 }});
+    _count: { responses: 0 },
+  });
 
   it('creates a vendor survey as draft and assigns ownership from JWT', async () => {
     const create = jest.fn().mockResolvedValue(managementSurvey());
     const service = new SurveysService({
-      extended: { survey: { create } }} as unknown as PrismaService);
+      extended: { survey: { create } },
+    } as unknown as PrismaService);
 
     await service.create(
       {
@@ -64,8 +71,10 @@ describe('SurveysService', () => {
             type: SurveyQuestionType.rating,
             required: true,
             position: 0,
-            options: []},
-        ]},
+            options: [],
+          },
+        ],
+      },
       user(vendorId, 'vendor'),
     );
 
@@ -78,14 +87,19 @@ describe('SurveysService', () => {
             create: [
               expect.objectContaining({
                 type: SurveyQuestionType.rating,
-                required: true}),
-            ]}})}),
+                required: true,
+              }),
+            ],
+          },
+        }),
+      }),
     );
   });
 
   it('does not let another vendor edit survey content they did not create', async () => {
     const prisma = {
-      survey: { findFirst: jest.fn().mockResolvedValue(managementSurvey()) }};
+      survey: { findFirst: jest.fn().mockResolvedValue(managementSurvey()) },
+    };
     Object.assign(prisma, { extended: prisma });
     const service = new SurveysService(prisma as unknown as PrismaService);
 
@@ -119,22 +133,32 @@ describe('SurveysService', () => {
                 options: [
                   { id: optionOneId, content: 'Đen', position: 0 },
                   { id: optionTwoId, content: 'Trắng', position: 1 },
-                ]},
-            ]}}),
-        update: jest.fn().mockResolvedValue({ id: 'response-id' })},
-      notification: { updateMany: jest.fn() }};
+                ],
+              },
+            ],
+          },
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'response-id' }),
+      },
+      notification: { updateMany: jest.fn() },
+    };
     const prisma = {
       $transaction: jest.fn(
         (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
-      )};
-    Object.assign(prisma, { extended: prisma, extendedTransaction: prisma.$transaction });
+      ),
+    };
+    Object.assign(prisma, {
+      extended: prisma,
+      extendedTransaction: prisma.$transaction,
+    });
     const service = new SurveysService(prisma as unknown as PrismaService);
 
     await service.submitResponse(
       '77777777-7777-4777-8777-777777777777',
       customerId,
       {
-        answers: [{ questionId, optionIds: [optionOneId, optionTwoId] }]},
+        answers: [{ questionId, optionIds: [optionOneId, optionTwoId] }],
+      },
     );
 
     expect(tx.surveyResponse.update).toHaveBeenCalledWith(
@@ -146,7 +170,11 @@ describe('SurveysService', () => {
               data: [
                 { questionId, optionId: optionOneId },
                 { questionId, optionId: optionTwoId },
-              ]}}})}),
+              ],
+            },
+          },
+        }),
+      }),
     );
   });
 
@@ -168,15 +196,24 @@ describe('SurveysService', () => {
                 type: SurveyQuestionType.text,
                 required: true,
                 position: 0,
-                options: []},
-            ]}}),
-        update: jest.fn()},
-      notification: { updateMany: jest.fn() }};
+                options: [],
+              },
+            ],
+          },
+        }),
+        update: jest.fn(),
+      },
+      notification: { updateMany: jest.fn() },
+    };
     const prisma = {
       $transaction: jest.fn(
         (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
-      )};
-    Object.assign(prisma, { extended: prisma, extendedTransaction: prisma.$transaction });
+      ),
+    };
+    Object.assign(prisma, {
+      extended: prisma,
+      extendedTransaction: prisma.$transaction,
+    });
     const service = new SurveysService(prisma as unknown as PrismaService);
 
     await expect(

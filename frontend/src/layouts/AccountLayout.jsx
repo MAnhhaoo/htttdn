@@ -1,10 +1,11 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { User, ShoppingBag, Heart, ClipboardList, Sparkles } from 'lucide-react';
+import { User, ShoppingBag, Heart, ClipboardList, Sparkles, TicketPercent } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 const ACCOUNT_TABS = [
   { to: '/profile', label: 'Hồ sơ & Địa chỉ', icon: User, end: true },
   { to: '/orders', label: 'Đơn mua', icon: ShoppingBag },
+  { to: '/vouchers', label: 'Kho Voucher', icon: TicketPercent },
   { to: '/favorites', label: 'Yêu thích', icon: Heart },
   { to: '/surveys', label: 'Khảo sát', icon: ClipboardList, end: true },
 ];

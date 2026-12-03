@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Heart,
   ClipboardList,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useCart } from '../../../hooks/useCart';
@@ -123,6 +124,12 @@ export default function Header() {
 
             {isAuthenticated ? (
               <div className="flex items-center gap-4">
+                <Link
+                  to="/vouchers"
+                  className="text-sm font-medium text-light-muted hover:text-primary transition-colors hidden sm:block"
+                >
+                  Voucher
+                </Link>
                 <Link
                   to="/orders"
                   className="text-sm font-medium text-light-muted hover:text-primary transition-colors hidden sm:block"
@@ -294,6 +301,12 @@ export default function Header() {
                       className="flex items-center gap-3 px-4 py-2.5 rounded-xl hover:bg-light-surface dark:hover:bg-dark-surface text-light-text dark:text-dark-text font-medium transition-colors"
                     >
                       <ShoppingBag className="w-5 h-5 text-light-muted dark:text-dark-muted" /> Đơn mua
+                    </Link>
+                    <Link
+                      to="/vouchers"
+                      className="flex items-center gap-3 px-4 py-2.5 rounded-xl hover:bg-light-surface dark:hover:bg-dark-surface text-light-text dark:text-dark-text font-medium transition-colors"
+                    >
+                      <Sparkles className="w-5 h-5 text-light-muted dark:text-dark-muted" /> Kho Voucher
                     </Link>
                     <Link
                       to="/favorites"

@@ -109,8 +109,15 @@ function main() {
 
   // ── 9. Orders + OrderDetails + Payments ──
   console.log('\n📋 Generating orders (linked directly to authenticated clients)...');
-  const { orders, orderDetails, payments, ordersSql, getOrderDetailsSql, paymentsSql } = generateOrders(
-    clients, products, colors, variants, clientAddresses,
+  const {
+    orders,
+    orderDetails,
+    payments,
+    getOrdersSql,
+    getOrderDetailsSql,
+    getPaymentsSql,
+  } = generateOrders(
+    clients, products, colors, variants, clientAddresses, employees,
   );
   console.log(`   ✅ ${orders.length} orders, ${orderDetails.length} order details, ${payments.length} payments`);
 
@@ -141,9 +148,13 @@ function main() {
   // ── 11. VoucherDetails (order-linked) ──
   console.log('\n🏷️  Generating voucher details (order-linked)...');
   const { data: orderVoucherDetails, sql: orderVoucherDetailsSql } = generateOrderVoucherDetails(
-    orders, vouchers,
+    orders, vouchers, payments,
   );
   console.log(`   ✅ ${orderVoucherDetails.length} order voucher details`);
+
+  // Build ordersSql & paymentsSql AFTER voucher discounts have been synchronized
+  const ordersSql = getOrdersSql();
+  const paymentsSql = getPaymentsSql();
 
   // ── 12. Surveys ──
   console.log('\n📝 Generating surveys...');
