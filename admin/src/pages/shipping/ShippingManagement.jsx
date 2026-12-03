@@ -385,19 +385,14 @@ export default function ShippingManagement() {
                         <div className="text-xs text-slate-500 mt-0.5" title={s.order?.orderCode}>
                           Đơn: <span className="font-mono font-medium text-slate-700 dark:text-slate-300">#{formatShortOrderCode(s.order?.orderCode || s.orderId)}</span>
                         </div>
-                        {s.vendorOrder && (
-                          <div className="text-[11px] text-slate-400">
-                            Kiện: {s.vendorOrder.vendorOrderCode}
-                          </div>
-                        )}
                       </td>
 
                       <td className="px-5 py-4">
                         <div className="font-medium text-slate-800 dark:text-slate-200">
-                          {s.vendorOrder?.vendor?.storeName || 'Kho Tổng Miva'}
+                          {s.order?.vendor?.storeName || 'Kho Tổng Miva'}
                         </div>
                         <div className="text-xs text-slate-400">
-                          {s.vendorOrder?.vendor?.fullName || 'Hệ thống MIVA'}
+                          {s.order?.vendor?.fullName || 'Hệ thống MIVA'}
                         </div>
                       </td>
 
@@ -662,8 +657,7 @@ export default function ShippingManagement() {
               <div>
                 <p className="text-slate-400 uppercase font-semibold text-[10px] tracking-wider">Thông tin đơn hàng</p>
                 <p className="font-semibold text-slate-800 dark:text-white mt-1" title={selectedShipment.order?.orderCode}>Mã đơn: #{formatShortOrderCode(selectedShipment.order?.orderCode || selectedShipment.orderId)}</p>
-                <p className="text-slate-500 mt-0.5">Kiện hàng Vendor: {selectedShipment.vendorOrder?.vendorOrderCode || 'Chưa tách kiện'}</p>
-                <p className="text-slate-500 mt-0.5">Kho Vendor: {selectedShipment.vendorOrder?.vendor?.storeName || 'Miva Central'}</p>
+                <p className="text-slate-500 mt-0.5">Kho Vendor: {selectedShipment.order?.vendor?.storeName || 'Miva Central'}</p>
               </div>
               <div>
                 <p className="text-slate-400 uppercase font-semibold text-[10px] tracking-wider">Người nhận & Địa chỉ</p>

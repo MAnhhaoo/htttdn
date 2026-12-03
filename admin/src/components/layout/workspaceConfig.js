@@ -47,10 +47,10 @@ export const WORKSPACE_GROUPS = [
     title: 'NHÂN SỰ & KHÁCH HÀNG',
     items: [
       {
-        name: 'Nhân sự & Tiền lương',
+        name: 'Quản lý Nhân sự',
         path: '/employees',
         icon: UserCheck,
-        subtitle: 'Hồ sơ nhân viên, phân quyền ca trực và chốt bảng lương hàng tháng',
+        subtitle: 'Hồ sơ nhân viên, phòng ban, phân quyền và lịch phân ca trực',
       },
       {
         name: 'Khách hàng',

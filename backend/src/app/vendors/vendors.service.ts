@@ -5,6 +5,8 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 
 import { Prisma } from '@prisma/client';
 
@@ -49,6 +51,28 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     @Optional() private readonly realtime?: RealtimeService,
   ) {
     super(prismaService, 'vendor');
+  }
+
+  private getPlatformCommissionRate(): number {
+    try {
+      const filePath = path.join(process.cwd(), 'data', 'finance-config.json');
+      if (fs.existsSync(filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        const history = Array.isArray(parsed?.history) ? parsed.history : [];
+        if (history.length > 0) {
+          const latest = [...history].sort(
+            (a, b) =>
+              new Date(a.effectiveFrom).getTime() -
+              new Date(b.effectiveFrom).getTime(),
+          )[history.length - 1];
+          const rate = Number(latest?.commissionTaxRate);
+          if (Number.isFinite(rate)) return rate;
+        }
+      }
+    } catch {
+      // Fallback to default 8%
+    }
+    return 8;
   }
 
   async getVendors({ status, ...query }: GetVendorsPaginationDto) {
@@ -98,7 +122,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
         _count: {
           select: {
             products: { where: { deletedAt: null } },
-            vendorOrders: true,
+            orders: true,
             vouchers: { where: { deletedAt: null } },
           },
         },
@@ -125,28 +149,23 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
             },
           },
         },
-        vendorOrders: {
+        orders: {
           orderBy: { createdAt: 'desc' },
           take: 50,
           select: {
             id: true,
-            vendorOrderCode: true,
+            orderCode: true,
             subtotalAmount: true,
             shippingFee: true,
             totalAmount: true,
             status: true,
+            fulfillmentStatus: true,
             createdAt: true,
-            order: {
-              select: {
-                id: true,
-                orderCode: true,
-                receiverName: true,
-                receiverPhone: true,
-                shippingAddress: true,
-                client: { select: { id: true, fullName: true, email: true } },
-                payment: { select: { method: true, status: true } },
-              },
-            },
+            receiverName: true,
+            receiverPhone: true,
+            shippingAddress: true,
+            client: { select: { id: true, fullName: true, email: true } },
+            payment: { select: { method: true, status: true } },
             details: {
               select: {
                 id: true,
@@ -187,10 +206,10 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       throw new NotFoundException('Vendor not found');
     }
 
-    const revenueAgg = await this.prismaService.extended.vendorOrder.aggregate({
+    const revenueAgg = await this.prismaService.extended.order.aggregate({
       where: {
         vendorId: vendor.id,
-        status: { in: ['delivered', 'shipping', 'processing', 'confirmed'] },
+        status: { in: ['completed', 'shipping', 'processing', 'confirmed'] },
       },
       _sum: { totalAmount: true },
     });
@@ -226,56 +245,49 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     });
 
     const maskPii = Boolean(options?.maskCustomerPii);
-    const sanitizedVendorOrders = maskPii
-      ? ((vendor as any).vendorOrders || []).map((vo: any) => ({
-          ...vo,
-          order: vo.order
-            ? {
-                id: vo.order.id,
-                orderCode: vo.order.orderCode,
-                receiverName: 'Khách hàng MIVA (Bảo mật)',
-                receiverPhone: '09******** (Bảo mật sàn MIVA)',
-                shippingAddress: 'Địa chỉ người nhận được bảo mật bởi sàn MIVA',
-                client: vo.order.client
-                  ? { id: vo.order.client.id, fullName: 'Khách hàng MIVA' }
-                  : null,
-                payment: vo.order.payment,
-              }
+    const sanitizedOrders = maskPii
+      ? ((vendor as any).orders || []).map((ord: any) => ({
+          ...ord,
+          receiverName: 'Khách hàng MIVA (Bảo mật)',
+          receiverPhone: '09******** (Bảo mật sàn MIVA)',
+          shippingAddress: 'Địa chỉ người nhận được bảo mật bởi sàn MIVA',
+          client: ord.client
+            ? { id: ord.client.id, fullName: 'Khách hàng MIVA' }
             : null,
         }))
-      : (vendor as any).vendorOrders || [];
+      : (vendor as any).orders || [];
 
-    const formattedOrders = sanitizedVendorOrders.map((vo: any) => ({
-      id: vo.id,
-      vendorOrderCode: vo.vendorOrderCode || vo.order?.orderCode || vo.id,
-      orderCode: vo.order?.orderCode,
-      createdAt: vo.createdAt,
-      status: vo.status,
-      subtotalAmount: Number(vo.subtotalAmount) || 0,
-      totalAmount: Number(vo.totalAmount) || 0,
+    const formattedOrders = sanitizedOrders.map((ord: any) => ({
+      id: ord.id,
+      orderCode: ord.orderCode,
+      createdAt: ord.createdAt,
+      status: ord.fulfillmentStatus || ord.status,
+      orderStatus: ord.status,
+      subtotalAmount: Number(ord.subtotalAmount) || 0,
+      totalAmount: Number(ord.totalAmount) || 0,
       customerName: maskPii
         ? 'Khách hàng MIVA (Bảo mật)'
-        : vo.order?.receiverName || vo.order?.client?.fullName || 'Khách hàng',
+        : ord.receiverName || ord.client?.fullName || 'Khách hàng',
       customerPhone: maskPii
         ? '09******** (Bảo mật sàn MIVA)'
-        : vo.order?.receiverPhone || null,
-      paymentMethod: vo.order?.payment?.method || 'cod',
-      itemsCount: (vo.details || []).reduce(
+        : ord.receiverPhone || null,
+      paymentMethod: ord.payment?.method || 'cod',
+      itemsCount: (ord.details || []).reduce(
         (sum: number, d: any) => sum + (d.quantity || 1),
         0,
       ),
-      items: vo.details || [],
+      items: ord.details || [],
     }));
 
     return {
       ...vendor,
-      vendorOrders: sanitizedVendorOrders,
+      commissionRate: this.getPlatformCommissionRate(),
       totalRevenue: Number(revenueAgg._sum.totalAmount) || 0,
       isExpired,
       daysRemaining,
       stats: {
         productCount: vendor._count?.products || 0,
-        orderCount: vendor._count?.vendorOrders || 0,
+        orderCount: vendor._count?.orders || 0,
         voucherCount: vendor._count?.vouchers || 0,
       },
       products: formattedProducts,
@@ -388,6 +400,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
 
     return {
       ...vendor,
+      commissionRate: this.getPlatformCommissionRate(),
       isExpired,
       daysRemaining,
       isExpiringSoon,
@@ -570,7 +583,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       fullName?: string;
       userEmail?: string;
     },
-    data?: { plan?: string; commissionRate?: number; note?: string },
+    data?: { plan?: string; note?: string },
   ) {
     await this.assertCanReviewRegistration(user);
 
@@ -591,10 +604,6 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     );
     const years = plan === '2_years' ? 2 : 1;
     const fee = SUBSCRIPTION_PLAN_FEES[plan];
-    const commissionRate =
-      data?.commissionRate !== undefined
-        ? data.commissionRate
-        : (vendor.commissionRate ?? 8.0);
 
     let newExpiresAt: Date;
     if (
@@ -627,7 +636,6 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
         subscriptionPlan: plan,
         subscriptionFee: fee,
         subscriptionExpiresAt: newExpiresAt,
-        commissionRate: commissionRate,
         approvedAt: now,
         approvedBy: approverName,
         rejectedReason: null,
@@ -735,7 +743,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
 
     const [totalOrders, reviewsAgg, categories, categoryCounts] =
       await Promise.all([
-        this.prismaService.extended.vendorOrder.count({
+        this.prismaService.extended.order.count({
           where: {
             vendorId: id,
           },

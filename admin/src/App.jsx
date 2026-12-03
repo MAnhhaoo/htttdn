@@ -73,7 +73,7 @@ function App() {
                       />
                       <Route
                         path="/payroll"
-                        element={<Navigate to="/employees?tab=payroll" replace />}
+                        element={<Navigate to="/employees" replace />}
                       />
                       <Route
                         path="/reviews"

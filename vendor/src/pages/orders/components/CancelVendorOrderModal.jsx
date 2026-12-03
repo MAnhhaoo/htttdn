@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Ban, AlertTriangle } from 'lucide-react';
 import { Button, Modal } from '../../../components/ui';
+import { formatShortOrderCode } from '../../../utils/formatHelpers';
 
 const CANCEL_REASONS = [
   'Hết hàng tồn kho tại cửa hàng',
@@ -38,7 +39,7 @@ export default function CancelVendorOrderModal({
     <Modal
       isOpen={isOpen}
       onClose={() => !loading && onClose()}
-      title={`Hủy Kiện Hàng #${vendorOrder.vendorOrderCode}`}
+      title={`Hủy Đơn Hàng #${formatShortOrderCode(vendorOrder.orderCode || vendorOrder.id)}`}
       maxWidth="max-w-md"
       footer={
         <div className="flex items-center justify-end gap-2 w-full">

@@ -27,7 +27,6 @@ describe('OrdersService', () => {
       orderCode: 'ORDER-SURVEY',
       clientId,
       status: OrderStatus.pending,
-      vendorOrders: [],
       shipments: [],
       details: [
         {
@@ -67,9 +66,6 @@ describe('OrdersService', () => {
         create: jest.fn(),
         createMany: jest.fn(),
         updateMany: jest.fn(),
-      },
-      vendorOrder: {
-        create: jest.fn().mockResolvedValue({ id: 'vendor-order' }),
       },
       employee: { findMany: jest.fn().mockResolvedValue([]) },
       shipment: { create: jest.fn().mockResolvedValue({ id: 'shipment' }) },
@@ -168,7 +164,6 @@ describe('OrdersService', () => {
       orderCode: 'ORDER-1',
       clientId,
       status: OrderStatus.pending,
-      vendorOrders: [],
       shipments: [],
       payment: {
         status: PaymentStatus.pending,
@@ -193,7 +188,6 @@ describe('OrdersService', () => {
     };
     const tx = {
       productVariant: { update: jest.fn() },
-      vendorOrder: { updateMany: jest.fn() },
       shipment: { updateMany: jest.fn() },
       voucherDetail: { updateMany: jest.fn() },
       voucher: { updateMany: jest.fn() },
@@ -386,7 +380,6 @@ describe('OrdersService', () => {
       details: [],
       shipments: [],
       statusHistory: [],
-      vendorOrders: [],
     }));
 
     const findManyMock = jest
@@ -540,7 +533,6 @@ describe('OrdersService', () => {
               },
             ],
             shipments: [],
-            vendorOrders: [],
           }),
         ),
         findMany: jest.fn().mockImplementation(({ where }: any) =>
@@ -550,7 +542,6 @@ describe('OrdersService', () => {
               clientId,
               totalAmount: new Prisma.Decimal(100),
               details: [],
-              vendorOrders: [],
             })),
           ),
         ),
@@ -561,7 +552,6 @@ describe('OrdersService', () => {
         createMany: jest.fn(),
         updateMany: jest.fn(),
       },
-      vendorOrder: { create: jest.fn().mockResolvedValue({ id: 'vo-1' }) },
       employee: {
         findMany: jest.fn().mockImplementation(({ where }: any) => {
           if (where?.department?.contains === 'Điều phối')
@@ -778,7 +768,6 @@ describe('OrdersService', () => {
         findUnique: jest.fn().mockResolvedValue({
           ...subOrders[0],
           shipments: [],
-          vendorOrders: [],
         }),
       },
       employee: {
@@ -836,12 +825,9 @@ describe('OrdersService', () => {
       orderCode: 'ORDER-OTHER',
       clientId: 'c1',
       status: OrderStatus.shipping,
-      shipments: [
-        { id: 's-other', carrierId: otherCourierId, vendorOrderId: 'vo-other' },
-      ],
+      shipments: [{ id: 's-other', carrierId: otherCourierId }],
       // Even if courierId appeared in historical statusHistory prior to reassignment, access must be denied!
       statusHistory: [{ id: 'h1', employeeId: courierId }],
-      vendorOrders: [{ id: 'vo-other' }],
       details: [],
     };
 

@@ -58,9 +58,6 @@ export const profileApi = {
     });
     return res?.data?.url || res?.url;
   },
-  getSalaryHistory: async (id) => {
-    return axiosClient.get(`/employees/${id}/salary-history`);
-  },
 };
 
 export const shippingApi = {
@@ -75,18 +72,6 @@ export const shippingApi = {
   },
   assignCarrier: async (id, data) => {
     return axiosClient.patch(`/shipping/shipments/${id}/assign`, data);
-  },
-};
-
-export const payrollApi = {
-  getMyPayslips: async () => {
-    return axiosClient.get('/payroll/my-payslips');
-  },
-  recordAttendance: async (data) => {
-    return axiosClient.post('/payroll/attendance', data);
-  },
-  getAttendance: async (params = {}) => {
-    return axiosClient.get('/payroll/attendance', { params });
   },
 };
 

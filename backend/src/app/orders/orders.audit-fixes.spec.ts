@@ -39,7 +39,6 @@ describe('Orders & Shipping Audit Regression Suite (P0-P3 Fixes)', () => {
       receiverName: 'Khách A',
       receiverPhone: '0901234567',
       details: [],
-      vendorOrders: [],
       shipments: [],
       voucherDetails: [],
       payment: { status: PaymentStatus.pending, method: PaymentMethod.cod },
@@ -58,6 +57,8 @@ describe('Orders & Shipping Audit Regression Suite (P0-P3 Fixes)', () => {
         findUniqueOrThrow: jest.fn().mockImplementation(() => currentOrder()),
       },
       orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+      shipment: { create: jest.fn().mockResolvedValue({ id: 'ship-inc-01' }) },
+      shipmentEvent: { create: jest.fn().mockResolvedValue({}) },
       admin: { findMany: jest.fn().mockResolvedValue([]) },
       notification: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
       employee: {
@@ -77,7 +78,6 @@ describe('Orders & Shipping Audit Regression Suite (P0-P3 Fixes)', () => {
       order: {
         findUnique: jest.fn().mockImplementation(() => currentOrder()),
       },
-      vendorOrder: { findMany: jest.fn().mockResolvedValue([]) },
       employee: {
         findUnique: jest.fn().mockImplementation(({ where }) => {
           if (where.id === coordinatorA) {
@@ -161,13 +161,10 @@ describe('Orders & Shipping Audit Regression Suite (P0-P3 Fixes)', () => {
         id: orderId,
         orderCode: 'ORD-RET-01',
         clientId: 'client-1',
-        status: OrderStatus.shipping,
-        payment: { method: PaymentMethod.cod, status: PaymentStatus.pending },
-      },
-      vendorOrder: {
-        id: 'vo-1',
-        status: VendorOrderStatus.shipping,
         vendorId: 'v-1',
+        status: OrderStatus.shipping,
+        fulfillmentStatus: VendorOrderStatus.shipping,
+        payment: { method: PaymentMethod.cod, status: PaymentStatus.pending },
       },
       carrier: {
         id: courierUser.userID,
@@ -188,7 +185,7 @@ describe('Orders & Shipping Audit Regression Suite (P0-P3 Fixes)', () => {
       order: {
         findUnique: jest.fn().mockResolvedValue({
           clientId: 'client-1',
-          vendorOrders: [{ vendorId: 'v-1' }],
+          vendorId: 'v-1',
         }),
       },
       employee: {
@@ -243,7 +240,6 @@ describe('Orders & Shipping Audit Regression Suite (P0-P3 Fixes)', () => {
       status: OrderStatus.shipping,
       assignedEmployeeId: coordinatorA,
       details: [],
-      vendorOrders: [],
       shipments: [],
       voucherDetails: [],
       payment: { status: PaymentStatus.paid, method: PaymentMethod.vnpay },
@@ -436,5 +432,78 @@ describe('Orders & Shipping Audit Regression Suite (P0-P3 Fixes)', () => {
       tx,
       expect.any(Map),
     );
+  });
+
+  it('groups sub-orders deterministically by explicit batchCode without merging distinct rapid checkouts', async () => {
+    const t0 = new Date('2026-12-02T10:00:00Z');
+    const headers = [
+      {
+        id: 'ord-rapid-2',
+        batchCode: 'BATCH-202612-SECOND',
+        clientId: 'c1',
+        receiverName: 'Khách A',
+        receiverPhone: '0901234567',
+        shippingAddress: '123 Lê Lợi',
+        createdAt: new Date(t0.getTime() + 5000), // 5 seconds later, DIFFERENT checkout
+      },
+      {
+        id: 'ord-batch-1b',
+        batchCode: 'BATCH-202612-FIRST',
+        clientId: 'c1',
+        receiverName: 'Khách A',
+        receiverPhone: '0901234567',
+        shippingAddress: '123 Lê Lợi',
+        createdAt: new Date(t0.getTime() + 500),
+      },
+      {
+        id: 'ord-batch-1a',
+        batchCode: 'BATCH-202612-FIRST',
+        clientId: 'c1',
+        receiverName: 'Khách A',
+        receiverPhone: '0901234567',
+        shippingAddress: '123 Lê Lợi',
+        createdAt: t0,
+      },
+    ];
+    const fullOrders = headers.map((h) => ({
+      ...h,
+      orderCode: h.id,
+      status: OrderStatus.pending,
+      details: [],
+      shipments: [],
+      statusHistory: [],
+    }));
+
+    const prisma = {
+      order: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce(headers)
+          .mockResolvedValueOnce(fullOrders),
+        count: jest.fn().mockResolvedValue(3),
+        groupBy: jest
+          .fn()
+          .mockResolvedValue([
+            { status: OrderStatus.pending, _count: { _all: 3 } },
+          ]),
+      },
+    };
+    Object.assign(prisma, { extended: prisma });
+
+    const service = new OrdersService(
+      prisma as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+
+    const result = await service.listAll(
+      { page: 1, itemPerPage: 10, groupByBatch: true },
+      { userID: 'admin-1', role: 'admin' } as any,
+    );
+
+    // Must produce 2 distinct batches (BATCH-SECOND alone, and BATCH-FIRST with 2 sub-orders), NOT 1 merged group!
+    expect(result.totalItems).toBe(2);
+    expect((result as any).rawTotalItems).toBe(3);
   });
 });

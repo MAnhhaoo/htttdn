@@ -2,21 +2,29 @@ import { OrderStatus, VendorOrderStatus } from '@prisma/client';
 import { OrdersService } from './orders.service';
 
 const vendorId = '11111111-1111-4111-8111-111111111111';
-const parcelId = '22222222-2222-4222-8222-222222222222';
+const orderId = '33333333-3333-4333-8333-333333333333';
 type TestUser = Parameters<OrdersService['updateStatus']>[2];
 const user = { userID: vendorId, role: 'vendor' } as unknown as TestUser;
 
 function setup(
-  status: VendorOrderStatus = 'confirmed',
+  fulfillmentStatus: VendorOrderStatus = 'confirmed',
   parentStatus: OrderStatus = 'confirmed',
 ) {
+  const shipment = {
+    id: 'shipment',
+    carrierId: null,
+    notes: null,
+    trackingNumber: 'SHIP-1',
+  };
   const parent = {
-    id: '33333333-3333-4333-8333-333333333333',
+    id: orderId,
     orderCode: 'TEST-FULFILLMENT',
     clientId: 'client',
+    vendorId,
     status: parentStatus,
-    vendorOrders: [] as any[],
-    shipments: [],
+    fulfillmentStatus,
+    vendorNotes: null as string | null,
+    shipments: [shipment],
     details: [
       {
         id: 'detail',
@@ -28,34 +36,17 @@ function setup(
       },
     ],
   };
-  const parcel = {
-    id: parcelId,
-    vendorId,
-    orderId: parent.id,
-    vendorOrderCode: 'TEST-PARCEL',
-    status,
-    notes: null,
-    order: parent,
-    details: [],
-    shipment: { id: 'shipment' },
-  };
-  parent.vendorOrders = [parcel];
   const tx = {
-    vendorOrder: {
+    order: {
       update: jest
         .fn()
-        .mockImplementation(({ data }) => ({ ...parcel, ...data })),
-      findFirst: jest.fn().mockResolvedValue(parcel),
-      create: jest.fn(),
-    },
-    order: {
-      update: jest.fn().mockResolvedValue(parent),
+        .mockImplementation(({ data }) => ({ ...parent, ...data })),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findUniqueOrThrow: jest.fn().mockResolvedValue(parent),
     },
     shipment: {
       update: jest.fn(),
-      findFirst: jest.fn().mockResolvedValue(parcel.shipment),
+      findFirst: jest.fn().mockResolvedValue(shipment),
       create: jest.fn(),
     },
     shipmentEvent: { create: jest.fn() },
@@ -65,8 +56,10 @@ function setup(
     employee: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const prisma = {
-    vendorOrder: { findFirst: jest.fn().mockResolvedValue(parcel) },
-    order: { findUnique: jest.fn().mockResolvedValue(parent) },
+    order: {
+      findFirst: jest.fn().mockResolvedValue(parent),
+      findUnique: jest.fn().mockResolvedValue(parent),
+    },
     $transaction: jest.fn((callback) => callback(tx)),
   };
   Object.assign(prisma, {
@@ -86,50 +79,50 @@ function setup(
     realtime as any,
     { emitNotifications: jest.fn() } as any,
   );
-  return { service, tx, prisma, realtime, parcel, parent };
+  return { service, tx, prisma, realtime, parent };
 }
 
 describe('Vendor fulfillment synchronization', () => {
   it.each([
-    ['pending', 'confirmed'],
-    ['confirmed', 'processing'],
-    ['processing', 'processing'],
+    ['pending', 'confirmed', 'confirmed'],
+    ['confirmed', 'processing', 'processing'],
+    ['processing', 'processing', 'processing'],
   ] as const)(
-    'synchronizes an existing pending parcel when operations updates %s -> %s',
-    async (parentStatus, nextStatus) => {
+    'synchronizes fulfillmentStatus on an existing pending order when operations updates %s -> %s',
+    async (parentStatus, nextStatus, expectedFulfillment) => {
       const { service, parent, tx } = setup('pending', parentStatus);
       jest.spyOn(service, 'getById').mockResolvedValue(parent as any);
       await service.updateStatus(parent.id, { status: nextStatus }, {
         userID: 'admin',
         role: 'admin',
       } as unknown as TestUser);
-      expect(tx.vendorOrder.update).toHaveBeenCalledWith({
-        where: { id: parcelId },
-        data: { status: 'confirmed' },
+      expect(tx.order.updateMany).toHaveBeenCalledWith({
+        where: { id: parent.id, status: parentStatus },
+        data: expect.objectContaining({
+          status: nextStatus,
+          fulfillmentStatus: expectedFulfillment,
+        }),
       });
-      expect(tx.vendorOrder.create).not.toHaveBeenCalled();
       expect(tx.shipment.create).not.toHaveBeenCalled();
     },
   );
 
   it.each(['confirmed', 'pending'] as const)(
-    'starts packaging for a %s parcel on a confirmed order',
-    async (status) => {
-      const { service, tx, realtime, parent } = setup(status);
+    'starts packaging for a %s fulfillmentStatus on a confirmed order',
+    async (fulfillmentStatus) => {
+      const { service, tx, realtime, parent } = setup(fulfillmentStatus);
       await service.updateVendorOrderStatus(
-        parcelId,
+        orderId,
         { status: 'processing' },
         user,
       );
       expect(tx.order.update).toHaveBeenCalledWith({
         where: { id: parent.id },
-        data: { status: 'processing' },
-      });
-      expect(tx.vendorOrder.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ status: 'processing' }),
+        data: expect.objectContaining({
+          fulfillmentStatus: 'processing',
+          status: 'processing',
         }),
-      );
+      });
       expect(realtime.emitToVendor).toHaveBeenCalledWith(
         vendorId,
         'order:updated',
@@ -144,18 +137,18 @@ describe('Vendor fulfillment synchronization', () => {
   it('waits for operations confirmation before packaging', async () => {
     const { service, prisma } = setup('pending', 'pending');
     await expect(
-      service.updateVendorOrderStatus(parcelId, { status: 'processing' }, user),
+      service.updateVendorOrderStatus(orderId, { status: 'processing' }, user),
     ).rejects.toThrow('xác nhận đơn hàng');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it.each(['cancelled', 'completed'] as const)(
-    'does not package a %s parent order',
+    'does not package a %s order',
     async (status) => {
       const { service, prisma } = setup('confirmed', status);
       await expect(
         service.updateVendorOrderStatus(
-          parcelId,
+          orderId,
           { status: 'processing' },
           user,
         ),
@@ -164,10 +157,10 @@ describe('Vendor fulfillment synchronization', () => {
     },
   );
 
-  it('keeps the order processing while the packed parcel awaits pickup', async () => {
-    const { service, tx } = setup('processing', 'processing');
+  it('keeps the order status processing while the packed order awaits pickup', async () => {
+    const { service, tx, parent } = setup('processing', 'processing');
     await service.updateVendorOrderStatus(
-      parcelId,
+      orderId,
       { status: 'ready_for_pickup' },
       user,
     );
@@ -176,7 +169,13 @@ describe('Vendor fulfillment synchronization', () => {
         data: expect.objectContaining({ status: 'picking_up' }),
       }),
     );
-    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: parent.id },
+      data: expect.objectContaining({
+        fulfillmentStatus: 'ready_for_pickup',
+        status: 'processing',
+      }),
+    });
     expect(tx.orderStatusHistory.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ toStatus: 'processing' }),
@@ -187,7 +186,7 @@ describe('Vendor fulfillment synchronization', () => {
   it('moves the order and shipment to shipping on courier handover', async () => {
     const { service, tx, parent } = setup('ready_for_pickup', 'processing');
     await service.updateVendorOrderStatus(
-      parcelId,
+      orderId,
       { status: 'shipping' },
       user,
     );
@@ -198,25 +197,17 @@ describe('Vendor fulfillment synchronization', () => {
     );
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: parent.id },
-      data: { status: 'shipping' },
+      data: expect.objectContaining({
+        fulfillmentStatus: 'shipping',
+        status: 'shipping',
+      }),
     });
-  });
-
-  it('does not mark all parcels shipped when another parcel still awaits pickup', async () => {
-    const { service, tx, parent } = setup('ready_for_pickup', 'processing');
-    parent.vendorOrders.push({ id: 'other', status: 'ready_for_pickup' });
-    await service.updateVendorOrderStatus(
-      parcelId,
-      { status: 'shipping' },
-      user,
-    );
-    expect(tx.order.update).not.toHaveBeenCalled();
   });
 
   it('ignores a repeated status without duplicating stock or shipment events', async () => {
     const { service, prisma } = setup('cancelled', 'cancelled');
     const result = await service.updateVendorOrderStatus(
-      parcelId,
+      orderId,
       { status: 'cancelled' },
       user,
     );
@@ -228,7 +219,7 @@ describe('Vendor fulfillment synchronization', () => {
     const { service, prisma } = setup();
     await expect(
       service.updateVendorOrderStatus(
-        parcelId,
+        orderId,
         { status: 'ready_for_pickup' },
         user,
       ),
@@ -236,13 +227,13 @@ describe('Vendor fulfillment synchronization', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('only looks up parcels owned by the signed-in vendor', async () => {
+  it('only looks up orders owned by the signed-in vendor', async () => {
     const { service, prisma } = setup();
-    prisma.vendorOrder.findFirst.mockResolvedValue(null as any);
+    prisma.order.findFirst.mockResolvedValue(null as any);
     await expect(
-      service.updateVendorOrderStatus(parcelId, { status: 'processing' }, user),
+      service.updateVendorOrderStatus(orderId, { status: 'processing' }, user),
     ).rejects.toThrow('Không tìm thấy kiện hàng');
-    expect(prisma.vendorOrder.findFirst).toHaveBeenCalledWith(
+    expect(prisma.order.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ vendorId }) }),
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();

@@ -13,7 +13,6 @@ export interface GeneratedCart {
   clientId: string;
   createdAt: Date;
   updatedAt: Date;
-  deletedAt: null;
 }
 
 export interface GeneratedCartItem {
@@ -50,7 +49,6 @@ export function generateCarts(
       clientId: customer.id,
       createdAt: created,
       updatedAt: created,
-      deletedAt: null,
     };
     carts.push(cart);
 

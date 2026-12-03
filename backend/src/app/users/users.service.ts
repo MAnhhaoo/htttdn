@@ -42,7 +42,6 @@ const CLIENT_ACCOUNT_SELECT = {
   avatarUrl: true,
   gender: true,
   dateOfBirth: true,
-  loyaltyPoints: true,
   status: true,
   createdAt: true,
   updatedAt: true,
@@ -94,7 +93,6 @@ const EMPLOYEE_ACCOUNT_SELECT = {
   address: true,
   department: true,
   position: true,
-  salary: true,
   status: true,
   createdAt: true,
 } satisfies Prisma.EmployeeSelect;
@@ -223,7 +221,6 @@ export class UsersService {
       avatarUrl: c.avatarUrl,
       gender: c.gender,
       dateOfBirth: c.dateOfBirth,
-      loyaltyPoints: c.loyaltyPoints,
       status: c.status,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,

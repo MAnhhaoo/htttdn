@@ -2,15 +2,13 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { 
   Users, UserPlus, Search,
-  Lock, Unlock, Edit, TrendingUp, CheckCircle,
+  Lock, Unlock, Edit, CheckCircle,
   Clock, Briefcase, RefreshCw, Loader2,
   ShieldCheck, Bell
 } from 'lucide-react';
 import { employeesApi } from '../../api';
-import { formatVND } from '../../utils/formatHelpers';
 import { Button, Input, Badge, PaginationFooter } from '../../components/ui';
 import EmployeeFormModal from './EmployeeFormModal';
-import SalaryHistoryModal from './SalaryHistoryModal';
 import AssignScheduleModal from './AssignScheduleModal';
 import SendNotificationModal from './SendNotificationModal';
 
@@ -33,8 +31,6 @@ export default function EmployeeManagement() {
   // Modals
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [employeeToEdit, setEmployeeToEdit] = useState(null);
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [employeeForHistory, setEmployeeForHistory] = useState(null);
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [employeeForSchedule, setEmployeeForSchedule] = useState(null);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -125,7 +121,7 @@ export default function EmployeeManagement() {
             </Badge>
           </h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
-            Tạo tài khoản, phân quyền thao tác đơn hàng, quản lý hợp đồng Full-time / Part-time &amp; lịch sử lương
+            Tạo tài khoản, phân quyền thao tác đơn hàng, quản lý hợp đồng Full-time / Part-time &amp; lịch phân ca trực
           </p>
         </div>
 
@@ -185,7 +181,7 @@ export default function EmployeeManagement() {
           {
             title: 'Toàn Thời Gian',
             value: employees.filter((e) => e.employmentType === 'full_time').length.toString(),
-            sub: 'Hợp đồng lương tháng cố định',
+            sub: 'Hợp đồng làm việc chính thức',
             icon: Briefcase,
             color: 'text-blue-600',
             bg: 'bg-blue-50 dark:bg-blue-950/50',
@@ -193,7 +189,7 @@ export default function EmployeeManagement() {
           {
             title: 'Bán Thời Gian',
             value: employees.filter((e) => e.employmentType === 'part_time').length.toString(),
-            sub: 'Tính lương theo ca làm việc',
+            sub: 'Làm việc linh hoạt theo ca',
             icon: Clock,
             color: 'text-amber-600',
             bg: 'bg-amber-50 dark:bg-amber-950/50',
@@ -288,7 +284,7 @@ export default function EmployeeManagement() {
                   <th className="py-3 px-4">Phòng ban &amp; Vị trí</th>
                   <th className="py-3 px-4">Loại hợp đồng</th>
                   <th className="py-3 px-4">Ca làm việc</th>
-                  <th className="py-3 px-4">Mức lương hiện tại</th>
+                  <th className="py-3 px-4">Ngày vào làm</th>
                   <th className="py-3 px-4 text-center">Trạng thái</th>
                   <th className="py-3 px-4 text-center">Phân quyền</th>
                   <th className="py-3 px-4 text-right">Thao tác</th>
@@ -355,16 +351,8 @@ export default function EmployeeManagement() {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-100">
-                        {emp.employmentType === 'part_time' ? (
-                          <span>
-                            {formatVND(emp.hourlyRate)} <span className="text-[10px] text-slate-400 font-normal">/giờ</span>
-                          </span>
-                        ) : (
-                          <span>
-                            {formatVND(emp.salary)} <span className="text-[10px] text-slate-400 font-normal">/tháng</span>
-                          </span>
-                        )}
+                      <td className="py-3 px-4 font-medium text-slate-600 dark:text-slate-300">
+                        {emp.hireDate ? new Date(emp.hireDate).toLocaleDateString('vi-VN') : '---'}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <Badge variant={emp.status === 'active' ? 'success' : 'error'}>
@@ -399,17 +387,6 @@ export default function EmployeeManagement() {
                             className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors"
                           >
                             <Bell className="w-4 h-4" />
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setEmployeeForHistory(emp);
-                              setIsHistoryOpen(true);
-                            }}
-                            title="Lịch sử điều chỉnh lương"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <TrendingUp className="w-4 h-4" />
                           </button>
 
                           <button
@@ -457,15 +434,6 @@ export default function EmployeeManagement() {
           onSave={handleSaveEmployee}
           employeeToEdit={employeeToEdit}
           departments={departments}
-        />
-      )}
-
-      {/* Salary History Modal */}
-      {isHistoryOpen && (
-        <SalaryHistoryModal
-          isOpen={isHistoryOpen}
-          onClose={() => setIsHistoryOpen(false)}
-          employee={employeeForHistory}
         />
       )}
 

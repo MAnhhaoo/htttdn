@@ -58,8 +58,13 @@ export function groupOrdersByCheckoutBatch(rawOrders, options = {}) {
   const { matchClientKey = true } = options;
 
   const groups = [];
+  const byBatchCode = new Map();
 
   for (const order of rawOrders) {
+    const explicitBatch =
+      typeof order.batchCode === 'string' && order.batchCode.trim()
+        ? order.batchCode.trim()
+        : null;
     const clientKey = matchClientKey
       ? order.clientId ||
         order.client?.id ||
@@ -69,7 +74,28 @@ export function groupOrdersByCheckoutBatch(rawOrders, options = {}) {
     const addressKey = (order.shippingAddress || '').trim().toLowerCase();
     const orderTime = new Date(order.createdAt).getTime();
 
+    if (explicitBatch) {
+      const batchKey = matchClientKey ? `${clientKey}|${explicitBatch}` : explicitBatch;
+      const existingBatch = byBatchCode.get(batchKey);
+      if (existingBatch) {
+        existingBatch.subOrders.push(order);
+      } else {
+        const createdGroup = {
+          groupId: order.id,
+          batchCode: explicitBatch,
+          clientKey,
+          addressKey,
+          firstCreatedAtTime: orderTime,
+          subOrders: [order],
+        };
+        groups.push(createdGroup);
+        byBatchCode.set(batchKey, createdGroup);
+      }
+      continue;
+    }
+
     const existingGroup = groups.find((g) => {
+      if (g.batchCode) return false;
       if (matchClientKey && g.clientKey !== clientKey) return false;
       if (matchClientKey) {
         if (g.addressKey !== addressKey) return false;
@@ -85,6 +111,7 @@ export function groupOrdersByCheckoutBatch(rawOrders, options = {}) {
     } else {
       groups.push({
         groupId: order.id,
+        batchCode: null,
         clientKey,
         addressKey,
         firstCreatedAtTime: orderTime,

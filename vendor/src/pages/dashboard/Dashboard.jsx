@@ -103,7 +103,7 @@ export default function Dashboard() {
           const matchesVendor =
             !currentVendorId ||
             detail.productVariant?.productColor?.product?.vendorId === currentVendorId ||
-            order.vendorOrders?.some((vo) => vo.vendorId === currentVendorId);
+            order.vendorId === currentVendorId;
 
           if (matchesVendor) {
             const itemNetRevenue = Math.round(

@@ -76,7 +76,7 @@ const getYearMonth = (date = new Date()) =>
  * - details: Chi tiết hóa đơn (OrderDetail: số lượng, đơn giá, tên SP, biến thể, màu, size)
  * - payment: Thông tin thanh toán (Payment)
  * - voucherDetails: Chi tiết các mã khuyến mãi đã áp dụng cho hóa đơn (VoucherDetail -> Voucher)
- * - vendorOrders: Kiện hàng theo từng shop
+ * - vendor: Gian hàng đối tác phụ trách
  * - shipments: Vận đơn & nhân viên bưu tá phụ trách (carrier -> Employee)
  * - statusHistory: Lịch sử xử lý hóa đơn của Admin / Nhân viên (employee -> Employee)
  */
@@ -89,6 +89,9 @@ const orderInclude = {
       phone: true,
       avatarUrl: true,
     },
+  },
+  vendor: {
+    select: VENDOR_SUMMARY_SELECT,
   },
   assignedEmployee: {
     select: EMPLOYEE_ACTOR_SELECT,
@@ -106,13 +109,6 @@ const orderInclude = {
     where: { productId: null },
     include: { voucher: true },
     orderBy: { sequence: 'asc' as const },
-  },
-  vendorOrders: {
-    include: {
-      vendor: {
-        select: VENDOR_SUMMARY_SELECT,
-      },
-    },
   },
   shipments: {
     include: {
@@ -217,7 +213,6 @@ export class OrdersService {
     db: Prisma.TransactionClient,
     params: {
       orderId: string;
-      vendorOrderId?: string;
       carrierId: string | null;
       status: ShipmentStatus;
       shippingAddress: string | null;
@@ -236,7 +231,6 @@ export class OrdersService {
       data: {
         trackingNumber: tracking,
         orderId: params.orderId,
-        vendorOrderId: params.vendorOrderId,
         carrierId: params.carrierId,
         carrierType: 'employee',
         status: params.status,
@@ -519,6 +513,7 @@ export class OrdersService {
             const createdOrders: any[] = [];
             const allSurveyNotifications: any[] = [];
             const yearMonth = getYearMonth();
+            const batchCode = `BATCH-${yearMonth}-${uniqueCodeSuffix()}`;
             // 1 đơn hàng lớn (nhiều đơn hàng nhỏ cùng lượt đặt) chỉ giao cho 1 điều phối viên duy nhất;
             // nhân viên giao hàng (bưu tá) được phân công riêng cho từng đơn hàng nhỏ.
             const [sharedHandlingEmp, shipperPool] = await Promise.all([
@@ -542,40 +537,24 @@ export class OrdersService {
                 tx,
               );
 
-              // Create dedicated Order for this vendor
+              // Create dedicated Order for this vendor (merged VendorOrder fields onto Order)
               const order = await tx.order.create({
                 data: {
+                  batchCode,
                   clientId,
+                  vendorId: vId !== 'platform' ? vId : null,
                   assignedEmployeeId: sharedHandlingEmp?.id ?? null,
                   subtotalAmount: calculated.subtotalAmount,
                   discountAmount: calculated.discountAmount,
                   shippingFee: 0,
                   totalAmount: calculated.totalAmount,
+                  fulfillmentStatus: VendorOrderStatus.pending,
                   receiverName: dto.receiverName,
                   receiverPhone: dto.receiverPhone,
                   shippingAddress: dto.shippingAddress,
                   notes: dto.notes,
                 },
               });
-
-              // Immediately create VendorOrder BEFORE OrderDetail so vendorOrderId is linked in 1 insert
-              let vOrder: { id: string } | null = null;
-              if (vId !== 'platform') {
-                const randomCode = uniqueCodeSuffix();
-                vOrder = await tx.vendorOrder.create({
-                  data: {
-                    orderId: order.id,
-                    vendorId: vId,
-                    vendorOrderCode: `VO-${yearMonth}-${randomCode}`,
-                    subtotalAmount: calculated.subtotalAmount,
-                    shippingFee: 0,
-                    totalAmount: calculated.totalAmount,
-                    status: VendorOrderStatus.pending,
-                    notes: 'Kiện hàng đóng gói riêng cho gian hàng đối tác',
-                  },
-                  select: { id: true },
-                });
-              }
 
               // Atomic decrement variant stock in parallel, then batch-insert OrderDetail rows
               await Promise.all(
@@ -600,7 +579,6 @@ export class OrdersService {
                 await tx.orderDetail.createMany({
                   data: calculated.items.map((item) => ({
                     orderId: order.id,
-                    vendorOrderId: vOrder?.id ?? null,
                     productVariantId: item.productVariantId,
                     quantity: item.quantity,
                     price: item.variant.price,
@@ -695,7 +673,6 @@ export class OrdersService {
                 this.createShipmentWithInitialEvent(tx, {
                   yearMonth,
                   orderId: order.id,
-                  vendorOrderId: vOrder ? vOrder.id : undefined,
                   carrierId: shipperEmp ? shipperEmp.id : null,
                   status: shipperEmp
                     ? ShipmentStatus.assigned
@@ -824,8 +801,8 @@ export class OrdersService {
       const checkoutNotifs: OrderNotificationInput[] = [];
       for (const o of fullOrders) {
         const vendorIds = new Set<string>();
-        for (const vo of o.vendorOrders || []) {
-          if (vo.vendorId) vendorIds.add(vo.vendorId);
+        if (o.vendorId) {
+          vendorIds.add(o.vendorId);
         }
         for (const d of o.details || []) {
           const vId = d.productVariant?.productColor?.product?.vendorId;
@@ -1050,7 +1027,7 @@ export class OrdersService {
     const cart = await this.prisma.extended.cart.upsert({
       where: { clientId },
       create: { clientId },
-      update: { deletedAt: null },
+      update: {},
       select: { id: true },
     });
 
@@ -1176,7 +1153,7 @@ export class OrdersService {
     const orders = await this.prisma.extended.order.findMany({
       where: {
         OR: [
-          { vendorOrders: { some: { vendorId } } },
+          { vendorId },
           {
             details: {
               some: {
@@ -1194,10 +1171,6 @@ export class OrdersService {
           },
           include: orderInclude.details.include,
         },
-        vendorOrders: {
-          where: { vendorId },
-          include: orderInclude.vendorOrders.include,
-        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -1205,32 +1178,22 @@ export class OrdersService {
   }
 
   async listVendorOrders(vendorId: string) {
-    const list = await this.prisma.extended.vendorOrder.findMany({
+    const list = await this.prisma.extended.order.findMany({
       where: { vendorId },
       include: {
-        order: {
+        payment: {
           select: {
-            id: true,
-            orderCode: true,
+            method: true,
             status: true,
-            createdAt: true,
-            totalAmount: true,
-            notes: true,
-            payment: {
-              select: {
-                method: true,
-                status: true,
-              },
-            },
-            statusHistory: {
-              include: {
-                admin: { select: { fullName: true } },
-                employee: { select: { fullName: true, employeeCode: true } },
-              },
-              orderBy: { createdAt: 'desc' },
-              take: 5,
-            },
           },
+        },
+        statusHistory: {
+          include: {
+            admin: { select: { fullName: true } },
+            employee: { select: { fullName: true, employeeCode: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
         },
         details: {
           include: {
@@ -1245,7 +1208,7 @@ export class OrdersService {
             },
           },
         },
-        shipment: {
+        shipments: {
           include: {
             carrier: {
               select: {
@@ -1259,19 +1222,45 @@ export class OrdersService {
               orderBy: { createdAt: 'desc' },
             },
           },
+          orderBy: { createdAt: 'asc' },
         },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    return list.map((vo) => ({
-      ...vo,
-      receiverName: 'Khách hàng MIVA (Bảo mật)',
-      receiverPhone: '09******** (Bảo mật sàn)',
-      shippingAddress:
-        'Kho vận nội bộ MIVA điều phối - Bưu tá tiếp nhận tại kho shop',
-      shipment: this.maskShipmentForVendor(vo.shipment),
-    }));
+    return list.map((o) => {
+      const primaryShipment = o.shipments?.[0] ?? null;
+      return {
+        id: o.id,
+        orderId: o.id,
+        orderCode: o.orderCode,
+        orderStatus: o.status,
+        status: o.fulfillmentStatus,
+        fulfillmentStatus: o.fulfillmentStatus,
+        subtotalAmount: o.subtotalAmount,
+        shippingFee: o.shippingFee,
+        totalAmount: o.totalAmount,
+        notes: o.vendorNotes,
+        createdAt: o.createdAt,
+        updatedAt: o.updatedAt,
+        order: {
+          id: o.id,
+          orderCode: o.orderCode,
+          status: o.status,
+          createdAt: o.createdAt,
+          totalAmount: o.totalAmount,
+          notes: o.notes,
+          payment: o.payment,
+          statusHistory: o.statusHistory,
+        },
+        details: o.details,
+        receiverName: 'Khách hàng MIVA (Bảo mật)',
+        receiverPhone: '09******** (Bảo mật sàn)',
+        shippingAddress:
+          'Kho vận nội bộ MIVA điều phối - Bưu tá tiếp nhận tại kho shop',
+        shipment: this.maskShipmentForVendor(primaryShipment),
+      };
+    });
   }
 
   async updateVendorOrderStatus(
@@ -1283,49 +1272,41 @@ export class OrdersService {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         id,
       );
-    const vendorOrder = await this.prisma.extended.vendorOrder.findFirst({
+    const targetOrder = await this.prisma.extended.order.findFirst({
       where: {
-        OR: [
-          ...(isUUID ? [{ id }, { orderId: id }] : []),
-          { vendorOrderCode: id },
-        ],
+        OR: [...(isUUID ? [{ id }] : []), { orderCode: id }],
         vendorId: user.userID,
       },
       include: {
         details: true,
-        order: {
-          include: {
-            vendorOrders: true,
-          },
-        },
-        shipment: true,
+        shipments: { orderBy: { createdAt: 'asc' } },
       },
     });
 
-    if (!vendorOrder) {
+    if (!targetOrder) {
       throw new NotFoundException('Không tìm thấy kiện hàng của shop');
     }
 
-    const currentStatus = vendorOrder.status;
+    const currentStatus = targetOrder.fulfillmentStatus;
     const newStatus = dto.status;
 
     // Retried requests must not repeat shipment events or return stock twice.
     if (currentStatus === newStatus) {
-      const {
-        order: _order,
-        details: _details,
-        shipment: _shipment,
-        ...unchanged
-      } = vendorOrder;
       return {
         success: true,
         message: 'Trạng thái kiện hàng không thay đổi',
-        vendorOrder: unchanged,
+        vendorOrder: {
+          id: targetOrder.id,
+          orderId: targetOrder.id,
+          orderCode: targetOrder.orderCode,
+          status: targetOrder.fulfillmentStatus,
+          fulfillmentStatus: targetOrder.fulfillmentStatus,
+        },
       };
     }
     if (
-      vendorOrder.order.status === OrderStatus.cancelled ||
-      vendorOrder.order.status === OrderStatus.completed
+      targetOrder.status === OrderStatus.cancelled ||
+      targetOrder.status === OrderStatus.completed
     ) {
       throw new BadRequestException(
         'Đơn hàng đã kết thúc, không thể cập nhật kiện hàng',
@@ -1333,7 +1314,7 @@ export class OrdersService {
     }
     if (
       newStatus !== VendorOrderStatus.cancelled &&
-      vendorOrder.order.status === OrderStatus.pending
+      targetOrder.status === OrderStatus.pending
     ) {
       throw new BadRequestException(
         'Chờ Admin hoặc nhân viên MIVA xác nhận đơn hàng trước khi đóng gói',
@@ -1345,25 +1326,15 @@ export class OrdersService {
       );
     }
     if (newStatus === VendorOrderStatus.cancelled) {
-      const order = await this.prisma.extended.order.findUniqueOrThrow({
-        where: { id: vendorOrder.orderId },
-        include: orderInclude,
-      });
-      if (order.vendorOrders.length !== 1)
-        throw new BadRequestException(
-          'Đơn nhiều shop cũ cần Admin xử lý hủy toàn đơn',
-        );
       const cancelled = await this.updateStatus(
-        order.id,
+        targetOrder.id,
         { status: OrderStatus.cancelled, note: dto.note },
         user,
       );
       return {
         success: true,
         message: 'Đã hủy kiện và đồng bộ đơn, thanh toán, voucher, tồn kho',
-        vendorOrder: cancelled.vendorOrders.find(
-          (parcel) => parcel.id === vendorOrder.id,
-        ),
+        vendorOrder: cancelled,
       };
     }
 
@@ -1384,11 +1355,10 @@ export class OrdersService {
       cancelled: [],
     };
 
-    // Orders confirmed before this fix may still have a pending vendor parcel.
     const confirmedLegacyParcel =
       currentStatus === VendorOrderStatus.pending &&
       newStatus === VendorOrderStatus.processing &&
-      vendorOrder.order.status !== OrderStatus.pending;
+      targetOrder.status !== OrderStatus.pending;
     if (
       !confirmedLegacyParcel &&
       !vendorTransitions[currentStatus]?.includes(newStatus)
@@ -1398,53 +1368,36 @@ export class OrdersService {
       );
     }
 
+    const primaryShipment = targetOrder.shipments?.[0] ?? null;
+
     const updated = await this.prisma.extendedTransaction(async (tx) => {
-      // 1. Update VendorOrder status
-      const vo = await tx.vendorOrder.update({
-        where: { id: vendorOrder.id },
-        data: {
-          status: newStatus,
-          notes: dto.note
-            ? vendorOrder.notes
-              ? `${vendorOrder.notes} | ${dto.note}`
-              : dto.note
-            : vendorOrder.notes,
-          updatedAt: new Date(),
-        },
-      });
-
-      // 2. Khi Vendor xác nhận và đóng gói (ready_for_pickup hoặc shipping):
-      // Tự động chuyển tới nhân viên thuộc Phòng Vận chuyển & Giao nhận
-      let mappedOrderStatus: OrderStatus = vendorOrder.order.status;
-      const otherVendorOrders = (vendorOrder.order.vendorOrders || []).filter(
-        (o) => o.id !== vendorOrder.id,
-      );
-
-      if (newStatus === VendorOrderStatus.shipping) {
-        const allShipping = otherVendorOrders.every(
-          (o) =>
-            o.status === VendorOrderStatus.shipping ||
-            o.status === VendorOrderStatus.delivered ||
-            o.status === VendorOrderStatus.cancelled,
-        );
-        if (allShipping && vendorOrder.order.status !== OrderStatus.shipping) {
-          mappedOrderStatus = OrderStatus.shipping;
-          await tx.order.update({
-            where: { id: vendorOrder.orderId },
-            data: { status: OrderStatus.shipping },
-          });
-        }
+      let mappedOrderStatus: OrderStatus = targetOrder.status;
+      if (
+        newStatus === VendorOrderStatus.shipping &&
+        targetOrder.status !== OrderStatus.shipping
+      ) {
+        mappedOrderStatus = OrderStatus.shipping;
       } else if (
         (newStatus === VendorOrderStatus.processing ||
           newStatus === VendorOrderStatus.ready_for_pickup) &&
-        vendorOrder.order.status === OrderStatus.confirmed
+        targetOrder.status === OrderStatus.confirmed
       ) {
         mappedOrderStatus = OrderStatus.processing;
-        await tx.order.update({
-          where: { id: vendorOrder.orderId },
-          data: { status: OrderStatus.processing },
-        });
       }
+
+      const vo = await tx.order.update({
+        where: { id: targetOrder.id },
+        data: {
+          fulfillmentStatus: newStatus,
+          status: mappedOrderStatus,
+          vendorNotes: dto.note
+            ? targetOrder.vendorNotes
+              ? `${targetOrder.vendorNotes} | ${dto.note}`
+              : dto.note
+            : targetOrder.vendorNotes,
+          updatedAt: new Date(),
+        },
+      });
 
       let assignedShipper: {
         id: string;
@@ -1455,13 +1408,13 @@ export class OrdersService {
       if (
         (newStatus === VendorOrderStatus.ready_for_pickup ||
           newStatus === VendorOrderStatus.shipping) &&
-        vendorOrder.shipment
+        primaryShipment
       ) {
-        if (!vendorOrder.shipment.carrierId) {
+        if (!primaryShipment.carrierId) {
           assignedShipper = await this.findBestShipperEmployee(tx);
         } else {
           const existingCarrier = await tx.employee.findUnique({
-            where: { id: vendorOrder.shipment.carrierId },
+            where: { id: primaryShipment.carrierId },
             select: {
               id: true,
               fullName: true,
@@ -1478,25 +1431,25 @@ export class OrdersService {
             : ShipmentStatus.in_transit;
 
         const effectiveCarrierId =
-          vendorOrder.shipment.carrierId ||
+          primaryShipment.carrierId ||
           (assignedShipper ? assignedShipper.id : null);
 
         await tx.shipment.update({
-          where: { id: vendorOrder.shipment.id },
+          where: { id: primaryShipment.id },
           data: {
             status: nextShipStatus,
             carrierId: effectiveCarrierId,
             carrierType: 'employee',
             notes: assignedShipper
               ? `Bưu tá tiếp nhận: ${assignedShipper.fullName} (${assignedShipper.employeeCode}) - Phòng Vận chuyển & Giao nhận`
-              : vendorOrder.shipment.notes,
+              : primaryShipment.notes,
             updatedAt: new Date(),
           },
         });
 
         await tx.shipmentEvent.create({
           data: {
-            shipmentId: vendorOrder.shipment.id,
+            shipmentId: primaryShipment.id,
             status: nextShipStatus,
             location: 'Kho hàng đối tác Vendor',
             description:
@@ -1514,11 +1467,11 @@ export class OrdersService {
         if (assignedShipper) {
           await tx.orderStatusHistory.create({
             data: {
-              orderId: vendorOrder.orderId,
+              orderId: targetOrder.id,
               employeeId: assignedShipper.id,
-              fromStatus: vendorOrder.order.status,
+              fromStatus: targetOrder.status,
               toStatus: mappedOrderStatus,
-              note: `[Phân công giao nhận] Shop đóng gói hoàn tất, chuyển kiện hàng ${vendorOrder.vendorOrderCode} cho bưu tá [${assignedShipper.fullName} / ${assignedShipper.employeeCode}] (Phòng Vận chuyển & Giao nhận) phụ trách giao nhận`,
+              note: `[Phân công giao nhận] Shop đóng gói hoàn tất, chuyển đơn hàng #${targetOrder.orderCode} cho bưu tá [${assignedShipper.fullName} / ${assignedShipper.employeeCode}] (Phòng Vận chuyển & Giao nhận) phụ trách giao nhận`,
             },
           });
         }
@@ -1526,11 +1479,11 @@ export class OrdersService {
 
       await tx.orderStatusHistory.create({
         data: {
-          orderId: vendorOrder.orderId,
+          orderId: targetOrder.id,
           vendorId: user.userID,
-          fromStatus: vendorOrder.order.status,
+          fromStatus: targetOrder.status,
           toStatus: mappedOrderStatus,
-          note: `[Kiện ${vendorOrder.vendorOrderCode}] ${dto.note || `Shop cập nhật trạng thái: ${newStatus}`}`,
+          note: `[Shop đóng gói #${targetOrder.orderCode}] ${dto.note || `Shop cập nhật trạng thái: ${newStatus}`}`,
         },
       });
 
@@ -1538,7 +1491,7 @@ export class OrdersService {
     });
 
     const parentOrder = await this.prisma.extended.order.findUnique({
-      where: { id: vendorOrder.orderId },
+      where: { id: targetOrder.id },
       include: orderInclude,
     });
     if (parentOrder) this.emitOrder(parentOrder, 'order:updated');
@@ -1547,23 +1500,22 @@ export class OrdersService {
       const statusLabel = VENDOR_ORDER_STATUS_LABELS[newStatus] || newStatus;
       const vendorNotifs: OrderNotificationInput[] = [];
       const courierId =
-        updated.assignedShipper?.id || vendorOrder.shipment?.carrierId || null;
+        updated.assignedShipper?.id || primaryShipment?.carrierId || null;
 
       if (courierId) {
         const isReady = newStatus === VendorOrderStatus.ready_for_pickup;
         vendorNotifs.push({
           employeeId: courierId,
           title: isReady
-            ? `Kiện hàng #${vendorOrder.vendorOrderCode} sẵn sàng lấy hàng`
-            : `Shop cập nhật kiện #${vendorOrder.vendorOrderCode}`,
+            ? `Đơn hàng #${parentOrder.orderCode} sẵn sàng lấy hàng`
+            : `Shop cập nhật đơn #${parentOrder.orderCode}`,
           content: isReady
-            ? `Shop đã đóng gói xong kiện ${vendorOrder.vendorOrderCode} (đơn #${parentOrder.orderCode}). Vui lòng đến kho lấy hàng.`
-            : `Kiện hàng ${vendorOrder.vendorOrderCode} (đơn #${parentOrder.orderCode}) chuyển sang trạng thái: ${statusLabel}.`,
+            ? `Shop đã đóng gói xong đơn #${parentOrder.orderCode}. Vui lòng đến kho lấy hàng.`
+            : `Đơn hàng #${parentOrder.orderCode} chuyển sang trạng thái đóng gói: ${statusLabel}.`,
           data: {
             orderId: parentOrder.id,
             orderCode: parentOrder.orderCode,
-            vendorOrderId: vendorOrder.id,
-            shipmentId: vendorOrder.shipment?.id,
+            shipmentId: primaryShipment?.id,
             status: newStatus,
             event: 'vendor_order_updated',
           },
@@ -1577,11 +1529,10 @@ export class OrdersService {
         vendorNotifs.push({
           employeeId: parentOrder.assignedEmployeeId,
           title: `Shop cập nhật đơn #${parentOrder.orderCode}`,
-          content: `Kiện hàng ${vendorOrder.vendorOrderCode} đã chuyển sang trạng thái: ${statusLabel}.`,
+          content: `Đơn hàng #${parentOrder.orderCode} đã chuyển sang trạng thái đóng gói: ${statusLabel}.`,
           data: {
             orderId: parentOrder.id,
             orderCode: parentOrder.orderCode,
-            vendorOrderId: vendorOrder.id,
             status: newStatus,
             event: 'vendor_order_updated',
           },
@@ -1592,11 +1543,10 @@ export class OrdersService {
         vendorNotifs.push({
           clientId: parentOrder.clientId,
           title: `Cập nhật đơn hàng #${parentOrder.orderCode}`,
-          content: `Shop đã cập nhật kiện hàng thuộc đơn #${parentOrder.orderCode} sang trạng thái: ${statusLabel}.`,
+          content: `Shop đã cập nhật đơn hàng #${parentOrder.orderCode} sang trạng thái: ${statusLabel}.`,
           data: {
             orderId: parentOrder.id,
             orderCode: parentOrder.orderCode,
-            vendorOrderId: vendorOrder.id,
             status: newStatus,
             event: 'vendor_order_updated',
           },
@@ -1606,11 +1556,11 @@ export class OrdersService {
       await this.notifications.notifyOrderUpdates(vendorNotifs);
     }
 
-    if (updated.assignedShipper && vendorOrder.shipment) {
+    if (updated.assignedShipper && primaryShipment) {
       const shipPayload = {
-        shipmentId: vendorOrder.shipment.id,
-        orderId: vendorOrder.orderId,
-        trackingNumber: vendorOrder.shipment.trackingNumber,
+        shipmentId: primaryShipment.id,
+        orderId: targetOrder.id,
+        trackingNumber: primaryShipment.trackingNumber,
         status:
           newStatus === VendorOrderStatus.ready_for_pickup
             ? ShipmentStatus.picking_up
@@ -1808,6 +1758,7 @@ export class OrdersService {
           where,
           select: {
             id: true,
+            batchCode: true,
             clientId: true,
             receiverName: true,
             receiverPhone: true,
@@ -1947,18 +1898,8 @@ export class OrdersService {
         ? Math.round(origDiscount * (vendorSubtotal / origSubtotal))
         : 0;
     const vendorNetTotal = Math.max(0, vendorSubtotal - vendorDiscount);
-    const myVendorOrder = (order.vendorOrders || []).find(
-      (vo: any) => vo.vendorId === vendorId,
-    );
     const shipments = Array.isArray(order.shipments)
-      ? order.shipments
-          .filter(
-            (s: any) =>
-              !s.vendorOrderId ||
-              !myVendorOrder ||
-              s.vendorOrderId === myVendorOrder.id,
-          )
-          .map((s: any) => this.maskShipmentForVendor(s))
+      ? order.shipments.map((s: any) => this.maskShipmentForVendor(s))
       : order.shipments;
 
     return {
@@ -1975,11 +1916,7 @@ export class OrdersService {
       subtotalAmount: vendorSubtotal,
       discountAmount: vendorDiscount,
       totalAmount: vendorNetTotal,
-      ...(order.vendorOrders !== undefined && {
-        vendorOrders: myVendorOrder ? [myVendorOrder] : [],
-      }),
       ...(shipments !== undefined && { shipments }),
-      vendorOrder: myVendorOrder || null,
     };
   }
 
@@ -2092,14 +2029,18 @@ export class OrdersService {
     }
 
     if (user.role === 'vendor') {
-      const parcels = await this.prisma.extended.vendorOrder.findMany({
-        where: { orderId: id },
-        select: { vendorId: true },
-      });
+      const orderVendorIds = new Set(
+        [
+          current.vendorId,
+          ...(current.details || []).map(
+            (d: any) => d.productVariant?.productColor?.product?.vendorId,
+          ),
+        ].filter(Boolean),
+      );
       if (
         dto.status !== OrderStatus.cancelled ||
-        parcels.length !== 1 ||
-        parcels[0].vendorId !== user.userID
+        orderVendorIds.size !== 1 ||
+        !orderVendorIds.has(user.userID)
       ) {
         throw new ForbiddenException(
           'Vendor xử lý đóng gói và bàn giao qua kiện hàng của shop',
@@ -2210,10 +2151,47 @@ export class OrdersService {
     }
 
     const result = await this.prisma.extendedTransaction(async (tx) => {
+      const inferredVendorId =
+        current.vendorId ||
+        current.details.find(
+          (d: any) => d.productVariant?.productColor?.product?.vendorId,
+        )?.productVariant?.productColor?.product?.vendorId ||
+        null;
+
+      let nextFulfillmentStatus: VendorOrderStatus | undefined = undefined;
+      if (dto.status === OrderStatus.cancelled) {
+        if (current.fulfillmentStatus !== VendorOrderStatus.delivered) {
+          nextFulfillmentStatus = VendorOrderStatus.cancelled;
+        }
+      } else if (dto.status === OrderStatus.completed) {
+        nextFulfillmentStatus = VendorOrderStatus.delivered;
+      } else if (dto.status === OrderStatus.shipping) {
+        if (current.fulfillmentStatus !== VendorOrderStatus.cancelled) {
+          nextFulfillmentStatus = VendorOrderStatus.shipping;
+        }
+      } else if (dto.status === OrderStatus.processing) {
+        if (
+          current.fulfillmentStatus === VendorOrderStatus.pending ||
+          current.fulfillmentStatus === VendorOrderStatus.confirmed
+        ) {
+          nextFulfillmentStatus = VendorOrderStatus.processing;
+        }
+      } else if (dto.status === OrderStatus.confirmed) {
+        if (current.fulfillmentStatus === VendorOrderStatus.pending) {
+          nextFulfillmentStatus = VendorOrderStatus.confirmed;
+        }
+      }
+
       const claimed = await tx.order.updateMany({
         where: { id, status: current.status },
         data: {
           status: dto.status,
+          ...(nextFulfillmentStatus !== undefined
+            ? { fulfillmentStatus: nextFulfillmentStatus }
+            : {}),
+          ...(!current.vendorId && inferredVendorId
+            ? { vendorId: inferredVendorId }
+            : {}),
           cancelledAt:
             dto.status === OrderStatus.cancelled ? new Date() : undefined,
         },
@@ -2223,16 +2201,10 @@ export class OrdersService {
           'Đơn hàng vừa được cập nhật. Vui lòng tải lại và thử lại',
         );
       if (dto.status === OrderStatus.cancelled) {
-        const cancelledParcels = new Set(
-          current.vendorOrders
-            .filter((parcel) => parcel.status === VendorOrderStatus.cancelled)
-            .map((parcel) => parcel.id),
-        );
-        const detailsToRestock = current.details.filter(
-          (detail) =>
-            !detail.vendorOrderId ||
-            !cancelledParcels.has(detail.vendorOrderId),
-        );
+        const detailsToRestock =
+          current.fulfillmentStatus === VendorOrderStatus.cancelled
+            ? []
+            : current.details;
         const usages = current.voucherDetails.filter(
           (detail) => !detail.reversedAt,
         );
@@ -2275,10 +2247,6 @@ export class OrdersService {
                   : PaymentStatus.cancelled,
             },
           }),
-          tx.vendorOrder.updateMany({
-            where: { orderId: id, status: { not: 'delivered' } },
-            data: { status: 'cancelled' },
-          }),
           tx.shipment.updateMany({
             where: { orderId: id, status: { not: ShipmentStatus.delivered } },
             data: {
@@ -2319,15 +2287,6 @@ export class OrdersService {
         dto.status === OrderStatus.shipping ||
         dto.status === OrderStatus.completed
       ) {
-        await tx.vendorOrder.updateMany({
-          where: { orderId: id, status: { not: VendorOrderStatus.cancelled } },
-          data: {
-            status:
-              dto.status === OrderStatus.completed
-                ? VendorOrderStatus.delivered
-                : VendorOrderStatus.shipping,
-          },
-        });
         await tx.shipment.updateMany({
           where: {
             orderId: id,
@@ -2368,86 +2327,27 @@ export class OrdersService {
           });
       }
       if (
-        dto.status === OrderStatus.confirmed ||
-        dto.status === OrderStatus.processing
+        (dto.status === OrderStatus.confirmed ||
+          dto.status === OrderStatus.processing) &&
+        current.shipments.length === 0
       ) {
-        // Multi-Vendor Order Splitting into VendorOrder
-        const vendorGroups = new Map<string, typeof current.details>();
-        for (const detail of current.details) {
-          const vId = detail.productVariant?.productColor?.product?.vendorId;
-          if (vId) {
-            if (!vendorGroups.has(vId)) {
-              vendorGroups.set(vId, []);
-            }
-            vendorGroups.get(vId)!.push(detail);
-          }
-        }
-
         const yearMonth = getYearMonth();
-
-        for (const [vId, vendorDetails] of vendorGroups.entries()) {
-          let vOrder = await tx.vendorOrder.findFirst({
-            where: { orderId: id, vendorId: vId },
-          });
-
-          const subtotal = vendorDetails.reduce(
-            (sum, d) => sum + Number(d.price) * d.quantity,
-            0,
-          );
-
-          if (!vOrder) {
-            const randomCode = uniqueCodeSuffix();
-            vOrder = await tx.vendorOrder.create({
-              data: {
-                orderId: id,
-                vendorId: vId,
-                vendorOrderCode: `VO-${yearMonth}-${randomCode}`,
-                subtotalAmount: subtotal,
-                shippingFee: 0,
-                totalAmount: subtotal,
-                status: 'pending',
-                notes:
-                  'Kiện hàng điều phối từ nhân viên MIVA - Chờ Shop xác nhận',
-              },
-            });
-          } else if (vOrder.status === 'pending') {
-            vOrder = await tx.vendorOrder.update({
-              where: { id: vOrder.id },
-              data: { status: 'confirmed' },
-            });
-          }
-
-          if (vendorDetails.length > 0) {
-            await tx.orderDetail.updateMany({
-              where: { id: { in: vendorDetails.map((d) => d.id) } },
-              data: { vendorOrderId: vOrder.id },
-            });
-          }
-
-          const existingShipment = await tx.shipment.findFirst({
-            where: { vendorOrderId: vOrder.id },
-          });
-
-          if (!existingShipment) {
-            await this.createShipmentWithInitialEvent(tx, {
-              yearMonth,
-              orderId: id,
-              vendorOrderId: vOrder.id,
-              carrierId: null,
-              status: ShipmentStatus.pending,
-              shippingAddress: current.shippingAddress,
-              receiverName: current.receiverName,
-              receiverPhone: current.receiverPhone,
-              notes:
-                'Kiện hàng đã được điều phối chuyển cho Vendor. Chờ Shop đóng gói hoàn tất để điều phối bưu tá vận chuyển.',
-              eventLocation: 'Trung tâm phân phối MIVA Hub',
-              eventDescription:
-                'Đơn hàng được xác nhận và khởi tạo vận đơn. Chờ đối tác Vendor đóng gói hoàn tất để điều phối bưu tá.',
-              actorRole: user.role,
-              actorId: user.userID,
-            });
-          }
-        }
+        await this.createShipmentWithInitialEvent(tx, {
+          yearMonth,
+          orderId: id,
+          carrierId: null,
+          status: ShipmentStatus.pending,
+          shippingAddress: current.shippingAddress,
+          receiverName: current.receiverName,
+          receiverPhone: current.receiverPhone,
+          notes:
+            'Kiện hàng đã được điều phối chuyển cho Vendor. Chờ Shop đóng gói hoàn tất để điều phối bưu tá vận chuyển.',
+          eventLocation: 'Trung tâm phân phối MIVA Hub',
+          eventDescription:
+            'Đơn hàng được xác nhận và khởi tạo vận đơn. Chờ đối tác Vendor đóng gói hoàn tất để điều phối bưu tá.',
+          actorRole: user.role,
+          actorId: user.userID,
+        });
       }
 
       const actorData: {
@@ -2644,8 +2544,8 @@ export class OrdersService {
       }
 
       const vendorIds = new Set<string>();
-      for (const vo of result.updated.vendorOrders || []) {
-        if (vo.vendorId) vendorIds.add(vo.vendorId);
+      if (result.updated.vendorId) {
+        vendorIds.add(result.updated.vendorId);
       }
       for (const d of result.updated.details || []) {
         const vId = d.productVariant?.productColor?.product?.vendorId;
@@ -3097,22 +2997,13 @@ export class OrdersService {
               }
             }
 
-            const cancelledParcels = new Set(
-              current.vendorOrders
-                .filter(
-                  (parcel) => parcel.status === VendorOrderStatus.cancelled,
-                )
-                .map((parcel) => parcel.id),
-            );
-            for (const detail of current.details.filter(
-              (detail) =>
-                !detail.vendorOrderId ||
-                !cancelledParcels.has(detail.vendorOrderId),
-            )) {
-              await tx.productVariant.update({
-                where: { id: detail.productVariantId },
-                data: { stock: { increment: detail.quantity } },
-              });
+            if (current.fulfillmentStatus !== VendorOrderStatus.cancelled) {
+              for (const detail of current.details) {
+                await tx.productVariant.update({
+                  where: { id: detail.productVariantId },
+                  data: { stock: { increment: detail.quantity } },
+                });
+              }
             }
 
             const usages = current.voucherDetails.filter(
@@ -3129,9 +3020,9 @@ export class OrdersService {
               });
             }
 
-            await tx.vendorOrder.updateMany({
-              where: { orderId: id, status: { not: 'delivered' } },
-              data: { status: 'cancelled' },
+            await tx.order.update({
+              where: { id },
+              data: { fulfillmentStatus: VendorOrderStatus.cancelled },
             });
 
             await tx.shipment.updateMany({
@@ -3346,6 +3237,7 @@ export class OrdersService {
   private groupOrdersByBatchHeaders<
     T extends {
       id: string;
+      batchCode?: string | null;
       clientId?: string | null;
       receiverName?: string | null;
       receiverPhone?: string | null;
@@ -3355,21 +3247,46 @@ export class OrdersService {
   >(rows: T[]): Array<{ groupId: string; orderIds: string[]; rows: T[] }> {
     const groups: Array<{
       groupId: string;
+      batchCode: string | null;
       clientKey: string;
       addressKey: string;
       firstCreatedAtTime: number;
       orderIds: string[];
       rows: T[];
     }> = [];
+    const byBatchCode = new Map<string, (typeof groups)[number]>();
 
     for (const row of rows) {
+      const explicitBatch = row.batchCode?.trim() || null;
       const clientKey = this.getBatchClientKey(row);
       const addressKey = this.getBatchAddressKey(row.shippingAddress);
       const orderTime = new Date(row.createdAt).getTime();
 
+      if (explicitBatch) {
+        const existing = byBatchCode.get(explicitBatch);
+        if (existing) {
+          existing.orderIds.push(row.id);
+          existing.rows.push(row);
+        } else {
+          const created = {
+            groupId: row.id,
+            batchCode: explicitBatch,
+            clientKey,
+            addressKey,
+            firstCreatedAtTime: orderTime,
+            orderIds: [row.id],
+            rows: [row],
+          };
+          groups.push(created);
+          byBatchCode.set(explicitBatch, created);
+        }
+        continue;
+      }
+
       let matchedGroup: (typeof groups)[number] | undefined;
       for (let i = groups.length - 1; i >= 0; i -= 1) {
         const g = groups[i];
+        if (g.batchCode) continue;
         if (Math.abs(g.firstCreatedAtTime - orderTime) > 60 * 1000) {
           break;
         }
@@ -3385,6 +3302,7 @@ export class OrdersService {
       } else {
         groups.push({
           groupId: row.id,
+          batchCode: null,
           clientKey,
           addressKey,
           firstCreatedAtTime: orderTime,
@@ -3401,6 +3319,7 @@ export class OrdersService {
     db: Prisma.TransactionClient,
     order: {
       id: string;
+      batchCode?: string | null;
       clientId: string;
       shippingAddress: string | null;
       createdAt: Date;
@@ -3410,6 +3329,23 @@ export class OrdersService {
     if (typeof db.order?.findMany !== 'function') {
       return [order];
     }
+    const explicitBatch = order.batchCode?.trim() || null;
+    if (explicitBatch) {
+      const siblings = await db.order.findMany({
+        where: { batchCode: explicitBatch },
+        select: {
+          id: true,
+          batchCode: true,
+          clientId: true,
+          shippingAddress: true,
+          createdAt: true,
+          status: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      return siblings.length > 0 ? siblings : [order];
+    }
+
     const orderTime = new Date(order.createdAt).getTime();
     const candidates = await db.order.findMany({
       where: {
@@ -3421,6 +3357,7 @@ export class OrdersService {
       },
       select: {
         id: true,
+        batchCode: true,
         clientId: true,
         shippingAddress: true,
         createdAt: true,
@@ -3430,7 +3367,9 @@ export class OrdersService {
     });
     const targetAddr = this.getBatchAddressKey(order.shippingAddress);
     const matched = candidates.filter(
-      (c) => this.getBatchAddressKey(c.shippingAddress) === targetAddr,
+      (c) =>
+        !c.batchCode &&
+        this.getBatchAddressKey(c.shippingAddress) === targetAddr,
     );
     return matched.length > 0 ? matched : [order];
   }
@@ -3439,29 +3378,10 @@ export class OrdersService {
     const myShipments = Array.isArray(order.shipments)
       ? order.shipments.filter((s: any) => s.carrierId === courierId)
       : order.shipments;
-    const myVendorOrderIds = new Set(
-      (myShipments || [])
-        .map((s: any) => s.vendorOrderId)
-        .filter((id: any): id is string => Boolean(id)),
-    );
-    const hasMultiVendorOrders = (order.vendorOrders || []).length > 1;
-    const vendorOrders =
-      hasMultiVendorOrders && myVendorOrderIds.size > 0
-        ? order.vendorOrders.filter((vo: any) => myVendorOrderIds.has(vo.id))
-        : order.vendorOrders;
-    const details =
-      hasMultiVendorOrders && myVendorOrderIds.size > 0
-        ? (order.details || []).filter(
-            (d: any) =>
-              !d.vendorOrderId || myVendorOrderIds.has(d.vendorOrderId),
-          )
-        : order.details;
 
     return {
       ...order,
       ...(myShipments !== undefined && { shipments: myShipments }),
-      ...(vendorOrders !== undefined && { vendorOrders }),
-      ...(details !== undefined && { details }),
     };
   }
 
@@ -3469,7 +3389,7 @@ export class OrdersService {
     const [order, employee] = await Promise.all([
       this.prisma.extended.order.findUnique({
         where: { id },
-        include: { shipments: true, vendorOrders: true },
+        include: { shipments: true },
       }),
       this.prisma.extended.employee.findUnique({
         where: { id: dto.employeeId },

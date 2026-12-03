@@ -20,8 +20,6 @@ import { validate } from 'src/common/envs/validate.env';
 import { CategoryModule } from './categories/category.module';
 import { StringUtilModule } from 'src/common/utils/string-util/string-util.module';
 import { ProductsModule } from './products/products.module';
-import { ProductColorModule } from './product-colors/productColor.module';
-import { ProductVariantModule } from './product-variants/productVariant.module';
 import { VouchersModule } from './vouchers/vouchers.module';
 import { CartModule } from './cart/cart.module';
 import { RealtimeModule } from './realtime/realtime.module';
@@ -35,7 +33,6 @@ import { AddressesModule } from './addresses/addresses.module';
 import { UsersModule } from './users/users.module';
 import { EmployeesModule } from './employees/employees.module';
 import { ShippingModule } from './shipping/shipping.module';
-import { PayrollModule } from './payroll/payroll.module';
 
 @Module({
   imports: [
@@ -55,8 +52,6 @@ import { PayrollModule } from './payroll/payroll.module';
     CategoryModule,
     StringUtilModule,
     ProductsModule,
-    ProductColorModule,
-    ProductVariantModule,
     VouchersModule,
     CartModule,
     RealtimeModule,
@@ -69,7 +64,6 @@ import { PayrollModule } from './payroll/payroll.module';
     AddressesModule,
     EmployeesModule,
     ShippingModule,
-    PayrollModule,
   ],
   controllers: [AppController],
   providers: [

@@ -34,7 +34,6 @@ const TABLES_DELETE_ORDER = [
   'VoucherDetail',
   'Payment',
   'OrderDetail',
-  'VendorOrder',
   'Order',
   'CartItem',
   'Cart',
@@ -45,9 +44,6 @@ const TABLES_DELETE_ORDER = [
   'Voucher',
   'Category',
   'ClientAddress',
-  'EmployeePayroll',
-  'EmployeeAttendance',
-  'EmployeeSalaryHistory',
   'Employee',
   'Client',
   'Vendor',
@@ -59,7 +55,7 @@ async function main() {
   console.log('='.repeat(60));
 
   // 1. Wipe existing data in reverse FK order
-  console.log('\n🧹 Clearing existing records across 31 tables in reverse FK order...');
+  console.log('\n🧹 Clearing existing records across 27 tables in reverse FK order...');
   for (const table of TABLES_DELETE_ORDER) {
     try {
       const count = await prisma.$executeRawUnsafe(`DELETE FROM "${table}";`);
@@ -119,19 +115,16 @@ async function main() {
     { name: 'ClientAddress', count: () => prisma.clientAddress.count() },
     { name: 'Vendor', count: () => prisma.vendor.count() },
     { name: 'Employee', count: () => prisma.employee.count() },
-    { name: 'EmployeePayroll', count: () => prisma.employeePayroll.count() },
-    { name: 'EmployeeAttendance', count: () => prisma.employeeAttendance.count() },
-    { name: 'EmployeeSalaryHistory', count: () => prisma.employeeSalaryHistory.count() },
     { name: 'Category', count: () => prisma.category.count() },
     { name: 'Product', count: () => prisma.product.count() },
     { name: 'ProductColor', count: () => prisma.productColor.count() },
     { name: 'ProductVariant', count: () => prisma.productVariant.count() },
+    { name: 'ProductFavorite', count: () => prisma.productFavorite.count() },
     { name: 'Cart', count: () => prisma.cart.count() },
     { name: 'CartItem', count: () => prisma.cartItem.count() },
     { name: 'Order', count: () => prisma.order.count() },
     { name: 'OrderDetail', count: () => prisma.orderDetail.count() },
     { name: 'Payment', count: () => prisma.payment.count() },
-    { name: 'VendorOrder', count: () => prisma.vendorOrder.count() },
     { name: 'Shipment', count: () => prisma.shipment.count() },
     { name: 'ShipmentEvent', count: () => prisma.shipmentEvent.count() },
     { name: 'OrderStatusHistory', count: () => prisma.orderStatusHistory.count() },

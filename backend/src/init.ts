@@ -55,7 +55,9 @@ const initApp = (app: INestApplication) => {
   //   defaultVersion: '1',
   // });
   applyMiddlewares(app);
-  initOpenAPI(app);
+  if (NODE_ENV !== 'production' || process.env.ENABLE_SWAGGER === 'true') {
+    initOpenAPI(app);
+  }
   app.enableShutdownHooks();
   return app;
 };

@@ -8,7 +8,7 @@ export { computeBatchOrderFinancials, formatShortOrderCode };
 
 export function getOrderStoreName(order) {
   return (
-    order?.vendorOrders?.[0]?.vendor?.storeName ||
+    order?.vendor?.storeName ||
     order?.details?.[0]?.productVariant?.productColor?.product?.vendor?.storeName ||
     order?.details?.[0]?.product?.vendor?.storeName ||
     null

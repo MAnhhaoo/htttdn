@@ -187,26 +187,24 @@ export function isOrderAssignedToEmployee(order, empIdentifier, isCourierOnly = 
 }
 
 /**
- * Trích xuất danh sách Vendor & mã Vendor từ đơn hàng (qua vendorOrders hoặc details).
+ * Trích xuất danh sách Vendor & mã Vendor từ đơn hàng (qua order.vendor hoặc details).
  */
 export function extractOrderVendors(order) {
   if (!order) return [];
   const vendorMap = new Map();
 
-  (order.vendorOrders || []).forEach((vo) => {
-    const v = vo.vendor;
-    const vId = v?.id || vo.vendorId;
-    if (!vId) return;
-    vendorMap.set(vId, {
-      id: vId,
-      name: v?.storeName || v?.fullName || 'Gian hàng đối tác',
-      fullName: v?.fullName || '',
-      storeName: v?.storeName || '',
-      vendorCode: formatVendorCode(vId, v?.vendorCode || v?.storeCode),
-      phone: v?.phone || '',
-      vendorOrderCode: vo.vendorOrderCode || null,
+  const directVendor = order.vendor;
+  const directVendorId = directVendor?.id || order.vendorId;
+  if (directVendorId) {
+    vendorMap.set(directVendorId, {
+      id: directVendorId,
+      name: directVendor?.storeName || directVendor?.fullName || 'Gian hàng đối tác',
+      fullName: directVendor?.fullName || '',
+      storeName: directVendor?.storeName || '',
+      vendorCode: formatVendorCode(directVendorId, directVendor?.vendorCode || directVendor?.storeCode),
+      phone: directVendor?.phone || '',
     });
-  });
+  }
 
   (order.details || []).forEach((d) => {
     const v = d.productVariant?.productColor?.product?.vendor;
@@ -220,7 +218,6 @@ export function extractOrderVendors(order) {
         storeName: v?.storeName || '',
         vendorCode: formatVendorCode(vId, v?.vendorCode || v?.storeCode),
         phone: v?.phone || '',
-        vendorOrderCode: null,
       });
     }
   });

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Modal, Button, Input, AvatarUploadField } from '../../components/ui';
 import { employeesApi } from '../../api';
-import { formatVND } from '../../utils/formatHelpers';
 import { normalizeEmployeePermissions } from '@shared/utils/formatHelpers';
 import { User, ShieldCheck, Briefcase, AlertCircle } from 'lucide-react';
 
@@ -43,9 +42,6 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
         department: employeeToEdit.department || (departments[0] || 'Phòng Quản lý & Vận hành Đơn hàng'),
         position: employeeToEdit.position || 'Nhân viên',
         employmentType: employeeToEdit.employmentType || 'full_time',
-        salary: employeeToEdit.salary ? Number(employeeToEdit.salary) : 0,
-        hourlyRate: employeeToEdit.hourlyRate ? Number(employeeToEdit.hourlyRate) : 0,
-        salaryAdjustmentReason: '',
         permissions: normalizeEmployeePermissions(
           employeeToEdit.permissions,
           employeeToEdit.department,
@@ -63,9 +59,6 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
       department: departments[0] || 'Phòng Quản lý & Vận hành Đơn hàng',
       position: 'Nhân viên xử lý đơn',
       employmentType: 'full_time',
-      salary: 10000000,
-      hourlyRate: 35000,
-      salaryAdjustmentReason: '',
       permissions: {
         orders_read: true,
         orders_confirm: true,
@@ -130,8 +123,6 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
         department: formData.department,
         position: formData.position,
         employmentType: formData.employmentType,
-        salary: Number(formData.salary) || 0,
-        hourlyRate: formData.employmentType === 'part_time' ? Number(formData.hourlyRate) || 0 : null,
         permissions: normalizeEmployeePermissions(
           formData.permissions,
           formData.department,
@@ -140,9 +131,6 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
 
       if (formData.password) {
         payload.password = formData.password;
-      }
-      if (isEditing && formData.salaryAdjustmentReason) {
-        payload.salaryAdjustmentReason = formData.salaryAdjustmentReason;
       }
 
       await onSave(payload);
@@ -276,11 +264,11 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
           </div>
         </div>
 
-        {/* Vị trí & Hợp đồng Lương */}
+        {/* Vị trí & Hình thức hợp đồng */}
         <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
             <Briefcase className="w-4 h-4 text-indigo-600" />
-            Vị Trí, Hình Thức Làm Việc &amp; Bảng Lương
+            Vị Trí &amp; Hình Thức Hợp Đồng Lao Động
           </h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -332,7 +320,7 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
                   />
                   <div>
                     <span className="text-xs font-bold block">Toàn Thời Gian (Full-time)</span>
-                    <span className="text-[11px] text-slate-500">Lương cố định tháng + phụ cấp</span>
+                    <span className="text-[11px] text-slate-500">Hợp đồng làm việc chính thức tiêu chuẩn</span>
                   </div>
                 </label>
 
@@ -351,75 +339,11 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
                   />
                   <div>
                     <span className="text-xs font-bold block">Bán Thời Gian (Part-time)</span>
-                    <span className="text-[11px] text-slate-500">Tính lương theo số giờ làm việc thực tế</span>
+                    <span className="text-[11px] text-slate-500">Làm việc linh hoạt theo ca phân công</span>
                   </div>
                 </label>
               </div>
             </div>
-
-            {formData.employmentType === 'full_time' ? (
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Mức Lương Cơ Bản Tháng (VNĐ / Tháng)
-                </label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="500000"
-                  value={formData.salary}
-                  onChange={(e) => handleTextChange('salary', e.target.value)}
-                  placeholder="10000000"
-                />
-                <span className="text-[11px] text-indigo-600 font-medium mt-1 block">
-                  Định dạng: {formatVND(formData.salary)}
-                </span>
-              </div>
-            ) : (
-              <div className="md:col-span-2 grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Đơn Giá Lương Theo Giờ (VNĐ / Giờ)
-                  </label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="5000"
-                    value={formData.hourlyRate}
-                    onChange={(e) => handleTextChange('hourlyRate', e.target.value)}
-                    placeholder="35000"
-                  />
-                  <span className="text-[11px] text-amber-600 font-medium mt-1 block">
-                    Định dạng: {formatVND(formData.hourlyRate)} / giờ
-                  </span>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Lương Cơ Bản Dự Trù (Tối thiểu)
-                  </label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="500000"
-                    value={formData.salary}
-                    onChange={(e) => handleTextChange('salary', e.target.value)}
-                    placeholder="0"
-                  />
-                </div>
-              </div>
-            )}
-
-            {isEditing && (
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Lý Do Điều Chỉnh Lương (Lưu vào lịch sử)
-                </label>
-                <Input
-                  value={formData.salaryAdjustmentReason}
-                  onChange={(e) => handleTextChange('salaryAdjustmentReason', e.target.value)}
-                  placeholder="VD: Đánh giá hiệu suất định kỳ Quý 3, thăng chức..."
-                />
-              </div>
-            )}
           </div>
         </div>
 

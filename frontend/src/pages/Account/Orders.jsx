@@ -144,7 +144,7 @@ export default function Orders() {
           platformVoucherCode: data.platformVoucherCode || null,
           reorderData: {
             paymentMethod: data.paymentMethod,
-            ...(data.shippingSnapshot || {}),
+            ...data.shippingSnapshot,
           },
         },
       });
@@ -596,7 +596,6 @@ export default function Orders() {
                           const subDiscount = Number(subOrder.discountAmount || 0);
                           const subFullCode = subOrder.orderCode || subOrder.id;
                           const subCode = `#${formatShortOrderCode(subFullCode)}`;
-                          const isSubPending = subOrder.status === 'pending';
                           const isSubCancelled = subOrder.status === 'cancelled';
 
                           return (

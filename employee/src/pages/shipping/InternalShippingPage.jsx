@@ -132,7 +132,7 @@ export const InternalShippingPage = () => {
     let defaultDesc = '';
 
     if (targetStatus === 'picking_up') {
-      defaultLoc = shipment.vendorOrder?.vendor?.storeName || 'Kho Vendor';
+      defaultLoc = shipment.order?.vendor?.storeName || 'Kho Vendor';
       defaultDesc = 'Bưu tá đã tiếp nhận đơn và đang tới lấy hàng tại kho Vendor';
     } else if (targetStatus === 'in_transit') {
       defaultLoc = 'Hub Logistics Phân loại MIVA';
@@ -383,14 +383,6 @@ export const InternalShippingPage = () => {
                         #{formatShortOrderCode(s.order?.orderCode || s.orderId)}
                       </span>
                     </span>
-                    {s.vendorOrder && (
-                      <span className="text-xs text-slate-400">
-                        Kiện:{' '}
-                        <span className="font-medium text-slate-600 dark:text-slate-300">
-                          {s.vendorOrder.vendorOrderCode}
-                        </span>
-                      </span>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -416,43 +408,43 @@ export const InternalShippingPage = () => {
                       1. Điểm lấy hàng (Vendor)
                     </p>
                     <p className="font-semibold text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
-                      <span>{s.vendorOrder?.vendor?.storeName || 'Kho Tổng Miva'}</span>
-                      {s.vendorOrder?.vendor?.id && (
+                      <span>{s.order?.vendor?.storeName || 'Kho Tổng Miva'}</span>
+                      {s.order?.vendor?.id && (
                         <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FBF7EC] dark:bg-[#C9A84C]/15 text-[#8C6B1F] dark:text-[#DEC47E] border border-[#E6D39A] dark:border-[#C9A84C]/35">
-                          {formatVendorCode(s.vendorOrder.vendor.id)}
+                          {formatVendorCode(s.order.vendor.id)}
                         </span>
                       )}
                     </p>
                     <p className="text-slate-500 dark:text-slate-400">
-                      {s.vendorOrder?.vendor?.fullName || 'Nhà cung cấp đối tác'}
+                      {s.order?.vendor?.fullName || 'Nhà cung cấp đối tác'}
                     </p>
-                    {s.vendorOrder && (
+                    {s.order?.fulfillmentStatus && (
                       <div className="pt-0.5">
-                        {s.vendorOrder.status === 'ready_for_pickup' && (
+                        {s.order.fulfillmentStatus === 'ready_for_pickup' && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 px-2 py-0.5 rounded-full">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                             Đã đóng gói - Sẵn sàng bàn giao
                           </span>
                         )}
-                        {s.vendorOrder.status === 'processing' && (
+                        {s.order.fulfillmentStatus === 'processing' && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#1A3A2C] dark:text-[#8BBAA1] bg-[#EEF5F1] dark:bg-[#1A3A2C]/45 border border-[#B9D6C6] dark:border-[#2A5C4A] px-2 py-0.5 rounded-full">
                             <Clock className="w-3 h-3" />
                             Vendor đang đóng gói hàng
                           </span>
                         )}
-                        {s.vendorOrder.status === 'confirmed' && (
+                        {s.order.fulfillmentStatus === 'confirmed' && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 px-2 py-0.5 rounded-full">
                             <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                             Vendor đã nhận đơn (Chờ đóng gói)
                           </span>
                         )}
-                        {s.vendorOrder.status === 'pending' && (
+                        {s.order.fulfillmentStatus === 'pending' && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
                             <Clock className="w-3 h-3 text-slate-500" />
                             Chờ Vendor tiếp nhận
                           </span>
                         )}
-                        {s.vendorOrder.status === 'shipping' && (
+                        {s.order.fulfillmentStatus === 'shipping' && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-500/15 border border-teal-200 dark:border-teal-500/35 px-2 py-0.5 rounded-full">
                             <Truck className="w-3 h-3" />
                             Đã bàn giao bưu tá
@@ -512,10 +504,10 @@ export const InternalShippingPage = () => {
                     {(s.status === 'pending' || s.status === 'assigned') &&
                       (() => {
                         const isVendorReady =
-                          !s.vendorOrder ||
-                          s.vendorOrder.status === 'ready_for_pickup' ||
-                          s.vendorOrder.status === 'shipping' ||
-                          s.vendorOrder.status === 'delivered';
+                          !s.order?.vendorId ||
+                          s.order.fulfillmentStatus === 'ready_for_pickup' ||
+                          s.order.fulfillmentStatus === 'shipping' ||
+                          s.order.fulfillmentStatus === 'delivered';
 
                         if (isVendorReady) {
                           return (
@@ -750,9 +742,9 @@ export const InternalShippingPage = () => {
                   #{formatShortOrderCode(selectedShipment.order?.orderCode || selectedShipment.orderId)}
                 </p>
                 <p className="text-slate-500 dark:text-slate-400">
-                  {selectedShipment.vendorOrder?.vendor?.storeName || 'Miva Direct'}
-                  {selectedShipment.vendorOrder?.vendor?.id
-                    ? ` (${formatVendorCode(selectedShipment.vendorOrder.vendor.id)})`
+                  {selectedShipment.order?.vendor?.storeName || 'Miva Direct'}
+                  {selectedShipment.order?.vendor?.id
+                    ? ` (${formatVendorCode(selectedShipment.order.vendor.id)})`
                     : ''}
                 </p>
               </div>

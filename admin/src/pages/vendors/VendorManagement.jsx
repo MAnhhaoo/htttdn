@@ -645,7 +645,7 @@ export default function VendorManagement() {
                                   <tr key={ord.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                                     <td className="px-3 py-2.5">
                                       <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                                        {ord.vendorOrderCode || ord.orderCode || ord.id?.slice(-8)}
+                                        {ord.orderCode || ord.id?.slice(-8)}
                                       </div>
                                     </td>
                                     <td className="px-3 py-2.5">

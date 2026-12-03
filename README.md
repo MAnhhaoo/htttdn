@@ -2,19 +2,22 @@
 
 MIVA là một hệ thống thương mại điện tử (E-commerce) đa nền tảng hoàn chỉnh, nơi người bán có thể tạo gian hàng để bán sản phẩm, khách hàng có thể mua sắm, và ban quản trị có thể giám sát toàn bộ hoạt động.
 
-Hệ thống phục vụ 3 nhóm người dùng chính:
-- **Khách hàng (Customer)**: Người truy cập trang web để tìm kiếm, xem chi tiết và đặt mua sản phẩm.
-- **Chủ cửa hàng (Vendor)**: Người bán hàng quản lý gian hàng của riêng mình, đăng sản phẩm mới và theo dõi các đơn đặt hàng.
-- **Quản trị viên (Admin)**: Ban quản lý vận hành toàn bộ hệ thống, giám sát doanh thu và quản lý người dùng.
+Hệ thống phục vụ 4 nhóm người dùng chính trên 4 cổng ứng dụng độc lập:
+- **Khách hàng (Customer)**: Truy cập trang mua sắm để tìm kiếm, xem chi tiết, thu thập voucher, đặt hàng nhiều gian hàng và theo dõi vận đơn.
+- **Chủ cửa hàng (Vendor)**: Quản lý gian hàng, sản phẩm/biến thể, khuyến mãi, khảo sát khách hàng và đóng gói xuất kho.
+- **Nhân viên vận hành (Employee)**: Điều phối xác nhận đơn hàng, xử lý yêu cầu hủy/hoàn tiền, giám sát sự cố và giao nhận nội bộ (Bưu tá MIVA Express).
+- **Quản trị viên (Admin)**: Vận hành toàn sàn, phê duyệt đối tác Vendor, quản lý nhân sự & phân ca, danh mục, khuyến mãi toàn sàn và báo cáo doanh thu/thuế sàn.
 
-Để phục vụ 3 nhóm người dùng này, dự án được chia thành nhiều phần mềm (Application) riêng biệt cùng làm việc với nhau:
-- **Frontend**: Trang web hiển thị dành riêng cho Khách hàng.
-- **Admin**: Trang web hiển thị dành riêng cho Quản trị viên.
-- **Vendor**: Trang web hiển thị dành riêng cho Chủ cửa hàng.
-- **Desktop**: Phiên bản ứng dụng máy tính (giống như cài Zalo PC) của trang web Frontend dành cho khách hàng.
-- **Backend**: Hệ thống máy chủ "chạy ngầm", hoàn toàn không có giao diện hiển thị. Nó đóng vai trò "bộ não" nhận lệnh từ Frontend/Admin/Vendor để xử lý tính toán.
-- **Database (Cơ sở dữ liệu)**: Kho lưu trữ sổ sách ghi nhớ mọi thông tin (tên khách, giá sản phẩm, đơn hàng). Dự án sử dụng PostgreSQL.
-- **Dataset**: Một công cụ tự động tạo ra "dữ liệu giả" (như tạo sẵn 1000 sản phẩm ảo) để các lập trình viên có thể kiểm tra hệ thống.
+Để phục vụ 4 nhóm người dùng này, dự án được tổ chức thành các thành phần phối hợp chặt chẽ:
+- **Frontend**: Trang web mua sắm dành cho Khách hàng (`frontend/`).
+- **Admin**: Cổng quản trị toàn sàn dành cho Quản trị viên (`admin/`).
+- **Vendor**: Cổng quản lý gian hàng dành cho Đối tác bán hàng (`vendor/`).
+- **Employee**: Cổng điều phối đơn hàng & giao nhận dành cho Nhân viên (`employee/`).
+- **Shared**: Thư viện UI components, hooks, API client và tiện ích dùng chung giữa 4 cổng giao diện (`shared/`).
+- **Desktop**: Ứng dụng máy tính (Electron) đóng gói cổng mua sắm (`desktop/`).
+- **Backend**: Máy chủ API trung tâm (NestJS + Prisma + Socket.IO Realtime) xử lý toàn bộ nghiệp vụ (`backend/`).
+- **Database (Cơ sở dữ liệu)**: PostgreSQL gồm 27 bảng nghiệp vụ chuẩn hóa chặt chẽ.
+- **Dataset**: Bộ công cụ sinh dữ liệu mẫu thực tế (`seed.sql`, `validate.sql`) đồng bộ theo đúng 27 bảng (`dataset/`).
 
 ---
 
@@ -50,15 +53,17 @@ flowchart LR
     Customer(Khách hàng) -->|Mở web| Frontend(Frontend Web)
     AdminUser(Admin) -->|Mở web| AdminApp(Admin Web)
     VendorUser(Người bán) -->|Mở web| VendorApp(Vendor Web)
+    EmpUser(Nhân viên / Bưu tá) -->|Mở web| EmpApp(Employee Web)
     Customer -->|Cài phần mềm| Desktop(Desktop App)
 
     Desktop -.Bao bọc.-> Frontend
 
-    Frontend -->|Gọi API| Backend(Máy chủ Backend)
-    AdminApp -->|Gọi API| Backend
-    VendorApp -->|Gọi API| Backend
+    Frontend -->|REST + Socket.IO| Backend(Máy chủ Backend)
+    AdminApp -->|REST + Socket.IO| Backend
+    VendorApp -->|REST + Socket.IO| Backend
+    EmpApp -->|REST + Socket.IO| Backend
 
-    Backend -->|Dùng Prisma| Database[(Database PostgreSQL)]
+    Backend -->|Prisma ORM| Database[(PostgreSQL - 27 Bảng)]
 ```
 
 **Giải thích mũi tên:**
@@ -75,16 +80,20 @@ Dưới đây là cây thư mục thực tế của dự án MIVA tại gốc th
 
 ```text
 htttdn/
-├── admin/         # Ứng dụng web dành cho Admin
-├── backend/       # Máy chủ Backend / API xử lý trung tâm
-├── dataset/       # Dữ liệu mẫu giả lập
-├── desktop/       # Ứng dụng máy tính (bao bọc Frontend)
-├── frontend/      # Website mua sắm cho Khách hàng
-├── vendor/        # Ứng dụng web quản lý cho Chủ shop
+├── admin/                      # Cổng quản trị dành cho Admin
+├── backend/                    # Máy chủ Backend / API & Realtime trung tâm (NestJS)
+├── dataset/                    # Bộ công cụ sinh dữ liệu mẫu chuẩn 27 bảng
+├── desktop/                    # Ứng dụng máy tính Electron (bao bọc Frontend)
+├── employee/                   # Cổng điều phối đơn hàng & bưu tá cho Nhân viên
+├── frontend/                   # Website mua sắm cho Khách hàng
+├── shared/                     # Components, hooks và utils dùng chung cho 4 cổng web
+├── vendor/                     # Cổng quản lý gian hàng cho Đối tác bán hàng
 │
-├── package.json   # Cấu hình gốc của toàn bộ dự án
-├── README.md      # Tài liệu bạn đang đọc
-└── SURVEY_CRM_DOCS.md # Tài liệu riêng giải thích về hệ thống Khảo sát (Survey)
+├── README.md                   # Tài liệu tổng quan kiến trúc hệ thống
+├── README_AUTH_ACCOUNT.md      # Tài liệu cơ chế xác thực & phân tách tài khoản 4 vai trò
+├── SURVEY_CRM_DOCS.md          # Tài liệu phân hệ Khảo sát khách hàng (Survey CRM)
+├── HUONG_DAN_AUTOMATION_TEST.md# Hướng dẫn chạy kiểm thử tự động
+└── MANUAL_TEST_PLAN.md         # Kịch bản kiểm thử nghiệp vụ toàn diện
 ```
 
 > **Lưu ý về `node_modules/`:** Trong bất kỳ thư mục nào ở trên, bạn cũng có thể thấy một thư mục tên là `node_modules/`. Đây là thư mục chứa "các công cụ tải từ trên mạng về" do người khác viết sẵn để hệ thống sử dụng (giống như hòm đồ nghề). Lập trình viên **không bao giờ** vào thư mục này để sửa code. Khi dự án lỗi thiếu thư viện, chỉ cần chạy lệnh `npm install` là máy tính sẽ tự động lên mạng tải lại hòm đồ nghề này.
@@ -97,12 +106,14 @@ Dưới đây là chức năng thực tế của từng thành phần nằm ở 
 
 | Thành phần | Loại | Chức năng |
 |---|---|---|
-| `admin/` | Application | Website quản trị hệ thống. Dành cho Admin duyệt người bán, xóa tài khoản, quản lý danh mục và xem thống kê toàn hệ thống. Được viết bằng React, Vite, Tailwind. |
-| `frontend/` | Application | Website chính cho khách mua hàng. Hiển thị trang chủ, giỏ hàng, thông tin sản phẩm. Được viết bằng React, Vite. |
-| `vendor/` | Application | Website cho tiểu thương. Quản lý sản phẩm của riêng shop mình, theo dõi đơn đặt hàng, xem doanh thu của shop. Cũng viết bằng React, Vite. |
-| `desktop/` | Application | Dùng công nghệ Electron để bọc cái `frontend` thành một file `.exe`, cho phép khách hàng tải về cài vào máy tính (Windows/Mac) giống như một ứng dụng bình thường. |
-| `backend/` | Application | Bộ não của toàn hệ thống, viết bằng **NestJS** (chạy trên Node.js). Toàn bộ 4 ứng dụng trên đều phải xin dữ liệu từ cái Backend này. |
-| `dataset/` | Data Script | Chứa file `commerce_seed.sql` và `survey_seed.sql` cực lớn chứa hàng ngàn câu lệnh để "bơm" trực tiếp dữ liệu (hàng hóa, khảo sát) giả vào Database để test ngay lập tức. |
+| `admin/` | Application | Cổng quản trị toàn sàn (React, Vite, Tailwind). Quản lý đối tác Vendor, đơn hàng & vận đơn, danh mục, voucher sàn, nhân sự & phân ca, khảo sát và phân tích doanh thu. |
+| `frontend/` | Application | Website mua sắm chính cho khách hàng (React, Vite). Hỗ trợ tìm kiếm, biến thể màu/size, giỏ hàng, ví voucher, tách đơn nhiều shop, hoàn tiền và đánh giá. |
+| `vendor/` | Application | Cổng dành cho chủ gian hàng (React, Vite). Quản lý sản phẩm, đóng gói xuất kho, in phiếu bàn giao bưu tá, mã giảm giá shop, khảo sát và thống kê doanh thu. |
+| `employee/` | Application | Cổng nội bộ cho nhân viên vận hành & bưu tá MIVA Express (React, Vite). Điều phối đơn hàng, duyệt yêu cầu hủy/hoàn tiền, xử lý sự cố và cập nhật hành trình giao hàng. |
+| `shared/` | Shared Library | Chứa API client, Socket.IO realtime client, UI primitives và hàm định dạng/gom nhóm đơn dùng chung cho cả 4 cổng giao diện. |
+| `desktop/` | Application | Dùng Electron đóng gói `frontend` thành ứng dụng máy tính độc lập. |
+| `backend/` | Application | Máy chủ trung tâm viết bằng **NestJS + Prisma + Socket.IO** phục vụ đồng thời cả 4 cổng ứng dụng. |
+| `dataset/` | Data Script | Bộ generator TypeScript sinh tự động `output/seed.sql` và `output/validate.sql` khớp chính xác với 27 bảng PostgreSQL. |
 | `SURVEY_CRM_DOCS.md`| Documentation | Tài liệu kỹ thuật chuyên sâu chỉ nói về cấu trúc các bảng Khảo sát, cách vận hành hệ thống Survey. |
 
 ---
@@ -138,24 +149,27 @@ Dưới đây là cây thư mục THỰC TẾ các phòng ban xử lý nghiệp 
 
 ```text
 backend/src/app/
-├── auth/             # Xác thực (Đăng nhập, Đăng ký, Cấp thẻ Token)
-├── users/            # Quản lý hồ sơ người dùng, phân quyền
-├── products/         # Quản lý Sản phẩm
-├── categories/       # Quản lý Danh mục hàng (Quần áo, Điện tử...)
-├── product-colors/   # Quản lý màu sắc của từng sản phẩm
-├── product-variants/ # Quản lý các biến thể kích cỡ (Size S, Size M)
-├── orders/           # Tạo đơn đặt hàng, tính tổng tiền
-├── payments/         # Xử lý thanh toán
+├── auth/             # Xác thực đa vai trò (Đăng nhập, Đăng ký, Cookie/JWT theo từng cổng)
+├── admins/           # Hồ sơ Quản trị viên
+├── clients/          # Khởi tạo tài khoản Khách hàng cho AuthModule
+├── vendors/          # Quản lý gian hàng, phê duyệt đăng ký & gia hạn gói kinh doanh
+├── employees/        # Quản lý hồ sơ Nhân sự, phòng ban, phân quyền & lịch phân ca trực
+├── users/            # Quản trị tập trung tài khoản & upload ảnh đại diện
+├── categories/       # Quản lý Danh mục ngành hàng
+├── products/         # Quản lý Sản phẩm (kèm Màu sắc, Biến thể kích cỡ & Yêu thích)
 ├── cart/             # Quản lý Giỏ hàng của khách
-├── reviews/          # Khách hàng đánh giá, chấm điểm sao
-├── surveys/          # Hệ thống bài khảo sát ý kiến
-├── vouchers/         # Mã giảm giá
-├── notifications/    # Thông báo (Có đơn mới, Sản phẩm đang giao)
-├── reports/          # Báo cáo thống kê, vẽ biểu đồ doanh thu
-├── addresses/        # Sổ địa chỉ giao hàng của khách
-├── realtime/         # Xử lý tương tác thời gian thực (ví dụ như WebSockets)
-├── app.controller.ts # Tiếp tân phụ trách những yêu cầu chung chung (như xem giờ máy chủ)
-└── app.module.ts     # Trụ sở chính quản lý tất cả các phòng ban trên
+├── orders/           # Tách đơn theo Shop (batchCode), đóng gói Vendor, điều phối & hoàn tiền
+├── shipping/         # Quản lý Vận đơn & hành trình giao nhận nội bộ MIVA Express
+├── payments/         # Xử lý trạng thái Thanh toán & đối soát hoàn tiền
+├── vouchers/         # Khuyến mãi toàn sàn & khuyến mãi riêng từng Shop, ví Voucher khách hàng
+├── reviews/          # Đánh giá sản phẩm sau khi đơn hoàn tất
+├── surveys/          # Hệ thống Khảo sát trải nghiệm khách hàng & đối tác (Survey CRM)
+├── notifications/    # Thông báo nội bộ & khách hàng
+├── reports/          # Báo cáo thống kê doanh thu, dòng tiền, thuế sàn & phân tích khách hàng
+├── addresses/        # Sổ địa chỉ nhận hàng của khách
+├── realtime/         # Đồng bộ sự kiện thời gian thực qua WebSocket (Socket.IO)
+├── app.controller.ts # Healthcheck & thông tin chung của dịch vụ
+└── app.module.ts     # Module gốc kết nối toàn bộ phân hệ trên
 ```
 
 Khi Developer muốn sửa một tính năng, họ phải tìm đến đúng thư mục Module của tính năng đó. Dưới đây là phân tích chi tiết một module mẫu để hiểu cách dòng chảy dữ liệu diễn ra:

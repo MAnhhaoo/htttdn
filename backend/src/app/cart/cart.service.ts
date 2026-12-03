@@ -45,7 +45,7 @@ export class CartService {
     const cart = await this.prisma.extended.cart.upsert({
       where: { clientId },
       create: { clientId },
-      update: { deletedAt: null },
+      update: {},
       include: cartInclude,
     });
     return this.format(cart);
@@ -56,7 +56,7 @@ export class CartService {
     const cart = await this.prisma.extended.cart.upsert({
       where: { clientId },
       create: { clientId },
-      update: { deletedAt: null },
+      update: {},
       select: { id: true },
     });
     const current = await this.prisma.extended.cartItem.findUnique({
@@ -127,7 +127,7 @@ export class CartService {
     const cart = await this.prisma.extended.cart.findUnique({
       where: { clientId },
     });
-    if (cart && !cart.deletedAt) {
+    if (cart) {
       await this.prisma.extended.cartItem.updateMany({
         where: { cartId: cart.id, deletedAt: null },
         data: { deletedAt: new Date() },
@@ -175,7 +175,7 @@ export class CartService {
         where: {
           id: itemId,
           deletedAt: null,
-          cart: { clientId, deletedAt: null },
+          cart: { clientId },
         },
       })
       .then((item) => {

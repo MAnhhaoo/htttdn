@@ -38,11 +38,14 @@ export default function PackingSlipPrintModal({ vendorOrder, storeName, isOpen, 
             </p>
           </div>
           <div className="text-right">
-            <p className="font-mono font-bold text-sm text-indigo-700 dark:text-indigo-400">
-              {vendorOrder.vendorOrderCode}
+            <p
+              className="font-mono font-bold text-sm text-indigo-700 dark:text-indigo-400"
+              title={vendorOrder.orderCode || vendorOrder.order?.orderCode}
+            >
+              Đơn hàng: #{formatShortOrderCode(vendorOrder.orderCode || vendorOrder.order?.orderCode || vendorOrder.orderId)}
             </p>
-            <p className="text-[11px] text-slate-400" title={vendorOrder.order?.orderCode}>
-              Đơn gốc: #{formatShortOrderCode(vendorOrder.order?.orderCode || vendorOrder.orderId)}
+            <p className="text-[11px] text-slate-400 font-mono">
+              Mã hệ thống: {vendorOrder.orderCode || vendorOrder.order?.orderCode || vendorOrder.id}
             </p>
           </div>
         </div>

@@ -154,7 +154,6 @@ export class AuthService {
         ? { address: address.trim() }
         : {}),
       storeName,
-      commissionRate: 8.0,
       subscriptionPlan: plan,
       subscriptionFee: fee,
       approvalStatus: 'pending_approval',

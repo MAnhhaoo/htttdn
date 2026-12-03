@@ -135,7 +135,9 @@ export default function OrderFulfillmentPage() {
     try {
       setActionLoading(true);
       await orderService.updateVendorOrderStatus(item.id, newStatus, '');
-      toast.success(`Đã cập nhật trạng thái kiện hàng #${item.vendorOrderCode}.`);
+      toast.success(
+        `Đã cập nhật trạng thái đơn hàng #${formatShortOrderCode(item.orderCode || item.id)}.`,
+      );
       await fetchFulfillmentOrders();
     } catch (err) {
       const msg =
@@ -153,7 +155,9 @@ export default function OrderFulfillmentPage() {
     try {
       setActionLoading(true);
       await orderService.updateVendorOrderStatus(cancelModalItem.id, 'cancelled', fullNote);
-      toast.success(`Đã hủy kiện hàng #${cancelModalItem.vendorOrderCode}.`);
+      toast.success(
+        `Đã hủy đơn hàng #${formatShortOrderCode(cancelModalItem.orderCode || cancelModalItem.id)}.`,
+      );
       setCancelModalItem(null);
       await fetchFulfillmentOrders();
     } catch (err) {
@@ -219,7 +223,8 @@ export default function OrderFulfillmentPage() {
       if (!q) return true;
 
       return (
-        (vo.vendorOrderCode || '').toLowerCase().includes(q) ||
+        (vo.orderCode || '').toLowerCase().includes(q) ||
+        formatShortOrderCode(vo.orderCode || vo.id).toLowerCase().includes(q) ||
         (vo.order?.orderCode || '').toLowerCase().includes(q) ||
         (vo.shipment?.trackingNumber || '').toLowerCase().includes(q) ||
         (vo.details || []).some((d) => (d.productName || '').toLowerCase().includes(q))
@@ -295,7 +300,7 @@ export default function OrderFulfillmentPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo Mã kiện (VO-...), Mã đơn, Tên sản phẩm, Mã vận đơn..."
+              placeholder="Tìm theo Mã đơn, Tên sản phẩm, Mã vận đơn..."
               className="w-full text-xs pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
@@ -347,15 +352,9 @@ export default function OrderFulfillmentPage() {
                       </span>
                       <span
                         className="font-mono font-bold text-sm text-indigo-700 dark:text-indigo-300"
-                        title={vo.order?.orderCode}
+                        title={vo.orderCode || vo.order?.orderCode}
                       >
-                        #{formatShortOrderCode(vo.order?.orderCode || vo.orderId)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700">
-                      <span className="text-[11px] text-slate-400">Mã kiện shop:</span>
-                      <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
-                        {vo.vendorOrderCode}
+                        #{formatShortOrderCode(vo.orderCode || vo.order?.orderCode || vo.orderId)}
                       </span>
                     </div>
                     <span className="text-slate-300 dark:text-slate-700">•</span>
@@ -489,7 +488,9 @@ export default function OrderFulfillmentPage() {
                               handleUpdateStatus(
                                 vo,
                                 nextAction.nextStatus,
-                                nextAction.confirmMessage(vo.vendorOrderCode),
+                                nextAction.confirmMessage(
+                                  `#${formatShortOrderCode(vo.orderCode || vo.id)}`,
+                                ),
                               )
                             }
                             disabled={actionLoading || waitingForConfirmation || parentClosed}

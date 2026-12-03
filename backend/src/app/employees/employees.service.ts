@@ -102,8 +102,6 @@ export class EmployeesService {
           department: true,
           position: true,
           employmentType: true,
-          salary: true,
-          hourlyRate: true,
           hireDate: true,
           status: true,
           assignedOrderScope: true,
@@ -132,20 +130,6 @@ export class EmployeesService {
   async getEmployeeById(id: string) {
     const employee = await this.prisma.extended.employee.findUnique({
       where: { id },
-      include: {
-        salaryHistories: {
-          orderBy: { createdAt: 'desc' },
-          include: {
-            admin: {
-              select: {
-                id: true,
-                fullName: true,
-                email: true,
-              },
-            },
-          },
-        },
-      },
     });
 
     if (!employee) {
@@ -180,8 +164,6 @@ export class EmployeesService {
         department: dto.department,
         position: dto.position,
         employmentType: dto.employmentType,
-        salary: dto.salary,
-        hourlyRate: dto.hourlyRate ?? null,
         hireDate: dto.hireDate ? new Date(dto.hireDate) : new Date(),
         assignedOrderScope: dto.assignedOrderScope || 'assigned_orders',
         permissions: (dto.permissions as any) ?? {},
@@ -189,58 +171,16 @@ export class EmployeesService {
       },
     });
 
-    // Record initial salary history entry
-    if (dto.salary > 0 || (dto.hourlyRate && dto.hourlyRate > 0)) {
-      await this.prisma.extended.employeeSalaryHistory.create({
-        data: {
-          employeeId: employee.id,
-          newSalary: dto.salary,
-          newHourlyRate: dto.hourlyRate ?? null,
-          employmentType: dto.employmentType,
-          effectiveDate: employee.hireDate,
-          reason: 'Mức lương ban đầu khi ký hợp đồng',
-          adminId,
-        },
-      });
-    }
-
     const { password: _p, ...safeEmployee } = employee;
     return safeEmployee;
   }
 
-  async updateEmployee(adminId: string, id: string, dto: UpdateEmployeeDto) {
+  async updateEmployee(_adminId: string, id: string, dto: UpdateEmployeeDto) {
     const existing = await this.prisma.extended.employee.findUnique({
       where: { id },
     });
     if (!existing) {
       throw new NotFoundException('Không tìm thấy thông tin nhân viên');
-    }
-
-    const isSalaryChanged =
-      (dto.salary !== undefined &&
-        Number(dto.salary) !== Number(existing.salary)) ||
-      (dto.hourlyRate !== undefined &&
-        Number(dto.hourlyRate || 0) !== Number(existing.hourlyRate || 0)) ||
-      (dto.employmentType !== undefined &&
-        dto.employmentType !== existing.employmentType);
-
-    if (isSalaryChanged) {
-      await this.prisma.extended.employeeSalaryHistory.create({
-        data: {
-          employeeId: existing.id,
-          oldSalary: existing.salary,
-          newSalary: dto.salary !== undefined ? dto.salary : existing.salary,
-          oldHourlyRate: existing.hourlyRate,
-          newHourlyRate:
-            dto.hourlyRate !== undefined ? dto.hourlyRate : existing.hourlyRate,
-          employmentType: dto.employmentType || existing.employmentType,
-          effectiveDate: new Date(),
-          reason:
-            dto.salaryAdjustmentReason ||
-            'Điều chỉnh lương định kỳ từ ban quản trị',
-          adminId,
-        },
-      });
     }
 
     let hashedPassword: string | undefined = undefined;
@@ -262,8 +202,6 @@ export class EmployeesService {
         ...(dto.department ? { department: dto.department } : {}),
         ...(dto.position ? { position: dto.position } : {}),
         ...(dto.employmentType ? { employmentType: dto.employmentType } : {}),
-        ...(dto.salary !== undefined ? { salary: dto.salary } : {}),
-        ...(dto.hourlyRate !== undefined ? { hourlyRate: dto.hourlyRate } : {}),
         ...(dto.hireDate ? { hireDate: new Date(dto.hireDate) } : {}),
         ...(dto.status ? { status: dto.status, deletedAt: null } : {}),
         ...(dto.assignedOrderScope
@@ -326,30 +264,6 @@ export class EmployeesService {
   async deleteEmployee(id: string) {
     await this.updateStatus(id, 'inactive');
     return { message: 'Đã khóa tài khoản nhân viên thành công' };
-  }
-
-  async getSalaryHistory(employeeId: string) {
-    const existing = await this.prisma.extended.employee.findUnique({
-      where: { id: employeeId },
-      select: { id: true },
-    });
-    if (!existing) {
-      throw new NotFoundException('Không tìm thấy thông tin nhân viên');
-    }
-
-    return this.prisma.extended.employeeSalaryHistory.findMany({
-      where: { employeeId },
-      orderBy: { effectiveDate: 'desc' },
-      include: {
-        admin: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-          },
-        },
-      },
-    });
   }
 
   async getEmployeeProfile(employeeId: string) {

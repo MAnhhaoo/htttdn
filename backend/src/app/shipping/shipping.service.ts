@@ -90,11 +90,6 @@ export class ShippingService {
           { receiverName: { contains: q, mode: 'insensitive' } },
           { receiverPhone: { contains: q, mode: 'insensitive' } },
           { order: { orderCode: { contains: q, mode: 'insensitive' } } },
-          {
-            vendorOrder: {
-              vendorOrderCode: { contains: q, mode: 'insensitive' },
-            },
-          },
         ],
       });
     }
@@ -127,16 +122,10 @@ export class ShippingService {
               id: true,
               orderCode: true,
               status: true,
+              fulfillmentStatus: true,
               totalAmount: true,
               createdAt: true,
-            },
-          },
-          vendorOrder: {
-            select: {
-              id: true,
-              vendorOrderCode: true,
-              status: true,
-              totalAmount: true,
+              vendorId: true,
               vendor: {
                 select: {
                   id: true,
@@ -192,6 +181,9 @@ export class ShippingService {
         },
         order: {
           include: {
+            vendor: {
+              select: VENDOR_SUMMARY_SELECT,
+            },
             payment: true,
             statusHistory: true,
             details: {
@@ -200,13 +192,6 @@ export class ShippingService {
                   select: PRODUCT_VARIANT_SUMMARY_SELECT,
                 },
               },
-            },
-          },
-        },
-        vendorOrder: {
-          include: {
-            vendor: {
-              select: VENDOR_SUMMARY_SELECT,
             },
           },
         },
@@ -221,28 +206,6 @@ export class ShippingService {
     }
     await this.assertAssigned(shipment, user);
 
-    if (
-      user?.role === 'employee' &&
-      shipment.vendorOrderId &&
-      Array.isArray(shipment.order?.details)
-    ) {
-      const hasTaggedDetails = shipment.order.details.some((d: any) =>
-        Boolean(d.vendorOrderId),
-      );
-      if (hasTaggedDetails) {
-        return {
-          ...shipment,
-          order: {
-            ...shipment.order,
-            details: shipment.order.details.filter(
-              (d: any) =>
-                !d.vendorOrderId || d.vendorOrderId === shipment.vendorOrderId,
-            ),
-          },
-        };
-      }
-    }
-
     return shipment;
   }
 
@@ -255,7 +218,6 @@ export class ShippingService {
       where: { id },
       include: {
         order: { include: { payment: true } },
-        vendorOrder: true,
         carrier: { select: CARRIER_SUMMARY_SELECT },
       },
     });
@@ -304,9 +266,9 @@ export class ShippingService {
       dto.status === ShipmentStatus.out_for_delivery
     ) {
       if (
-        shipment.vendorOrder &&
+        shipment.order.vendorId &&
         !['ready_for_pickup', 'shipping', 'delivered'].includes(
-          shipment.vendorOrder.status,
+          shipment.order.fulfillmentStatus,
         )
       ) {
         throw new BadRequestException(
@@ -385,28 +347,23 @@ export class ShippingService {
             ReturnType<OrdersService['deliverOrderCompletedSurveys']>
           > = [];
           if (isDelivered) {
-            const [, remainingUndelivered] = await Promise.all([
-              shipment.vendorOrderId
-                ? tx.vendorOrder.update({
-                    where: { id: shipment.vendorOrderId },
-                    data: { status: 'delivered' },
-                  })
-                : Promise.resolve(null),
-              tx.shipment.count({
-                where: {
-                  orderId: shipment.orderId,
-                  id: { not: id },
-                  status: { not: ShipmentStatus.delivered },
-                },
-              }),
-            ]);
+            const remainingUndelivered = await tx.shipment.count({
+              where: {
+                orderId: shipment.orderId,
+                id: { not: id },
+                status: { not: ShipmentStatus.delivered },
+              },
+            });
 
             const allDelivered = remainingUndelivered === 0;
 
             if (allDelivered) {
               await tx.order.update({
                 where: { id: shipment.orderId },
-                data: { status: OrderStatus.completed },
+                data: {
+                  status: OrderStatus.completed,
+                  fulfillmentStatus: 'delivered',
+                },
               });
 
               if (
@@ -459,47 +416,26 @@ export class ShippingService {
             dto.status === 'in_transit' ||
             dto.status === 'picking_up'
           ) {
-            if (shipment.vendorOrderId) {
-              await tx.vendorOrder.updateMany({
-                where: {
-                  id: shipment.vendorOrderId,
-                  status: { notIn: ['delivered', 'cancelled'] },
-                },
-                data: { status: 'shipping' },
-              });
-            }
             if (
               shipment.order.status === OrderStatus.confirmed ||
               shipment.order.status === OrderStatus.processing
             ) {
               await tx.order.update({
                 where: { id: shipment.orderId },
-                data: { status: OrderStatus.shipping },
-              });
-            }
-          } else if (dto.status === 'returned') {
-            if (shipment.vendorOrderId) {
-              const parcelClaim = await tx.vendorOrder.updateMany({
-                where: {
-                  id: shipment.vendorOrderId,
-                  status: { notIn: ['delivered', 'cancelled'] },
+                data: {
+                  status: OrderStatus.shipping,
+                  fulfillmentStatus: 'shipping',
                 },
-                data: { status: 'cancelled' },
               });
-              if (parcelClaim.count > 0) {
-                const parcelDetails = await tx.orderDetail.findMany({
-                  where: { vendorOrderId: shipment.vendorOrderId },
-                  select: { productVariantId: true, quantity: true },
-                });
-                await Promise.all(
-                  parcelDetails.map((detail) =>
-                    tx.productVariant.update({
-                      where: { id: detail.productVariantId },
-                      data: { stock: { increment: detail.quantity } },
-                    }),
-                  ),
-                );
-              }
+            } else if (
+              !['delivered', 'cancelled', 'shipping'].includes(
+                shipment.order.fulfillmentStatus,
+              )
+            ) {
+              await tx.order.update({
+                where: { id: shipment.orderId },
+                data: { fulfillmentStatus: 'shipping' },
+              });
             }
           }
 
@@ -572,9 +508,9 @@ export class ShippingService {
         });
       }
 
-      if (shipment.vendorOrder?.vendorId) {
+      if (shipment.order.vendorId) {
         shipNotifs.push({
-          vendorId: shipment.vendorOrder.vendorId,
+          vendorId: shipment.order.vendorId,
           title: `Vận đơn #${shipment.trackingNumber}: ${shipLabel}`,
           content: `Bưu tá đã cập nhật vận đơn ${shipment.trackingNumber} (đơn #${orderCode}) sang trạng thái "${shipLabel}"${reasonSuffix}.`,
           data: {
@@ -735,7 +671,7 @@ export class ShippingService {
             select: {
               status: true,
               clientId: true,
-              vendorOrders: { select: { vendorId: true } },
+              vendorId: true,
             },
           }),
         ]);
@@ -843,7 +779,7 @@ export class ShippingService {
             select: {
               status: true,
               clientId: true,
-              vendorOrders: { select: { vendorId: true } },
+              vendorId: true,
             },
           },
         },
@@ -971,7 +907,7 @@ export class ShippingService {
     },
     preloadedOrder?: {
       clientId: string;
-      vendorOrders: Array<{ vendorId: string }>;
+      vendorId: string | null;
     } | null,
   ) {
     const payload = {
@@ -990,13 +926,13 @@ export class ShippingService {
             where: { id: shipment.orderId },
             select: {
               clientId: true,
-              vendorOrders: { select: { vendorId: true } },
+              vendorId: true,
             },
           });
     if (order) {
       this.realtime.emitToUser(order.clientId, 'shipment:updated', payload);
-      for (const { vendorId } of order.vendorOrders) {
-        this.realtime.emitToVendor(vendorId, 'shipment:updated', payload);
+      if (order.vendorId) {
+        this.realtime.emitToVendor(order.vendorId, 'shipment:updated', payload);
       }
     }
   }
