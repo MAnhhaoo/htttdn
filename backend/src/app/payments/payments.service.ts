@@ -74,7 +74,7 @@ export class PaymentsService {
           receiverPhone: '09******** (Bảo mật sàn MIVA)',
           shippingAddress: 'Địa chỉ người nhận được bảo mật bởi sàn MIVA',
           details: (payment.order.details || []).filter(
-            (d: any) =>
+            (d) =>
               d.productVariant?.productColor?.product?.vendorId === user.userID,
           ),
         },

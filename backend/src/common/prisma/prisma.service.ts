@@ -4,9 +4,32 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 import { StringUtilService } from '../utils/string-util/string-util.service';
+
+interface DynamicModelDelegate {
+  findUnique(args: {
+    where: unknown;
+  }): Promise<{ deletedAt?: Date | null } | null>;
+  update(args: Record<string, unknown>): Promise<unknown>;
+  updateMany(args: Record<string, unknown>): Promise<unknown>;
+}
+
+interface ExtensionModelContext {
+  $name: string;
+  updateMany(args: {
+    data: Record<string, unknown>;
+    where: unknown;
+  }): Promise<{ count: number }>;
+}
+
+const ACCOUNT_MODELS: readonly string[] = [
+  'Admin',
+  'Client',
+  'Vendor',
+  'Employee',
+];
 
 @Injectable()
 export class PrismaService
@@ -18,8 +41,6 @@ export class PrismaService
   constructor(private stringUtilService: StringUtilService) {
     super({
       transactionOptions: {
-        // Default ReadCommitted avoids unnecessary P2034 lock contention on normal writes;
-        // high-contention flows (checkout, refund decision, shipment updates) pass Serializable explicitly.
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
         maxWait: 5000,
         timeout: 10000,
@@ -28,26 +49,26 @@ export class PrismaService
     this.initExtended();
   }
 
-  private generateData<T>(data: T, model: string) {
+  private generateData<T>(data: T, model: string): T {
     const modelsGenSlug = ['Product', 'Category'];
     if (modelsGenSlug.includes(model)) {
       if (Array.isArray(data)) {
-        const result = data.map((item) => ({
+        return data.map((item: Record<string, unknown>) => ({
           ...item,
           ...(typeof item['name'] === 'string'
             ? { slug: this.stringUtilService.toSlug(item['name']) }
             : {}),
         })) as T;
-        data = result;
-      } else if (typeof data['name'] === 'string') {
-        const slug = this.stringUtilService.toSlug(data['name']);
-        return { ...data, slug };
+      }
+      const record = data as Record<string, unknown>;
+      if (record && typeof record['name'] === 'string') {
+        const slug = this.stringUtilService.toSlug(record['name']);
+        return { ...record, slug } as T;
       }
     }
     return data;
   }
 
-  private readonly ACCOUNT_MODELS = ['Admin', 'Client', 'Vendor', 'Employee'];
   private readonly MODEL_FIELDS = new Map(
     Prisma.dmmf.datamodel.models.map((model) => [
       model.name,
@@ -60,9 +81,7 @@ export class PrismaService
   }
 
   private isSoftDeletable(model: string) {
-    return (
-      !this.ACCOUNT_MODELS.includes(model) && this.hasField(model, 'deletedAt')
-    );
+    return !ACCOUNT_MODELS.includes(model) && this.hasField(model, 'deletedAt');
   }
 
   private hasExplicitDeletedAt(where: unknown): boolean {
@@ -72,6 +91,11 @@ export class PrismaService
       'deletedAt' in where &&
       (where as { deletedAt?: unknown }).deletedAt !== undefined,
     );
+  }
+
+  private getDelegate(client: unknown, model: string): DynamicModelDelegate {
+    const delegateName = model.charAt(0).toLowerCase() + model.slice(1);
+    return (client as Record<string, DynamicModelDelegate>)[delegateName];
   }
 
   initExtended() {
@@ -112,12 +136,8 @@ export class PrismaService
             args.data = this.generateData(args.data, model);
             return query(args);
           },
-          update: ({ args, query }) => {
-            return query(args);
-          },
-          updateMany: ({ args, query }) => {
-            return query(args);
-          },
+          update: ({ args, query }) => query(args),
+          updateMany: ({ args, query }) => query(args),
           count: ({ args, query, model }) => {
             if (
               this.isSoftDeletable(model) &&
@@ -133,17 +153,16 @@ export class PrismaService
             return query(args);
           },
           delete: async ({ args, query, model }) => {
-            const delegateName = model.charAt(0).toLowerCase() + model.slice(1);
-            const record = await (extended as any)[delegateName].findUnique({
+            const record = await this.getDelegate(extended, model).findUnique({
               where: args.where,
             });
             if (!record || (this.isSoftDeletable(model) && record.deletedAt)) {
               throw new NotFoundException(`${model} not found for delete`);
             }
             if (this.hasField(model, 'deletedAt')) {
-              const isAccount = this.ACCOUNT_MODELS.includes(model);
-              const { where, ...restArgs } = args as any;
-              return (this as any)[delegateName].update({
+              const isAccount = ACCOUNT_MODELS.includes(model);
+              const { where, ...restArgs } = args as Record<string, unknown>;
+              return this.getDelegate(this, model).update({
                 ...restArgs,
                 where,
                 data: isAccount
@@ -155,14 +174,12 @@ export class PrismaService
           },
           deleteMany: async ({ args, query, model }) => {
             if (this.hasField(model, 'deletedAt')) {
-              const delegateName =
-                model.charAt(0).toLowerCase() + model.slice(1);
-              const isAccount = this.ACCOUNT_MODELS.includes(model);
+              const isAccount = ACCOUNT_MODELS.includes(model);
               const where =
                 !isAccount && !this.hasExplicitDeletedAt(args.where)
                   ? { ...args.where, deletedAt: null }
                   : args.where;
-              return (this as any)[delegateName].updateMany({
+              return this.getDelegate(this, model).updateMany({
                 where,
                 data: isAccount
                   ? { status: 'inactive', deletedAt: null }
@@ -179,45 +196,37 @@ export class PrismaService
             this: T,
             where: Prisma.Args<T, 'deleteMany'>['where'],
           ) {
-            const context: any = Prisma.getExtensionContext(this);
+            const context = Prisma.getExtensionContext(
+              this,
+            ) as unknown as ExtensionModelContext;
             if (!hasDeletedAt(context.$name)) {
               throw new Error(`${context.$name} does not support soft delete`);
             }
-            const isAccount = [
-              'Admin',
-              'Client',
-              'Vendor',
-              'Employee',
-            ].includes(context.$name);
-            const result = await context.updateMany({
+            const isAccount = ACCOUNT_MODELS.includes(context.$name);
+            return context.updateMany({
               data: isAccount
                 ? { status: 'inactive', deletedAt: null }
                 : { deletedAt: new Date() },
               where,
             });
-            return result;
           },
           async restore<T>(
             this: T,
             where: Prisma.Args<T, 'updateMany'>['where'],
           ) {
-            const context: any = Prisma.getExtensionContext(this);
+            const context = Prisma.getExtensionContext(
+              this,
+            ) as unknown as ExtensionModelContext;
             if (!hasDeletedAt(context.$name)) {
               throw new Error(`${context.$name} does not support restore`);
             }
-            const isAccount = [
-              'Admin',
-              'Client',
-              'Vendor',
-              'Employee',
-            ].includes(context.$name);
-            const result = await context.updateMany({
+            const isAccount = ACCOUNT_MODELS.includes(context.$name);
+            return context.updateMany({
               data: isAccount
                 ? { status: 'active', deletedAt: null }
                 : { deletedAt: null },
               where,
             });
-            return result;
           },
         },
       },

@@ -92,12 +92,25 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       if (role && role !== payload.role) throw new Error('Role mismatch');
       const roleHint = (role || payload.role) as UserRole | undefined;
       const leanSelect = { id: true, status: true, deletedAt: true } as const;
-      let user: any = null;
-      if (
-        roleHint &&
-        ['admin', 'client', 'vendor', 'employee'].includes(roleHint)
-      ) {
-        user = await (this.prismaService.extended as any)[roleHint].findUnique({
+      let user: { id: string; status: string; deletedAt: Date | null } | null =
+        null;
+      if (roleHint === 'admin') {
+        user = await this.prismaService.extended.admin.findUnique({
+          where: { id: payload.userID },
+          select: leanSelect,
+        });
+      } else if (roleHint === 'client') {
+        user = await this.prismaService.extended.client.findUnique({
+          where: { id: payload.userID },
+          select: leanSelect,
+        });
+      } else if (roleHint === 'vendor') {
+        user = await this.prismaService.extended.vendor.findUnique({
+          where: { id: payload.userID },
+          select: leanSelect,
+        });
+      } else if (roleHint === 'employee') {
+        user = await this.prismaService.extended.employee.findUnique({
           where: { id: payload.userID },
           select: leanSelect,
         });

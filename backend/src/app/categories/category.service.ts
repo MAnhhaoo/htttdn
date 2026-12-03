@@ -28,20 +28,12 @@ export class CategoryService extends PrismaBaseService<'category'> {
     super(prismaService, 'category');
   }
 
-  /**
-   * Danh sách category:
-   * - phân trang
-   * - tìm kiếm
-   * - lọc trạng thái (all, active, inactive)
-   */
+  private get rawCategoryDelegate() {
+    return this.prismaService.category ?? this.extended;
+  }
+
   async getCategories(dto: GetCategoriesPaginationDto) {
-    const {
-      page = 1,
-      itemPerPage = 10,
-      search,
-      includeAll,
-      status,
-    } = dto as any;
+    const { page = 1, itemPerPage = 10, search, includeAll, status } = dto;
     const searchCondition = this.queryUtil.createStringSearchCondition(search, [
       'name',
       'slug',
@@ -60,7 +52,7 @@ export class CategoryService extends PrismaBaseService<'category'> {
         where.deletedAt = { not: null };
       }
 
-      const rawCategory = (this.prismaService as any).category ?? this.extended;
+      const rawCategory = this.rawCategoryDelegate;
       const normalized = normalizePagination({ page, itemPerPage });
       const [totalItems, list] = await Promise.all([
         rawCategory.count({ where }),
@@ -68,13 +60,11 @@ export class CategoryService extends PrismaBaseService<'category'> {
           where,
           skip: normalized.skip,
           take: normalized.itemPerPage,
-          orderBy: {
-            createdAt: 'desc',
-          },
+          orderBy: { createdAt: 'desc' },
         }),
       ]);
 
-      const formattedList = list.map((cat: any) => ({
+      const formattedList = list.map((cat) => ({
         ...cat,
         status: cat.deletedAt ? 'inactive' : 'active',
       }));
@@ -97,13 +87,11 @@ export class CategoryService extends PrismaBaseService<'category'> {
         where,
         skip: normalized.skip,
         take: normalized.itemPerPage,
-        orderBy: {
-          createdAt: 'desc',
-        },
+        orderBy: { createdAt: 'desc' },
       }),
     ]);
 
-    const formattedList = list.map((cat: any) => ({
+    const formattedList = list.map((cat) => ({
       ...cat,
       status: 'active',
     }));
@@ -133,10 +121,7 @@ export class CategoryService extends PrismaBaseService<'category'> {
     }
 
     const category = await this.extended.create({
-      data: {
-        name: createCategoryDto.name,
-        slug,
-      },
+      data: { name: createCategoryDto.name, slug },
     });
     this.realtime.emitCategoryUpdated(category.id);
     return category;
@@ -156,8 +141,7 @@ export class CategoryService extends PrismaBaseService<'category'> {
   }
 
   async toggleLock(where: Prisma.CategoryWhereUniqueInput) {
-    const rawCategory = (this.prismaService as any).category ?? this.extended;
-    const existing = await rawCategory.findUnique({
+    const existing = await this.rawCategoryDelegate.findUnique({
       where: { id: where.id },
     });
     if (!existing) {

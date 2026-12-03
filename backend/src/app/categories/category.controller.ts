@@ -45,11 +45,10 @@ export class CategoryController {
     @Query() query: GetCategoriesPaginationDto,
     @Req() request?: Request & { cookies?: Record<string, string> },
   ) {
-    const rawQuery = query as any;
     const wantsInactive =
-      Boolean(rawQuery?.includeAll) ||
-      rawQuery?.status === 'all' ||
-      rawQuery?.status === 'inactive';
+      Boolean(query?.includeAll) ||
+      query?.status === 'all' ||
+      query?.status === 'inactive';
 
     if (wantsInactive && this.authService) {
       let isAdmin = false;
@@ -71,7 +70,7 @@ export class CategoryController {
       }
 
       if (!isAdmin) {
-        const sanitized = { ...rawQuery };
+        const sanitized: GetCategoriesPaginationDto = { ...query };
         delete sanitized.includeAll;
         delete sanitized.status;
         return this.categoryService.getCategories(sanitized);

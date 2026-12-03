@@ -111,18 +111,19 @@ export class AdminsService extends PrismaBaseService<'admin'> {
     currentUser?: UserInfo;
   }) {
     const { where, currentUser } = params;
-    const dataUpdate = { ...params.data } as any;
+    const dataUpdate: Prisma.AdminUpdateInput = { ...params.data };
 
-    if (dataUpdate.status) {
+    if (params.data.status) {
       dataUpdate.deletedAt = null;
     }
 
-    if (dataUpdate.status === 'inactive') {
+    if (params.data.status === 'inactive') {
       await this.assertCanLockAdmin(where.id, currentUser);
     }
 
-    if (typeof dataUpdate.email === 'string') {
-      dataUpdate.email = dataUpdate.email.trim().toLowerCase();
+    if (typeof params.data.email === 'string') {
+      const normalizedEmail = params.data.email.trim().toLowerCase();
+      dataUpdate.email = normalizedEmail;
       const current = where.id
         ? { id: where.id }
         : await this.prismaService.extended.admin.findUnique({
@@ -131,7 +132,7 @@ export class AdminsService extends PrismaBaseService<'admin'> {
           });
       await assertEmailAvailable(
         this.prismaService.extended,
-        dataUpdate.email,
+        normalizedEmail,
         current ? { role: 'admin', id: current.id } : undefined,
       );
     }
@@ -142,7 +143,7 @@ export class AdminsService extends PrismaBaseService<'admin'> {
       omit: { password: true },
     });
 
-    if (dataUpdate.status === 'inactive') {
+    if (params.data.status === 'inactive') {
       this.realtime?.disconnectUser(data.id);
     }
 

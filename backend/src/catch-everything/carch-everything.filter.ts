@@ -19,7 +19,13 @@ function mapPrismaError(
   exception: unknown,
 ): { status: number; message: string } | null {
   if (exception instanceof Prisma.PrismaClientKnownRequestError) {
-    const target = String((exception.meta as any)?.target ?? '');
+    const meta = exception.meta as { target?: unknown } | undefined;
+    const rawTarget = meta?.target;
+    const target = Array.isArray(rawTarget)
+      ? rawTarget.join(',')
+      : typeof rawTarget === 'string'
+        ? rawTarget
+        : '';
     switch (exception.code) {
       case 'P2002':
         return {
@@ -74,16 +80,28 @@ export class CatchEverythingFilter implements ExceptionFilter {
     private apiUtilService: ApiUtilService,
   ) {}
 
-  catch(exception: any, host: ArgumentsHost): void {
+  catch(exception: unknown, host: ArgumentsHost): void {
     const { httpAdapter } = this.httpAdapterHost;
     const ctx = host.switchToHttp();
 
+    const errObj =
+      exception && typeof exception === 'object'
+        ? (exception as {
+            getStatus?: () => number;
+            message?: string;
+            stack?: string;
+            status?: number;
+            statusCode?: number;
+            error?: { message?: string };
+          })
+        : undefined;
+
     const exceptionValue: {
       status: number;
-      exceptions: any;
+      exceptions: Record<string, unknown>[];
     } = {
-      status: exception.getStatus?.() ?? HttpStatus.INTERNAL_SERVER_ERROR,
-      exceptions: [{ message: exception.message ?? exception.error?.message }],
+      status: errObj?.getStatus?.() ?? HttpStatus.INTERNAL_SERVER_ERROR,
+      exceptions: [{ message: errObj?.message ?? errObj?.error?.message }],
     };
 
     if (
@@ -92,12 +110,12 @@ export class CatchEverythingFilter implements ExceptionFilter {
     ) {
       const zodErrors = this.zodFilter.catch(exception);
       if (zodErrors) {
-        exceptionValue.exceptions = zodErrors;
+        exceptionValue.exceptions = zodErrors as Record<string, unknown>[];
         exceptionValue.status = HttpStatus.BAD_REQUEST;
       }
-    } else if (typeof exception?.getStatus !== 'function') {
+    } else if (typeof errObj?.getStatus !== 'function') {
       const prismaError = mapPrismaError(exception);
-      const rawStatus = Number(exception?.status ?? exception?.statusCode);
+      const rawStatus = Number(errObj?.status ?? errObj?.statusCode);
       if (prismaError) {
         exceptionValue.status = prismaError.status;
         exceptionValue.exceptions = [{ message: prismaError.message }];
@@ -105,7 +123,7 @@ export class CatchEverythingFilter implements ExceptionFilter {
         exceptionValue.status = rawStatus;
       } else {
         // Lỗi không xác định: ghi log đầy đủ, chỉ trả thông báo chung cho client
-        this.logger.error(exception?.message ?? exception, exception?.stack);
+        this.logger.error(errObj?.message ?? exception, errObj?.stack);
         exceptionValue.exceptions = [
           { message: 'Lỗi hệ thống, vui lòng thử lại sau' },
         ];

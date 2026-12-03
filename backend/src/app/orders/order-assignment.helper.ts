@@ -1,4 +1,21 @@
-import { ShipmentStatus } from '@prisma/client';
+import { Prisma, ShipmentStatus } from '@prisma/client';
+
+type ShipperPoolDb = {
+  employee: {
+    findMany: (
+      args: Prisma.EmployeeFindManyArgs,
+    ) => Promise<ShipperCandidate[]>;
+  };
+  shipment?: {
+    groupBy?: (args: {
+      by: ['carrierId'];
+      where: Prisma.ShipmentWhereInput;
+      _count: { _all: true };
+    }) => Promise<
+      Array<{ carrierId: string | null; _count?: { _all?: number } }>
+    >;
+  };
+};
 
 export const DEPARTMENT_KEYWORDS = {
   VENDOR_COORDINATION: 'Điều phối',
@@ -66,7 +83,7 @@ const SHIPPER_CANDIDATE_SELECT = {
  * (chỉ tốn 2 truy vấn thay vì N+1 `findBestShipperEmployee` trong các vòng lặp).
  */
 export async function loadShipperPoolWithLoads(
-  db: any,
+  db: ShipperPoolDb,
   options?: {
     excludeEmployeeId?: string;
     fallbackToAnyActive?: boolean;

@@ -115,7 +115,7 @@ export class ClientsService extends PrismaBaseService<'client'> {
       throw new NotFoundException('Client not found');
     }
 
-    const { addresses, ...rest } = client as any;
+    const { addresses, ...rest } = client;
     return {
       ...rest,
       address: addresses?.[0]?.addressLine || null,
@@ -127,21 +127,25 @@ export class ClientsService extends PrismaBaseService<'client'> {
       address,
       id: _id,
       createdBy: _createdBy,
-      user: _user,
-      ...clientData
-    } = createClientDto as any;
-    if (typeof clientData.email === 'string') {
-      clientData.email = clientData.email.trim().toLowerCase();
-      await assertEmailAvailable(this.prismaService.extended, clientData.email);
-    }
-    if (typeof clientData.dateOfBirth === 'string') {
-      clientData.dateOfBirth = clientData.dateOfBirth.trim()
-        ? new Date(`${clientData.dateOfBirth.slice(0, 10)}T00:00:00.000Z`)
-        : null;
-    }
-    if (clientData.gender === '') {
-      clientData.gender = null;
-    }
+      ...rawClientData
+    } = createClientDto;
+    const normalizedEmail = rawClientData.email.trim().toLowerCase();
+    await assertEmailAvailable(this.prismaService.extended, normalizedEmail);
+    const parsedDob =
+      typeof rawClientData.dateOfBirth === 'string'
+        ? rawClientData.dateOfBirth.trim()
+          ? new Date(`${rawClientData.dateOfBirth.slice(0, 10)}T00:00:00.000Z`)
+          : null
+        : rawClientData.dateOfBirth;
+    const clientData: Prisma.ClientCreateInput = {
+      ...rawClientData,
+      email: normalizedEmail,
+      dateOfBirth: parsedDob,
+      gender:
+        (rawClientData.gender as string | null | undefined) === ''
+          ? null
+          : rawClientData.gender,
+    };
     const client = await this.extended.create({
       data: clientData,
     });
@@ -179,23 +183,24 @@ export class ClientsService extends PrismaBaseService<'client'> {
     data: UpdateClientDto;
   }) {
     const { where, data: dataUpdate } = params;
-    const { address, ...clientData } = dataUpdate as any;
+    const { address, ...rawUpdate } = dataUpdate;
+    const clientData: Prisma.ClientUpdateInput = {
+      ...rawUpdate,
+      ...(rawUpdate.status ? { deletedAt: null } : {}),
+    };
 
-    if (clientData.status) {
-      clientData.deletedAt = null;
-    }
-
-    if (typeof clientData.dateOfBirth === 'string') {
-      clientData.dateOfBirth = clientData.dateOfBirth.trim()
-        ? new Date(`${clientData.dateOfBirth.slice(0, 10)}T00:00:00.000Z`)
+    if (typeof rawUpdate.dateOfBirth === 'string') {
+      clientData.dateOfBirth = rawUpdate.dateOfBirth.trim()
+        ? new Date(`${rawUpdate.dateOfBirth.slice(0, 10)}T00:00:00.000Z`)
         : null;
     }
-    if (clientData.gender === '') {
+    if ((rawUpdate.gender as string | null | undefined) === '') {
       clientData.gender = null;
     }
 
-    if (typeof clientData.email === 'string') {
-      clientData.email = clientData.email.trim().toLowerCase();
+    if (typeof rawUpdate.email === 'string') {
+      const normalizedEmail = rawUpdate.email.trim().toLowerCase();
+      clientData.email = normalizedEmail;
       const current = where.id
         ? { id: where.id }
         : await this.prismaService.extended.client.findUnique({
@@ -204,7 +209,7 @@ export class ClientsService extends PrismaBaseService<'client'> {
           });
       await assertEmailAvailable(
         this.prismaService.extended,
-        clientData.email,
+        normalizedEmail,
         current ? { role: 'client', id: current.id } : undefined,
       );
     }
@@ -215,7 +220,7 @@ export class ClientsService extends PrismaBaseService<'client'> {
       omit: { password: true },
     });
 
-    if (clientData.status === 'inactive') {
+    if (rawUpdate.status === 'inactive') {
       this.realtime?.disconnectUser(data.id);
     }
 

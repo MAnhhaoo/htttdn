@@ -1,7 +1,20 @@
 import { BadRequestException } from '@nestjs/common';
+import type { UserStatus } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 export type AccountRole = 'client' | 'vendor' | 'admin' | 'employee';
+
+export interface AccountByEmailRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  password: string;
+  status: UserStatus | string;
+  deletedAt: Date | null;
+  address?: string | null;
+  approvalStatus?: string | null;
+}
 
 type AccountDb = Pick<
   PrismaService['extended'],
@@ -24,7 +37,10 @@ const emailWhere = (email: string) => ({
  * Mỗi bảng có unique email riêng nên cần kiểm tra chéo để một email
  * chỉ thuộc về đúng một tài khoản trong toàn hệ thống.
  */
-export async function findAccountsByEmail(db: AccountDb, email: string) {
+export async function findAccountsByEmail(
+  db: AccountDb,
+  email: string,
+): Promise<Array<{ role: AccountRole; user: AccountByEmailRecord }>> {
   const where = emailWhere(email);
   const [client, vendor, admin, employee] = await Promise.all([
     db.client.findFirst({ where }),
@@ -32,11 +48,20 @@ export async function findAccountsByEmail(db: AccountDb, email: string) {
     db.admin.findFirst({ where }),
     db.employee.findFirst({ where }),
   ]);
-  const rows: Record<AccountRole, any> = { client, vendor, admin, employee };
-  return ACCOUNT_ROLES.filter((role) => rows[role]).map((role) => ({
-    role,
-    user: rows[role],
-  }));
+  const rows: Record<AccountRole, AccountByEmailRecord | null> = {
+    client,
+    vendor,
+    admin,
+    employee,
+  };
+  const results: Array<{ role: AccountRole; user: AccountByEmailRecord }> = [];
+  for (const role of ACCOUNT_ROLES) {
+    const account = rows[role];
+    if (account) {
+      results.push({ role, user: account });
+    }
+  }
+  return results;
 }
 
 /**

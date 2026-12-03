@@ -13,7 +13,10 @@ import { Request } from 'express';
 import { IS_SKIP_AUTH } from '../../../app/auth/auth.decorator';
 import { TokenPayload } from '../../../app/auth/auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AccountDirectoryService } from '../../account/account-directory.service';
+import {
+  AccountDirectoryService,
+  type GuardAccountRecord,
+} from '../../account/account-directory.service';
 
 import { Actions, ROLE_ACTION } from './access-control.const';
 import { ROLES_KEY } from './roles.decorator';
@@ -46,7 +49,7 @@ export class AccessControlGuard implements CanActivate {
   private async resolveUser(
     userID: string,
     roleHint?: UserRole,
-  ): Promise<{ user: any; role: UserRole }> {
+  ): Promise<{ user: GuardAccountRecord | null; role: UserRole }> {
     return this.directory.resolveAccountForGuard(userID, roleHint);
   }
 

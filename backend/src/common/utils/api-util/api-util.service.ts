@@ -9,7 +9,10 @@ export class ApiUtilService {
     message = 'OK',
     ...params
   }: FormatResponseParams) {
-    const messageData = data?.message;
+    const messageData =
+      data && typeof data === 'object' && 'message' in data
+        ? (data as { message?: unknown }).message
+        : undefined;
     const firstErrorMessage = errors?.find(
       (error) => typeof error?.message === 'string' && error.message.trim(),
     )?.message;

@@ -20,7 +20,7 @@ export class CreateEmployeeDto extends createZodDto(
     hourlyRate: z.coerce.number().min(0).optional().nullable(),
     hireDate: z.string().optional().nullable(),
     assignedOrderScope: z.string().default('assigned_orders'),
-    permissions: z.record(z.string(), z.any()).optional().nullable(),
+    permissions: z.record(z.string(), z.unknown()).optional().nullable(),
   }),
 ) {}
 
@@ -42,7 +42,7 @@ export class UpdateEmployeeDto extends createZodDto(
     hireDate: z.string().optional().nullable(),
     status: z.enum(['active', 'inactive']).optional(),
     assignedOrderScope: z.string().optional(),
-    permissions: z.record(z.string(), z.any()).optional().nullable(),
+    permissions: z.record(z.string(), z.unknown()).optional().nullable(),
     salaryAdjustmentReason: z.string().max(500).optional(),
   }),
 ) {}

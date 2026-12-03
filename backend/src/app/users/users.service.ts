@@ -5,99 +5,33 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Prisma, UserStatus } from '@prisma/client';
+import { Gender, Prisma, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccountDirectoryService } from '../../common/account/account-directory.service';
+import type { UserInfo } from '../../common/decorators/user.decorator';
+import { PrismaService } from '../../common/prisma/prisma.service';
 import { assertEmailAvailable } from '../../common/utils/account-email/account-email.util';
 import {
   formatPaginatedList,
   normalizePagination,
 } from '../../common/utils/paginaton-util/pagintion-util.service';
-import type { UserInfo } from '../../common/decorators/user.decorator';
 import { RealtimeService } from '../realtime/realtime.service';
-
-type AccountRole = 'client' | 'vendor' | 'employee' | 'admin';
-
-const COMMON_ALLOWED_FIELDS = [
-  'fullName',
-  'email',
-  'phone',
-  'avatarUrl',
-  'status',
-] as const;
-
-const ROLE_ALLOWED_FIELDS: Record<AccountRole, readonly string[]> = {
-  client: [...COMMON_ALLOWED_FIELDS, 'dateOfBirth', 'gender'],
-  vendor: [...COMMON_ALLOWED_FIELDS, 'storeName', 'taxId', 'address'],
-  employee: [...COMMON_ALLOWED_FIELDS, 'dateOfBirth', 'gender', 'address'],
-  admin: [...COMMON_ALLOWED_FIELDS, 'department'],
-};
-
-const CLIENT_ACCOUNT_SELECT = {
-  id: true,
-  fullName: true,
-  email: true,
-  phone: true,
-  avatarUrl: true,
-  gender: true,
-  dateOfBirth: true,
-  loyaltyPoints: true,
-  status: true,
-  createdAt: true,
-  updatedAt: true,
-  addresses: {
-    where: { deletedAt: null },
-    orderBy: [{ isDefault: 'desc' as const }, { createdAt: 'desc' as const }],
-    take: 1,
-    select: {
-      addressLine: true,
-      ward: true,
-      district: true,
-      province: true,
-      isDefault: true,
-    },
-  },
-} satisfies Prisma.ClientSelect;
-
-const VENDOR_ACCOUNT_SELECT = {
-  id: true,
-  fullName: true,
-  email: true,
-  phone: true,
-  avatarUrl: true,
-  storeName: true,
-  taxId: true,
-  address: true,
-  status: true,
-  createdAt: true,
-  updatedAt: true,
-} satisfies Prisma.VendorSelect;
-
-const ADMIN_ACCOUNT_SELECT = {
-  id: true,
-  fullName: true,
-  email: true,
-  phone: true,
-  avatarUrl: true,
-  status: true,
-  createdAt: true,
-} satisfies Prisma.AdminSelect;
-
-const EMPLOYEE_ACCOUNT_SELECT = {
-  id: true,
-  employeeCode: true,
-  fullName: true,
-  email: true,
-  phone: true,
-  avatarUrl: true,
-  address: true,
-  department: true,
-  position: true,
-  salary: true,
-  status: true,
-  createdAt: true,
-} satisfies Prisma.EmployeeSelect;
+import {
+  ACCOUNT_ROLES_LIST,
+  ADMIN_ACCOUNT_SELECT,
+  type AccountRole,
+  CLIENT_ACCOUNT_SELECT,
+  EMPLOYEE_ACCOUNT_SELECT,
+  VENDOR_ACCOUNT_SELECT,
+  buildAccountSearchWhere,
+  getAccountDelegate,
+  mapAdminRecord,
+  mapClientRecord,
+  mapEmployeeRecord,
+  mapVendorRecord,
+  pickAllowedAccountFields,
+  readOptionalString,
+} from './users-account.helper';
 
 @Injectable()
 export class UsersService {
@@ -114,122 +48,6 @@ export class UsersService {
 
   private get directory(): AccountDirectoryService {
     return this.accountDirectory ?? this.fallbackDirectory;
-  }
-
-  private formatClientAddress(
-    addresses?: Array<{
-      addressLine: string;
-      ward?: string | null;
-      district?: string | null;
-      province?: string | null;
-      isDefault?: boolean;
-    }>,
-  ): string {
-    if (!addresses?.length) return '';
-    const defaultAddr = addresses.find((a) => a.isDefault) || addresses[0];
-    return [
-      defaultAddr.addressLine,
-      defaultAddr.ward,
-      defaultAddr.district,
-      defaultAddr.province,
-    ]
-      .filter(Boolean)
-      .join(', ');
-  }
-
-  private formatAccountCode(prefix: string, id: string): string {
-    return `${prefix}-${id.slice(0, 8).toUpperCase()}`;
-  }
-
-  /**
-   * Xây dựng điều kiện lọc tài khoản dùng chung cho cả 4 bảng (Client, Vendor, Admin, Employee).
-   */
-  private buildAccountSearchWhere<TWhere = Record<string, unknown>>(params: {
-    search?: string;
-    status?: UserStatus;
-    searchFields: string[];
-    extraOr?: Record<string, unknown>[];
-    extraWhere?: Record<string, unknown>;
-  }): TWhere {
-    const {
-      search,
-      status,
-      searchFields,
-      extraOr = [],
-      extraWhere = {},
-    } = params;
-    return {
-      ...extraWhere,
-      ...(status ? { status } : {}),
-      ...(search
-        ? {
-            OR: [
-              ...searchFields.map((field) => ({
-                [field]: { contains: search, mode: 'insensitive' as const },
-              })),
-              ...extraOr,
-            ],
-          }
-        : {}),
-    } as TWhere;
-  }
-
-  private mapVendorRecord(
-    v: Prisma.VendorGetPayload<{ select: typeof VENDOR_ACCOUNT_SELECT }>,
-  ) {
-    const code = this.formatAccountCode('VND', v.id);
-    return {
-      ...v,
-      userCode: code,
-      vendorCode: code,
-      storeCode: code,
-      role: 'vendor',
-      address: v.address || v.storeName || '',
-    };
-  }
-
-  private mapAdminRecord(
-    a: Prisma.AdminGetPayload<{ select: typeof ADMIN_ACCOUNT_SELECT }>,
-  ) {
-    return {
-      ...a,
-      userCode: this.formatAccountCode('ADM', a.id),
-      role: 'admin',
-      address: '',
-    };
-  }
-
-  private mapEmployeeRecord(
-    e: Prisma.EmployeeGetPayload<{ select: typeof EMPLOYEE_ACCOUNT_SELECT }>,
-  ) {
-    return {
-      ...e,
-      userCode: e.employeeCode || this.formatAccountCode('EMP', e.id),
-      role: 'employee',
-    };
-  }
-
-  private mapClientRecord(
-    c: Prisma.ClientGetPayload<{ select: typeof CLIENT_ACCOUNT_SELECT }>,
-  ) {
-    const code = this.formatAccountCode('CUS', c.id);
-    return {
-      id: c.id,
-      userCode: code,
-      clientCode: code,
-      fullName: c.fullName,
-      email: c.email,
-      phone: c.phone,
-      avatarUrl: c.avatarUrl,
-      gender: c.gender,
-      dateOfBirth: c.dateOfBirth,
-      loyaltyPoints: c.loyaltyPoints,
-      status: c.status,
-      createdAt: c.createdAt,
-      updatedAt: c.updatedAt,
-      address: this.formatClientAddress(c.addresses),
-      role: 'customer',
-    };
   }
 
   async getUsers(query: {
@@ -272,7 +90,7 @@ export class UsersService {
         }
       }
 
-      const where = this.buildAccountSearchWhere<Prisma.VendorWhereInput>({
+      const where = buildAccountSearchWhere<Prisma.VendorWhereInput>({
         search,
         status,
         searchFields: ['fullName', 'email', 'phone', 'storeName'],
@@ -292,14 +110,14 @@ export class UsersService {
       ]);
 
       return formatPaginatedList(
-        list.map((v) => this.mapVendorRecord(v)),
+        list.map((v) => mapVendorRecord(v)),
         totalItems,
         { page, itemPerPage },
       );
     }
 
     if (role === 'admin') {
-      const where = this.buildAccountSearchWhere<Prisma.AdminWhereInput>({
+      const where = buildAccountSearchWhere<Prisma.AdminWhereInput>({
         search,
         status,
         searchFields: ['fullName', 'email', 'phone'],
@@ -317,14 +135,14 @@ export class UsersService {
       ]);
 
       return formatPaginatedList(
-        list.map((a) => this.mapAdminRecord(a)),
+        list.map((a) => mapAdminRecord(a)),
         totalItems,
         { page, itemPerPage },
       );
     }
 
     if (role === 'employee') {
-      const where = this.buildAccountSearchWhere<Prisma.EmployeeWhereInput>({
+      const where = buildAccountSearchWhere<Prisma.EmployeeWhereInput>({
         search,
         status,
         searchFields: ['fullName', 'email', 'employeeCode'],
@@ -342,14 +160,13 @@ export class UsersService {
       ]);
 
       return formatPaginatedList(
-        list.map((e) => this.mapEmployeeRecord(e)),
+        list.map((e) => mapEmployeeRecord(e)),
         totalItems,
         { page, itemPerPage },
       );
     }
 
-    // Default: role is 'customer' / 'client' or general query
-    const where = this.buildAccountSearchWhere<Prisma.ClientWhereInput>({
+    const where = buildAccountSearchWhere<Prisma.ClientWhereInput>({
       search,
       status,
       searchFields: ['fullName', 'email', 'phone'],
@@ -368,15 +185,18 @@ export class UsersService {
     ]);
 
     return formatPaginatedList(
-      list.map((c) => this.mapClientRecord(c)),
+      list.map((c) => mapClientRecord(c)),
       totalItems,
       { page, itemPerPage },
     );
   }
 
-  async createUser(data: Record<string, any>) {
-    const email = (data.email || '').trim().toLowerCase();
-    const fullName = (data.fullName || '').trim();
+  async createUser(rawData: object) {
+    const data = rawData as Record<string, unknown>;
+    const email = (readOptionalString(data, 'email') ?? '')
+      .trim()
+      .toLowerCase();
+    const fullName = (readOptionalString(data, 'fullName') ?? '').trim();
     if (!fullName || !email) {
       throw new BadRequestException('Họ tên và Email là bắt buộc');
     }
@@ -384,12 +204,17 @@ export class UsersService {
     await assertEmailAvailable(this.prisma.extended, email);
 
     const rawPassword =
-      data.password?.trim() ||
+      readOptionalString(data, 'password')?.trim() ||
       `Miva@${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
-    const roleInput = (data.role || 'customer').toLowerCase();
+    const roleInput = (
+      readOptionalString(data, 'role') ?? 'customer'
+    ).toLowerCase();
     const status: UserStatus =
       data.status === 'inactive' ? UserStatus.inactive : UserStatus.active;
+    const phone = readOptionalString(data, 'phone')?.trim() || null;
+    const avatarUrl = readOptionalString(data, 'avatarUrl')?.trim() || null;
+    const address = readOptionalString(data, 'address')?.trim() || null;
 
     if (roleInput === 'vendor' || roleInput === 'seller') {
       const createdVendor = await this.prisma.extended.vendor.create({
@@ -397,18 +222,18 @@ export class UsersService {
           fullName,
           email,
           password: hashedPassword,
-          phone: data.phone?.trim() || null,
-          avatarUrl: data.avatarUrl?.trim() || null,
-          storeName: data.storeName?.trim() || fullName,
-          taxId: data.taxId?.trim() || null,
-          address: data.address?.trim() || null,
+          phone,
+          avatarUrl,
+          storeName: readOptionalString(data, 'storeName')?.trim() || fullName,
+          taxId: readOptionalString(data, 'taxId')?.trim() || null,
+          address,
           status,
           approvalStatus: 'approved',
           approvedAt: new Date(),
         },
         select: VENDOR_ACCOUNT_SELECT,
       });
-      return this.mapVendorRecord(createdVendor);
+      return mapVendorRecord(createdVendor);
     }
 
     if (roleInput === 'admin') {
@@ -417,44 +242,53 @@ export class UsersService {
           fullName,
           email,
           password: hashedPassword,
-          phone: data.phone?.trim() || null,
-          avatarUrl: data.avatarUrl?.trim() || null,
-          department: data.department?.trim() || null,
+          phone,
+          avatarUrl,
+          department: readOptionalString(data, 'department')?.trim() || null,
           status,
         },
         select: ADMIN_ACCOUNT_SELECT,
       });
-      return this.mapAdminRecord(createdAdmin);
+      return mapAdminRecord(createdAdmin);
     }
 
     if (roleInput === 'employee' || roleInput === 'staff') {
       const empCount = await this.prisma.extended.employee.count();
       const employeeCode =
-        data.employeeCode?.trim() ||
+        readOptionalString(data, 'employeeCode')?.trim() ||
         `EMP${String(empCount + 1).padStart(4, '0')}`;
+      const hireDateRaw = readOptionalString(data, 'hireDate');
       const createdEmployee = await this.prisma.extended.employee.create({
         data: {
           employeeCode,
           fullName,
           email,
           password: hashedPassword,
-          phone: data.phone?.trim() || null,
-          avatarUrl: data.avatarUrl?.trim() || null,
-          address: data.address?.trim() || null,
+          phone,
+          avatarUrl,
+          address,
           department:
-            data.department?.trim() || 'Bộ phận Điều phối & Liên kết Vendor',
-          position: data.position?.trim() || 'Nhân viên vận hành',
-          hireDate: data.hireDate ? new Date(data.hireDate) : new Date(),
+            readOptionalString(data, 'department')?.trim() ||
+            'Bộ phận Điều phối & Liên kết Vendor',
+          position:
+            readOptionalString(data, 'position')?.trim() ||
+            'Nhân viên vận hành',
+          hireDate: hireDateRaw ? new Date(hireDateRaw) : new Date(),
           status,
         },
         select: EMPLOYEE_ACCOUNT_SELECT,
       });
-      return this.mapEmployeeRecord(createdEmployee);
+      return mapEmployeeRecord(createdEmployee);
     }
 
-    const dob =
-      typeof data.dateOfBirth === 'string' && data.dateOfBirth.trim()
-        ? new Date(`${data.dateOfBirth.trim().slice(0, 10)}T00:00:00.000Z`)
+    const dobRaw = readOptionalString(data, 'dateOfBirth')?.trim();
+    const dob = dobRaw
+      ? new Date(`${dobRaw.slice(0, 10)}T00:00:00.000Z`)
+      : null;
+    const genderRaw = readOptionalString(data, 'gender');
+    const gender =
+      genderRaw && Object.values(Gender).includes(genderRaw as Gender)
+        ? (genderRaw as Gender)
         : null;
 
     const createdClient = await this.prisma.extended.client.create({
@@ -462,26 +296,26 @@ export class UsersService {
         fullName,
         email,
         password: hashedPassword,
-        phone: data.phone?.trim() || null,
-        avatarUrl: data.avatarUrl?.trim() || null,
-        gender: data.gender || null,
+        phone,
+        avatarUrl,
+        gender,
         dateOfBirth: dob,
         status,
       },
       select: CLIENT_ACCOUNT_SELECT,
     });
 
-    if (data.address?.trim()) {
+    if (address) {
       await this.syncClientDefaultAddress(
         createdClient.id,
         createdClient.fullName,
         createdClient.phone,
-        data.address.trim(),
+        address,
       );
       return this.getUser(createdClient.id);
     }
 
-    return this.mapClientRecord(createdClient);
+    return mapClientRecord(createdClient);
   }
 
   async getUser(id: string) {
@@ -504,20 +338,143 @@ export class UsersService {
       }),
     ]);
 
-    if (client) {
-      return this.mapClientRecord(client);
-    }
-    if (vendor) {
-      return this.mapVendorRecord(vendor);
-    }
-    if (admin) {
-      return this.mapAdminRecord(admin);
-    }
-    if (employee) {
-      return this.mapEmployeeRecord(employee);
-    }
+    if (client) return mapClientRecord(client);
+    if (vendor) return mapVendorRecord(vendor);
+    if (admin) return mapAdminRecord(admin);
+    if (employee) return mapEmployeeRecord(employee);
 
     throw new NotFoundException('Người dùng không tồn tại');
+  }
+
+  async updateUser(id: string, rawData: object, currentUser?: UserInfo) {
+    const data = (rawData ?? {}) as Record<string, unknown>;
+    const {
+      role: _r,
+      password: _p,
+      id: _i,
+      deletedAt: _d,
+      address,
+      ...rawUpdateData
+    } = data ?? {};
+
+    const updateData: Record<string, unknown> = { ...rawUpdateData };
+    if (typeof updateData.dateOfBirth === 'string') {
+      updateData.dateOfBirth = new Date(
+        `${updateData.dateOfBirth}T00:00:00.000Z`,
+      );
+    }
+    if (typeof updateData.email === 'string') {
+      updateData.email = updateData.email.trim().toLowerCase();
+    }
+
+    const foundByRole = await Promise.all(
+      ACCOUNT_ROLES_LIST.map(async (role) => {
+        const delegate = getAccountDelegate(this.prisma, role);
+        const existing = await delegate.findUnique({
+          where: { id },
+          select: { id: true, deletedAt: true },
+        });
+        return existing ? { role, delegate, existing } : null;
+      }),
+    );
+
+    const matched = foundByRole.find(Boolean);
+    if (!matched) {
+      throw new NotFoundException('Người dùng không tồn tại');
+    }
+
+    const { role, delegate, existing } = matched;
+    const sourceWithAddress =
+      (role === 'employee' || role === 'vendor') && address !== undefined
+        ? { ...updateData, address }
+        : updateData;
+
+    const roleData = pickAllowedAccountFields(role, sourceWithAddress);
+    const nextStatus =
+      typeof roleData.status === 'string' ? roleData.status : undefined;
+    await this.assertCanChangeStatus(id, role, nextStatus, currentUser);
+
+    if (typeof roleData.email === 'string') {
+      await assertEmailAvailable(this.prisma.extended, roleData.email, {
+        role,
+        id,
+      });
+    }
+    if (roleData.status && existing.deletedAt) {
+      roleData.deletedAt = null;
+    }
+
+    const updated = await delegate.update({
+      where: { id },
+      data: roleData,
+      omit: { password: true },
+    });
+
+    if (role === 'client' && address !== undefined) {
+      await this.syncClientDefaultAddress(
+        id,
+        typeof updated.fullName === 'string' ? updated.fullName : '',
+        typeof updated.phone === 'string' ? updated.phone : null,
+        typeof address === 'string' ? address : null,
+      );
+    }
+
+    if (roleData.status === 'inactive') {
+      this.realtime?.disconnectUser(id);
+    }
+
+    const { password: _, ...rest } = updated;
+    return rest;
+  }
+
+  async updateUserStatus(
+    id: string,
+    status: 'active' | 'inactive',
+    currentUser?: UserInfo,
+  ) {
+    if (status !== 'active' && status !== 'inactive') {
+      throw new BadRequestException(
+        'Trạng thái tài khoản chỉ được là active hoặc inactive',
+      );
+    }
+    return this.updateUser(id, { status }, currentUser);
+  }
+
+  async deleteUser(id: string, currentUser?: UserInfo) {
+    const foundByRole = await Promise.all(
+      ACCOUNT_ROLES_LIST.map(async (role) => {
+        const delegate = getAccountDelegate(this.prisma, role);
+        const existing = await delegate.findUnique({
+          where: { id },
+          select: { id: true },
+        });
+        return existing ? { role, delegate } : null;
+      }),
+    );
+
+    const matched = foundByRole.find(Boolean);
+    if (!matched) {
+      throw new NotFoundException('Người dùng không tồn tại');
+    }
+
+    const { role, delegate } = matched;
+    await this.assertCanChangeStatus(
+      id,
+      role,
+      UserStatus.inactive,
+      currentUser,
+    );
+    const updated = await delegate.update({
+      where: { id },
+      omit: { password: true },
+      data: {
+        status: UserStatus.inactive,
+        deletedAt: new Date(),
+      },
+    });
+    this.realtime?.disconnectUser(id);
+    const { password: _, ...rest } = updated;
+    return rest;
   }
 
   private async assertCanChangeStatus(
@@ -569,159 +526,5 @@ export class UsersService {
         },
       });
     }
-  }
-
-  async updateUser(
-    id: string,
-    data: Record<string, any>,
-    currentUser?: UserInfo,
-  ) {
-    const {
-      role: _r,
-      password: _p,
-      id: _i,
-      deletedAt: _d,
-      address,
-      ...rawUpdateData
-    } = data ?? {};
-
-    const updateData: Record<string, any> = { ...rawUpdateData };
-    if (typeof updateData.dateOfBirth === 'string') {
-      updateData.dateOfBirth = new Date(
-        `${updateData.dateOfBirth}T00:00:00.000Z`,
-      );
-    }
-    if (typeof updateData.email === 'string') {
-      updateData.email = updateData.email.trim().toLowerCase();
-    }
-
-    const pickAllowed = (role: AccountRole, source: Record<string, any>) => {
-      const allowed = ROLE_ALLOWED_FIELDS[role];
-      const invalid = Object.entries(source)
-        .filter(
-          ([key, value]) =>
-            !allowed.includes(key) && value !== undefined && value !== null,
-        )
-        .map(([key]) => key);
-      if (invalid.length > 0) {
-        throw new BadRequestException(
-          `Dữ liệu cập nhật chứa trường không hợp lệ: ${invalid.join(', ')}`,
-        );
-      }
-      return Object.fromEntries(
-        Object.entries(source).filter(
-          ([key, value]) => allowed.includes(key) && value !== undefined,
-        ),
-      );
-    };
-
-    const roles: AccountRole[] = ['client', 'vendor', 'employee', 'admin'];
-    const foundByRole = await Promise.all(
-      roles.map(async (role) => {
-        const delegate = (this.prisma.extended as any)[role];
-        const existing = await delegate.findUnique({
-          where: { id },
-          select: { id: true, deletedAt: true },
-        });
-        return existing ? { role, delegate, existing } : null;
-      }),
-    );
-
-    const matched = foundByRole.find(Boolean);
-    if (!matched) {
-      throw new NotFoundException('Người dùng không tồn tại');
-    }
-
-    const { role, delegate, existing } = matched;
-    const sourceWithAddress =
-      (role === 'employee' || role === 'vendor') && address !== undefined
-        ? { ...updateData, address }
-        : updateData;
-
-    const roleData = pickAllowed(role, sourceWithAddress);
-    await this.assertCanChangeStatus(id, role, roleData.status, currentUser);
-
-    if (roleData.email) {
-      await assertEmailAvailable(this.prisma.extended, roleData.email, {
-        role,
-        id,
-      });
-    }
-    if (roleData.status && existing.deletedAt) {
-      roleData.deletedAt = null;
-    }
-
-    const updated = await delegate.update({
-      where: { id },
-      data: roleData,
-      omit: { password: true },
-    });
-
-    if (role === 'client' && address !== undefined) {
-      await this.syncClientDefaultAddress(
-        id,
-        updated.fullName,
-        updated.phone,
-        address,
-      );
-    }
-
-    if (roleData.status === 'inactive') {
-      this.realtime?.disconnectUser(id);
-    }
-
-    const { password: _, ...rest } = updated;
-    return rest;
-  }
-
-  async updateUserStatus(
-    id: string,
-    status: 'active' | 'inactive',
-    currentUser?: UserInfo,
-  ) {
-    if (status !== 'active' && status !== 'inactive') {
-      throw new BadRequestException(
-        'Trạng thái tài khoản chỉ được là active hoặc inactive',
-      );
-    }
-    return this.updateUser(id, { status }, currentUser);
-  }
-
-  async deleteUser(id: string, currentUser?: UserInfo) {
-    const roles: AccountRole[] = ['client', 'vendor', 'employee', 'admin'];
-    const foundByRole = await Promise.all(
-      roles.map(async (role) => {
-        const delegate = (this.prisma.extended as any)[role];
-        const existing = await delegate.findUnique({
-          where: { id },
-          select: { id: true },
-        });
-        return existing ? { role, delegate } : null;
-      }),
-    );
-
-    const matched = foundByRole.find(Boolean);
-    if (!matched) {
-      throw new NotFoundException('Người dùng không tồn tại');
-    }
-
-    const { role, delegate } = matched;
-    await this.assertCanChangeStatus(
-      id,
-      role,
-      UserStatus.inactive,
-      currentUser,
-    );
-    const updated = await delegate.update({
-      where: { id },
-      omit: { password: true },
-      data: {
-        status: UserStatus.inactive,
-        deletedAt: new Date(),
-      },
-    });
-    this.realtime?.disconnectUser(id);
-    const { password: _, ...rest } = updated;
-    return rest;
   }
 }

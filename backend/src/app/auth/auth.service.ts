@@ -1,25 +1,25 @@
 import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 
-import { AdminsService } from '../admins/admins.service';
-import { ClientsService } from '../clients/clients.service';
-import { VendorsService } from '../vendors/vendors.service';
-import { StringUtilService } from '../../common/utils/string-util/string-util.service';
-import { PrismaService } from '../../common/prisma/prisma.service';
 import { AccountDirectoryService } from '../../common/account/account-directory.service';
-import { SignInDto, SignUpDto } from './dto/sign.dto';
-import { JWTToken, TokenKeys } from './consts/jwt.const';
-import {
-  SUBSCRIPTION_PLAN_FEES,
-  assertVendorApproved,
-  normalizeSubscriptionPlan,
-} from '../../common/utils/vendor-approval/vendor-approval.util';
+import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   ACCOUNT_ROLES,
   AccountRole,
   assertEmailAvailable,
   findAccountsByEmail,
 } from '../../common/utils/account-email/account-email.util';
+import { StringUtilService } from '../../common/utils/string-util/string-util.service';
+import {
+  SUBSCRIPTION_PLAN_FEES,
+  assertVendorApproved,
+  normalizeSubscriptionPlan,
+} from '../../common/utils/vendor-approval/vendor-approval.util';
+import { AdminsService } from '../admins/admins.service';
+import { ClientsService } from '../clients/clients.service';
+import { VendorsService } from '../vendors/vendors.service';
+import { JWTToken, TokenKeys } from './consts/jwt.const';
+import { SignInDto, SignUpDto } from './dto/sign.dto';
 
 export type TokenPayload = {
   userID: string;
@@ -53,16 +53,12 @@ export class AuthService {
   async createToken(payload: TokenPayload) {
     const accessToken = await this.jwtService.signAsync(
       { ...payload, tokenType: 'access' },
-      {
-        expiresIn: JWTToken.ACCESS_TOKEN_EXPIRE_IN,
-      },
+      { expiresIn: JWTToken.ACCESS_TOKEN_EXPIRE_IN },
     );
 
     const refreshToken = await this.jwtService.signAsync(
       { ...payload, tokenType: 'refresh' },
-      {
-        expiresIn: JWTToken.REFRESH_TOKEN_EXPIRE_IN,
-      },
+      { expiresIn: JWTToken.REFRESH_TOKEN_EXPIRE_IN },
     );
 
     return {
@@ -108,7 +104,6 @@ export class AuthService {
       gender,
       ...otherInformation
     } = signUpDto;
-    // Email phải chưa thuộc về bất kỳ tài khoản nào (kể cả admin/vendor/nhân viên).
     await assertEmailAvailable(this.prisma.extended, email);
     const passwordHashed = await this.stringUtilService.hash(password);
     const parsedDob =
@@ -122,7 +117,7 @@ export class AuthService {
       ...(gender ? { gender } : {}),
       email,
       password: passwordHashed,
-    }); // cast to any temporarily to avoid typing issue with missing fields
+    });
 
     const { password: _password, ...userResponse } =
       userCreated as typeof userCreated & { password?: string };
@@ -134,6 +129,8 @@ export class AuthService {
       email,
       password,
       address,
+      storeName: rawStoreName,
+      subscriptionPlan: rawPlan,
       businessType: _bt,
       dateOfBirth: _dob,
       gender: _gender,
@@ -141,11 +138,8 @@ export class AuthService {
     } = signUpDto;
     await assertEmailAvailable(this.prisma.extended, email);
     const passwordHashed = await this.stringUtilService.hash(password);
-    const storeName =
-      (otherInformation as any).storeName || otherInformation.fullName;
-    const plan = normalizeSubscriptionPlan(
-      (otherInformation as any).subscriptionPlan,
-    );
+    const storeName = rawStoreName || otherInformation.fullName;
+    const plan = normalizeSubscriptionPlan(rawPlan);
     const fee = SUBSCRIPTION_PLAN_FEES[plan];
 
     const userCreated = await this.vendorsService.createVendor({
@@ -160,7 +154,7 @@ export class AuthService {
       approvalStatus: 'pending_approval',
       email,
       password: passwordHashed,
-    } as any);
+    });
 
     const { password: _password, ...userResponse } =
       userCreated as typeof userCreated & { password?: string };
@@ -173,10 +167,6 @@ export class AuthService {
   async signIn(signInDto: SignInDto, appRole?: string) {
     const { email, password } = signInDto;
 
-    // Một email có thể (do dữ liệu cũ) tồn tại ở nhiều bảng. Không lấy bản ghi
-    // đầu tiên tìm thấy, mà thử lần lượt các tài khoản đang hoạt động — ưu tiên
-    // vai trò của ứng dụng đang đăng nhập — và chỉ chấp nhận tài khoản khớp mật khẩu.
-    // Nhờ vậy một tài khoản đăng ký trùng email không thể khóa tài khoản thật.
     const preferred = ACCOUNT_ROLES.includes(appRole as AccountRole)
       ? (appRole as AccountRole)
       : undefined;
@@ -197,36 +187,35 @@ export class AuthService {
         (a, b) => Number(b.role === preferred) - Number(a.role === preferred),
       );
 
-    let user: any = null;
+    type CandidateAccount = (typeof candidates)[number]['user'];
+    let matchedUser: CandidateAccount | null = null;
     let role: AccountRole = 'client';
     for (const candidate of candidates) {
       if (
         await this.stringUtilService.compare(password, candidate.user.password)
       ) {
-        user = candidate.user;
+        matchedUser = candidate.user;
         role = candidate.role;
         break;
       }
     }
 
-    if (!user) {
+    if (!matchedUser) {
       throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
     }
 
-    if (role === 'vendor') assertVendorApproved(user.approvalStatus);
+    if (role === 'vendor') assertVendorApproved(matchedUser.approvalStatus);
 
     const tokens = await this.createToken({
-      userID: user.id,
-      userEmail: user.email,
-      fullName: user.fullName,
-      phone: user.phone || null,
-      address: user.address || null,
-      role: role,
+      userID: matchedUser.id,
+      userEmail: matchedUser.email,
+      fullName: matchedUser.fullName,
+      phone: matchedUser.phone || null,
+      address: matchedUser.address || null,
+      role,
     });
 
-    return {
-      data: tokens,
-    };
+    return { data: tokens };
   }
 
   async refreshToken(refreshToken?: string) {
@@ -255,9 +244,7 @@ export class AuthService {
       role: payload.role,
     });
 
-    return {
-      data: tokens,
-    };
+    return { data: tokens };
   }
 
   async getMe(userInfo: { userID: string; role: string }) {

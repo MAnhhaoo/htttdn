@@ -1,51 +1,37 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
-
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-
-import { PrismaBaseService } from '../../common/service/prisma-base.service';
-
 import { PrismaService } from '../../common/prisma/prisma.service';
-
+import { PrismaBaseService } from '../../common/service/prisma-base.service';
+import { assertEmailAvailable } from '../../common/utils/account-email/account-email.util';
 import {
   PaginationUtilService,
-  formatPaginatedList,
-  normalizePagination,
   paginatePrismaQuery,
 } from '../../common/utils/paginaton-util/pagintion-util.service';
-
+import { QueryUtilService } from '../../common/utils/query-util/query-util.service';
 import {
   SUBSCRIPTION_PLAN_FEES,
   computeVendorSubscriptionStatus,
   normalizeSubscriptionPlan,
 } from '../../common/utils/vendor-approval/vendor-approval.util';
-
-import { QueryUtilService } from '../../common/utils/query-util/query-util.service';
-
-import { assertEmailAvailable } from '../../common/utils/account-email/account-email.util';
-
 import { RealtimeService } from '../realtime/realtime.service';
-
 import { CreateVendorDto } from './dto/create-vendor.dto';
-
-import { UpdateVendorDto } from './dto/update-vendor.dto';
-
 import { GetVendorsPaginationDto } from './dto/get-vendor.dto';
+import { UpdateVendorDto } from './dto/update-vendor.dto';
+import {
+  VENDOR_DETAIL_INCLUDE,
+  approveVendorRegistration,
+  formatVendorDetailPayload,
+  getPublicVendorProfile,
+  getVendorRegistrations,
+  rejectVendorRegistration,
+} from './vendors-registration.helper';
 
 @Injectable()
 export class VendorsService extends PrismaBaseService<'vendor'> {
   constructor(
     prismaService: PrismaService,
-
     private readonly paginationUtilService: PaginationUtilService,
-
     private readonly queryUtil: QueryUtilService,
-
     @Optional() private readonly realtime?: RealtimeService,
   ) {
     super(prismaService, 'vendor');
@@ -80,9 +66,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       {
         omit: { password: true },
         where,
-        orderBy: {
-          createdAt: 'desc',
-        },
+        orderBy: { createdAt: 'desc' },
       },
     );
   }
@@ -94,93 +78,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     const vendor = await this.extended.findUnique({
       where,
       omit: { password: true },
-      include: {
-        _count: {
-          select: {
-            products: { where: { deletedAt: null } },
-            vendorOrders: true,
-            vouchers: { where: { deletedAt: null } },
-          },
-        },
-        products: {
-          where: { deletedAt: null },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            createdAt: true,
-            category: { select: { id: true, name: true } },
-            colors: {
-              where: { deletedAt: null },
-              select: {
-                color: true,
-                imageUrls: true,
-                variants: {
-                  where: { deletedAt: null },
-                  select: { id: true, size: true, price: true, stock: true },
-                },
-              },
-            },
-          },
-        },
-        vendorOrders: {
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-          select: {
-            id: true,
-            vendorOrderCode: true,
-            subtotalAmount: true,
-            shippingFee: true,
-            totalAmount: true,
-            status: true,
-            createdAt: true,
-            order: {
-              select: {
-                id: true,
-                orderCode: true,
-                receiverName: true,
-                receiverPhone: true,
-                shippingAddress: true,
-                client: { select: { id: true, fullName: true, email: true } },
-                payment: { select: { method: true, status: true } },
-              },
-            },
-            details: {
-              select: {
-                id: true,
-                productName: true,
-                quantity: true,
-                price: true,
-                sizeName: true,
-                colorName: true,
-                imageUrl: true,
-              },
-            },
-          },
-        },
-        vouchers: {
-          where: { deletedAt: null },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            discountType: true,
-            discountValue: true,
-            maxDiscountAmount: true,
-            minOrderAmount: true,
-            quantity: true,
-            usedQuantity: true,
-            startDate: true,
-            endDate: true,
-            status: true,
-            scope: true,
-          },
-        },
-      },
+      include: VENDOR_DETAIL_INCLUDE,
     });
 
     if (!vendor) {
@@ -195,93 +93,11 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       _sum: { totalAmount: true },
     });
 
-    const { isExpired, daysRemaining } = computeVendorSubscriptionStatus(
-      vendor.subscriptionExpiresAt,
+    return formatVendorDetailPayload(
+      vendor,
+      Number(revenueAgg._sum.totalAmount) || 0,
+      options,
     );
-
-    const formattedProducts = ((vendor as any).products || []).map((p: any) => {
-      const allVariants = (p.colors || []).flatMap(
-        (c: any) => c.variants || [],
-      );
-      const prices = allVariants.map((v: any) => Number(v.price) || 0);
-      const minPrice = prices.length ? Math.min(...prices) : 0;
-      const maxPrice = prices.length ? Math.max(...prices) : 0;
-      const totalStock = allVariants.reduce(
-        (sum: number, v: any) => sum + (v.stock || 0),
-        0,
-      );
-      const thumbnail = p.colors?.[0]?.imageUrls?.[0] || null;
-      return {
-        id: p.id,
-        name: p.name,
-        status: p.status,
-        createdAt: p.createdAt,
-        categoryName: p.category?.name || 'Chưa phân loại',
-        thumbnail,
-        minPrice,
-        maxPrice,
-        totalStock,
-        variantsCount: allVariants.length,
-      };
-    });
-
-    const maskPii = Boolean(options?.maskCustomerPii);
-    const sanitizedVendorOrders = maskPii
-      ? ((vendor as any).vendorOrders || []).map((vo: any) => ({
-          ...vo,
-          order: vo.order
-            ? {
-                id: vo.order.id,
-                orderCode: vo.order.orderCode,
-                receiverName: 'Khách hàng MIVA (Bảo mật)',
-                receiverPhone: '09******** (Bảo mật sàn MIVA)',
-                shippingAddress: 'Địa chỉ người nhận được bảo mật bởi sàn MIVA',
-                client: vo.order.client
-                  ? { id: vo.order.client.id, fullName: 'Khách hàng MIVA' }
-                  : null,
-                payment: vo.order.payment,
-              }
-            : null,
-        }))
-      : (vendor as any).vendorOrders || [];
-
-    const formattedOrders = sanitizedVendorOrders.map((vo: any) => ({
-      id: vo.id,
-      vendorOrderCode: vo.vendorOrderCode || vo.order?.orderCode || vo.id,
-      orderCode: vo.order?.orderCode,
-      createdAt: vo.createdAt,
-      status: vo.status,
-      subtotalAmount: Number(vo.subtotalAmount) || 0,
-      totalAmount: Number(vo.totalAmount) || 0,
-      customerName: maskPii
-        ? 'Khách hàng MIVA (Bảo mật)'
-        : vo.order?.receiverName || vo.order?.client?.fullName || 'Khách hàng',
-      customerPhone: maskPii
-        ? '09******** (Bảo mật sàn MIVA)'
-        : vo.order?.receiverPhone || null,
-      paymentMethod: vo.order?.payment?.method || 'cod',
-      itemsCount: (vo.details || []).reduce(
-        (sum: number, d: any) => sum + (d.quantity || 1),
-        0,
-      ),
-      items: vo.details || [],
-    }));
-
-    return {
-      ...vendor,
-      vendorOrders: sanitizedVendorOrders,
-      totalRevenue: Number(revenueAgg._sum.totalAmount) || 0,
-      isExpired,
-      daysRemaining,
-      stats: {
-        productCount: vendor._count?.products || 0,
-        orderCount: vendor._count?.vendorOrders || 0,
-        voucherCount: vendor._count?.vouchers || 0,
-      },
-      products: formattedProducts,
-      orders: formattedOrders,
-      vouchers: (vendor as any).vouchers || [],
-    };
   }
 
   async createVendor(createVendorDto: CreateVendorDto) {
@@ -289,16 +105,16 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       address,
       id: _id,
       createdBy: _createdBy,
-      user: _user,
-      ...vendorData
-    } = createVendorDto as any;
-    if (typeof address === 'string') {
-      vendorData.address = address.trim() || null;
-    }
-    if (typeof vendorData.email === 'string') {
-      vendorData.email = vendorData.email.trim().toLowerCase();
-      await assertEmailAvailable(this.prismaService.extended, vendorData.email);
-    }
+      ...rest
+    } = createVendorDto;
+    const vendorData: Prisma.VendorCreateInput = {
+      ...rest,
+      ...(typeof address === 'string'
+        ? { address: address.trim() || null }
+        : {}),
+      email: rest.email.trim().toLowerCase(),
+    };
+    await assertEmailAvailable(this.prismaService.extended, vendorData.email);
     return this.extended.create({
       data: vendorData,
       omit: { password: true },
@@ -310,18 +126,21 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     data: UpdateVendorDto;
   }) {
     const { where, data: dataUpdate } = params;
-    const { address, ...vendorData } = dataUpdate as any;
-    if (address !== undefined) {
-      vendorData.address =
-        typeof address === 'string' ? address.trim() || null : null;
-    }
+    const { address, ...rest } = dataUpdate;
+    const vendorData: Prisma.VendorUpdateInput = {
+      ...rest,
+      ...(address !== undefined
+        ? {
+            address:
+              typeof address === 'string' ? address.trim() || null : null,
+          }
+        : {}),
+      ...(rest.status ? { deletedAt: null } : {}),
+    };
 
-    if (vendorData.status) {
-      vendorData.deletedAt = null;
-    }
-
-    if (typeof vendorData.email === 'string') {
-      vendorData.email = vendorData.email.trim().toLowerCase();
+    if (typeof rest.email === 'string') {
+      const normalizedEmail = rest.email.trim().toLowerCase();
+      vendorData.email = normalizedEmail;
       const current = where.id
         ? { id: where.id }
         : await this.prismaService.extended.vendor.findUnique({
@@ -330,7 +149,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
           });
       await assertEmailAvailable(
         this.prismaService.extended,
-        vendorData.email,
+        normalizedEmail,
         current ? { role: 'vendor', id: current.id } : undefined,
       );
     }
@@ -341,7 +160,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
       omit: { password: true },
     });
 
-    if (vendorData.status === 'inactive') {
+    if (rest.status === 'inactive') {
       this.realtime?.disconnectUser(data.id);
     }
 
@@ -352,9 +171,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
    * Tài khoản vendor chỉ khóa (status = inactive), không xóa.
    */
   async deleteVendor(where: Prisma.VendorWhereUniqueInput) {
-    const vendor = await this.extended.findUnique({
-      where,
-    });
+    const vendor = await this.extended.findUnique({ where });
 
     if (!vendor) {
       throw new NotFoundException('Vendor không tồn tại');
@@ -363,11 +180,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     const updated = await this.extended.update({
       where,
       omit: { password: true },
-
-      data: {
-        status: 'inactive',
-        deletedAt: null,
-      },
+      data: { status: 'inactive', deletedAt: null },
     });
 
     this.realtime?.disconnectUser(vendor.id);
@@ -386,12 +199,7 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     const { isExpired, daysRemaining, isExpiringSoon } =
       computeVendorSubscriptionStatus(vendor.subscriptionExpiresAt);
 
-    return {
-      ...vendor,
-      isExpired,
-      daysRemaining,
-      isExpiringSoon,
-    };
+    return { ...vendor, isExpired, daysRemaining, isExpiringSoon };
   }
 
   async renewSubscription(vendorId: string, plan: string) {
@@ -412,157 +220,16 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     return this.getSubscriptionMe(vendorId);
   }
 
-  async getRegistrations(query: {
+  getRegistrations(query: {
     page?: number;
     itemPerPage?: number;
     tab?: string;
     search?: string;
   }) {
-    const { page, itemPerPage, skip } = normalizePagination(query);
-    const tab = query.tab || 'pending';
-    const search = query.search?.trim();
-    const now = new Date();
-
-    const searchCondition: Prisma.VendorWhereInput = search
-      ? {
-          OR: [
-            { storeName: { contains: search, mode: 'insensitive' } },
-            { fullName: { contains: search, mode: 'insensitive' } },
-            { email: { contains: search, mode: 'insensitive' } },
-            { phone: { contains: search, mode: 'insensitive' } },
-            { taxId: { contains: search, mode: 'insensitive' } },
-          ],
-        }
-      : {};
-
-    let tabCondition: Prisma.VendorWhereInput = {};
-    if (tab === 'pending') {
-      tabCondition = { approvalStatus: 'pending_approval' };
-    } else if (tab === 'renewals') {
-      tabCondition = { renewalRequested: true };
-    } else if (tab === 'active') {
-      tabCondition = {
-        approvalStatus: 'approved',
-        status: 'active',
-        OR: [
-          { subscriptionExpiresAt: null },
-          { subscriptionExpiresAt: { gte: now } },
-        ],
-      };
-    } else if (tab === 'expired') {
-      tabCondition = {
-        OR: [{ subscriptionExpiresAt: { lt: now } }, { status: 'inactive' }],
-      };
-    } else if (tab === 'rejected') {
-      tabCondition = { approvalStatus: 'rejected' };
-    }
-
-    const where: Prisma.VendorWhereInput = {
-      ...tabCondition,
-      ...searchCondition,
-    };
-
-    const loadTabCounts = async (): Promise<{
-      pending: number;
-      renewals: number;
-      active: number;
-      expired: number;
-      rejected: number;
-    }> => {
-      if (
-        typeof (this.prismaService.extended as any).$queryRaw === 'function'
-      ) {
-        const rows = await this.prismaService.extended.$queryRaw<
-          Array<{
-            pending: number;
-            renewals: number;
-            active: number;
-            expired: number;
-            rejected: number;
-          }>
-        >`
-          SELECT
-            COUNT(*) FILTER (WHERE "approvalStatus" = 'pending_approval')::int AS pending,
-            COUNT(*) FILTER (WHERE "renewalRequested" = true)::int AS renewals,
-            COUNT(*) FILTER (
-              WHERE "approvalStatus" = 'approved'
-                AND status = 'active'
-                AND ("subscriptionExpiresAt" IS NULL OR "subscriptionExpiresAt" >= ${now})
-            )::int AS active,
-            COUNT(*) FILTER (
-              WHERE "subscriptionExpiresAt" < ${now}
-                OR status = 'inactive'
-            )::int AS expired,
-            COUNT(*) FILTER (WHERE "approvalStatus" = 'rejected')::int AS rejected
-          FROM "Vendor"
-        `;
-        const row = rows[0];
-        return {
-          pending: Number(row?.pending ?? 0),
-          renewals: Number(row?.renewals ?? 0),
-          active: Number(row?.active ?? 0),
-          expired: Number(row?.expired ?? 0),
-          rejected: Number(row?.rejected ?? 0),
-        };
-      }
-
-      const [pending, renewals, active, expired, rejected] = await Promise.all([
-        this.extended.count({ where: { approvalStatus: 'pending_approval' } }),
-        this.extended.count({ where: { renewalRequested: true } }),
-        this.extended.count({
-          where: {
-            approvalStatus: 'approved',
-            status: 'active',
-            OR: [
-              { subscriptionExpiresAt: null },
-              { subscriptionExpiresAt: { gte: now } },
-            ],
-          },
-        }),
-        this.extended.count({
-          where: {
-            OR: [
-              { subscriptionExpiresAt: { lt: now } },
-              { status: 'inactive' },
-            ],
-          },
-        }),
-        this.extended.count({ where: { approvalStatus: 'rejected' } }),
-      ]);
-      return { pending, renewals, active, expired, rejected };
-    };
-
-    const [totalItems, list, counts] = await Promise.all([
-      this.extended.count({ where }),
-      this.extended.findMany({
-        where,
-        omit: { password: true },
-        skip,
-        take: itemPerPage,
-        orderBy: { createdAt: 'desc' },
-      }),
-      loadTabCounts(),
-    ]);
-
-    const formattedList = list.map((v) => {
-      const { isExpired, daysRemaining } = computeVendorSubscriptionStatus(
-        v.subscriptionExpiresAt,
-        now,
-      );
-      return {
-        ...v,
-        isExpired,
-        daysRemaining,
-      };
-    });
-
-    return {
-      ...formatPaginatedList(formattedList, totalItems, { page, itemPerPage }),
-      counts,
-    };
+    return getVendorRegistrations(this.prismaService, query);
   }
 
-  async approveRegistration(
+  approveRegistration(
     id: string,
     user: {
       role: string;
@@ -572,259 +239,18 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     },
     data?: { plan?: string; commissionRate?: number; note?: string },
   ) {
-    await this.assertCanReviewRegistration(user);
-
-    const vendor = await this.extended.findUnique({ where: { id } });
-    if (!vendor) {
-      throw new NotFoundException('Không tìm thấy đối tác');
-    }
-    const isNewRegistration = vendor.approvalStatus === 'pending_approval';
-    const isRenewal =
-      vendor.approvalStatus === 'approved' && vendor.renewalRequested;
-    if (!isNewRegistration && !isRenewal) {
-      throw new ConflictException('Hồ sơ không còn chờ phê duyệt');
-    }
-
-    const now = new Date();
-    const plan = normalizeSubscriptionPlan(
-      data?.plan || vendor.renewalPlan || vendor.subscriptionPlan,
-    );
-    const years = plan === '2_years' ? 2 : 1;
-    const fee = SUBSCRIPTION_PLAN_FEES[plan];
-    const commissionRate =
-      data?.commissionRate !== undefined
-        ? data.commissionRate
-        : (vendor.commissionRate ?? 8.0);
-
-    let newExpiresAt: Date;
-    if (
-      vendor.renewalRequested &&
-      vendor.subscriptionExpiresAt &&
-      vendor.subscriptionExpiresAt > now
-    ) {
-      newExpiresAt = new Date(
-        vendor.subscriptionExpiresAt.getTime() + years * 365 * 24 * 3600 * 1000,
-      );
-    } else {
-      newExpiresAt = new Date(now.getTime() + years * 365 * 24 * 3600 * 1000);
-    }
-
-    const approverName =
-      user.fullName ||
-      user.userEmail ||
-      (user.role === 'admin' ? 'Quản trị viên' : 'Nhân viên kiểm duyệt');
-
-    const changed = await this.prismaService.extended.vendor.updateMany({
-      where: {
-        id,
-        approvalStatus: isNewRegistration ? 'pending_approval' : 'approved',
-        ...(isRenewal ? { renewalRequested: true } : {}),
-      },
-      data: {
-        approvalStatus: 'approved',
-        status: 'active',
-        deletedAt: null,
-        subscriptionPlan: plan,
-        subscriptionFee: fee,
-        subscriptionExpiresAt: newExpiresAt,
-        commissionRate: commissionRate,
-        approvedAt: now,
-        approvedBy: approverName,
-        rejectedReason: null,
-        renewalRequested: false,
-        renewalPlan: null,
-        renewalRequestedAt: null,
-      },
-    });
-    if (!changed.count) throw new ConflictException('Hồ sơ vừa được xử lý');
-    return this.extended.findUnique({
-      where: { id },
-      omit: { password: true },
-    });
+    return approveVendorRegistration(this.prismaService, id, user, data);
   }
 
-  async rejectRegistration(
+  rejectRegistration(
     id: string,
     user: { role: string; userID: string },
     reason: string,
   ) {
-    await this.assertCanReviewRegistration(user);
-
-    const vendor = await this.extended.findUnique({ where: { id } });
-    if (!vendor) {
-      throw new NotFoundException('Không tìm thấy đối tác');
-    }
-    const isNewRegistration = vendor.approvalStatus === 'pending_approval';
-    const isRenewal =
-      vendor.approvalStatus === 'approved' && vendor.renewalRequested;
-    if (!isNewRegistration && !isRenewal) {
-      throw new ConflictException('Hồ sơ không còn chờ phê duyệt');
-    }
-
-    const changed = await this.prismaService.extended.vendor.updateMany({
-      where: {
-        id,
-        approvalStatus: isNewRegistration ? 'pending_approval' : 'approved',
-        ...(isRenewal ? { renewalRequested: true } : {}),
-      },
-      data: {
-        ...(isNewRegistration
-          ? { approvalStatus: 'rejected', status: 'inactive' }
-          : {
-              subscriptionFee:
-                SUBSCRIPTION_PLAN_FEES[
-                  normalizeSubscriptionPlan(vendor.subscriptionPlan)
-                ],
-            }),
-        rejectedReason:
-          reason || 'Hồ sơ đăng ký hoặc yêu cầu gia hạn chưa đạt yêu cầu.',
-        renewalRequested: false,
-        renewalPlan: null,
-        renewalRequestedAt: null,
-      },
-    });
-    if (!changed.count) throw new ConflictException('Hồ sơ vừa được xử lý');
-    return this.extended.findUnique({
-      where: { id },
-      omit: { password: true },
-    });
+    return rejectVendorRegistration(this.prismaService, id, user, reason);
   }
 
-  private async assertCanReviewRegistration(user: {
-    role: string;
-    userID: string;
-  }) {
-    if (user.role !== 'employee') return;
-    const employee = await this.prismaService.extended.employee.findUnique({
-      where: { id: user.userID },
-      select: { department: true, permissions: true },
-    });
-    const permissions = (employee?.permissions || {}) as {
-      restrictions?: { canManageVendors?: boolean };
-      vendors?: { canApproveVendor?: boolean };
-    };
-    const explicitlyAllowed = permissions.vendors?.canApproveVendor === true;
-    const departmentAllowed =
-      employee?.department.includes('Liên kết Vendor') &&
-      permissions.restrictions?.canManageVendors !== true;
-    if (!explicitlyAllowed && !departmentAllowed) {
-      throw new ForbiddenException(
-        'Nhân viên không có quyền phê duyệt hồ sơ đối tác',
-      );
-    }
-  }
-
-  async getPublicVendorProfile(id: string) {
-    const vendor = await this.extended.findFirst({
-      where: {
-        id,
-      },
-      select: {
-        id: true,
-        storeName: true,
-        fullName: true,
-        avatarUrl: true,
-        status: true,
-        createdAt: true,
-      },
-    });
-
-    if (!vendor) {
-      throw new NotFoundException('Người bán không tồn tại');
-    }
-
-    const [totalOrders, reviewsAgg, categories, categoryCounts] =
-      await Promise.all([
-        this.prismaService.extended.vendorOrder.count({
-          where: {
-            vendorId: id,
-          },
-        }),
-        this.prismaService.extended.review.aggregate({
-          where: {
-            product: {
-              vendorId: id,
-              deletedAt: null,
-            },
-          },
-          _avg: {
-            rating: true,
-          },
-          _count: {
-            id: true,
-          },
-        }),
-        this.prismaService.extended.category.findMany({
-          where: {
-            deletedAt: null,
-            products: {
-              some: {
-                vendorId: id,
-                deletedAt: null,
-                status: 'active',
-              },
-            },
-          },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-          },
-        }),
-        this.prismaService.extended.product.groupBy({
-          by: ['categoryId'],
-          where: {
-            vendorId: id,
-            deletedAt: null,
-            status: 'active',
-          },
-          _count: {
-            id: true,
-          },
-        }),
-      ]);
-
-    const totalProducts = categoryCounts.reduce(
-      (sum, item) => sum + item._count.id,
-      0,
-    );
-
-    const joinDate = new Date(vendor.createdAt);
-    const now = new Date();
-    const diffMonths =
-      (now.getFullYear() - joinDate.getFullYear()) * 12 +
-      (now.getMonth() - joinDate.getMonth());
-    const joinedText =
-      diffMonths >= 12
-        ? `${Math.floor(diffMonths / 12)} năm trước`
-        : diffMonths > 0
-          ? `${diffMonths} tháng trước`
-          : 'Gần đây';
-
-    const countMap = new Map(
-      categoryCounts.map((item) => [item.categoryId, item._count.id]),
-    );
-
-    const categoriesWithCount = categories.map((cat) => ({
-      ...cat,
-      productCount: countMap.get(cat.id) || 0,
-    }));
-
-    return {
-      ...vendor,
-      stats: {
-        rating: reviewsAgg._avg.rating
-          ? Number(reviewsAgg._avg.rating.toFixed(1))
-          : 5.0,
-        reviewCount: reviewsAgg._count.id || 0,
-        totalProducts,
-        totalOrders,
-        responseRate: '100%',
-        responseTime: 'trong vài phút',
-        joinedText,
-        followersCount: Math.max(12, totalOrders * 3 + totalProducts * 2),
-      },
-      categories: categoriesWithCount,
-    };
+  getPublicVendorProfile(id: string) {
+    return getPublicVendorProfile(this.prismaService, id);
   }
 }

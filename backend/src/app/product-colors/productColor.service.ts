@@ -278,8 +278,7 @@ export class ProductColorService extends PrismaBaseService<'productColor'> {
    */
   async restoreProductColor(id: string, vendorId: string) {
     const rawProductColor =
-      (this.prismaDb as any).productColor ??
-      this.prismaDb.extended.productColor;
+      this.prismaDb.productColor ?? this.prismaDb.extended.productColor;
     const productColor = await rawProductColor.findFirst({
       where: { id, product: { vendorId, deletedAt: null } },
     });

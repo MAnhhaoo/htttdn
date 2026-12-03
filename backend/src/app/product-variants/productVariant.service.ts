@@ -156,10 +156,13 @@ export class ProductVariantService extends PrismaBaseService<'productVariant'> {
     includeDeleted = false,
   ) {
     // Bản ghi đã xóa mềm vẫn nằm trong ràng buộc unique, nên khi đổi size phải tính cả chúng.
-    const variantReader = includeDeleted
-      ? ((this.prismaDb as any).productVariant ??
-        this.prismaDb.extended.productVariant)
-      : this.prismaDb.extended.productVariant;
+    const variantReader: Pick<PrismaService['productVariant'], 'findFirst'> =
+      includeDeleted
+        ? (this.prismaDb.productVariant ??
+          (this.prismaDb.extended
+            .productVariant as unknown as PrismaService['productVariant']))
+        : (this.prismaDb.extended
+            .productVariant as unknown as PrismaService['productVariant']);
     const duplicate = await variantReader.findFirst({
       where: {
         productColorId,
