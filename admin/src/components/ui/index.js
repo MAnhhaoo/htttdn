@@ -7,7 +7,9 @@ export {
   PaginationFooter,
   ToastProvider,
   useToast,
+  useConfirm,
   ErrorBoundary,
 } from '@shared/components/ui';
 export { AvatarUploadField } from './AvatarUploadField';
-export { WorkspaceTabs, useWorkspaceTab } from './WorkspaceTabs';
+export { WorkspaceTabs } from './WorkspaceTabs';
+export { useWorkspaceTab } from './useWorkspaceTab';

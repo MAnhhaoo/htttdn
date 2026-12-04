@@ -1,20 +1,24 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 const Input = React.forwardRef(({ 
   label, 
   error, 
+  id,
   className = '', 
   containerClassName = '',
   ...props 
 }, ref) => {
+  const autoId = useId();
+  const inputId = id || autoId;
   return (
     <div className={`flex flex-col gap-1.5 ${containerClassName}`}>
       {label && (
-        <label className="text-sm font-semibold text-light-text dark:text-dark-text">
+        <label htmlFor={inputId} className="text-sm font-semibold text-light-text dark:text-dark-text">
           {label} {props.required && <span className="text-red-500">*</span>}
         </label>
       )}
       <input
+        id={inputId}
         ref={ref}
         className={`
           w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-dark-card

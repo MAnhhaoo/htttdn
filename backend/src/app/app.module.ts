@@ -33,6 +33,8 @@ import { AddressesModule } from './addresses/addresses.module';
 import { UsersModule } from './users/users.module';
 import { EmployeesModule } from './employees/employees.module';
 import { ShippingModule } from './shipping/shipping.module';
+import { PromotionsModule } from './promotions/promotions.module';
+import { ExcelModule } from './excel/excel.module';
 
 @Module({
   imports: [
@@ -64,6 +66,8 @@ import { ShippingModule } from './shipping/shipping.module';
     AddressesModule,
     EmployeesModule,
     ShippingModule,
+    PromotionsModule,
+    ExcelModule,
   ],
   controllers: [AppController],
   providers: [

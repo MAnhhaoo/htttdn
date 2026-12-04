@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -152,15 +153,29 @@ export class PaymentsService {
       );
     }
     const now = new Date();
-    const payment = await this.prisma.extended.payment.update({
-      where: { id },
+    const claimed = await this.prisma.extended.payment.updateMany({
+      where: { id, status: current.status },
       data: {
         ...dto,
         paidAt: dto.status === PaymentStatus.paid ? now : undefined,
-        failedAt: dto.status === PaymentStatus.failed ? now : undefined,
+        failedAt:
+          dto.status === PaymentStatus.failed
+            ? now
+            : dto.status === PaymentStatus.paid
+              ? null
+              : undefined,
       },
+    });
+    if (!claimed.count) {
+      throw new ConflictException(
+        'Trạng thái thanh toán vừa thay đổi, vui lòng tải lại và thử lại',
+      );
+    }
+    const payment = await this.prisma.extended.payment.findUnique({
+      where: { id },
       include: paymentInclude,
     });
+    if (!payment) throw new NotFoundException('Thanh toán không tồn tại');
     const payload = {
       paymentId: payment.id,
       orderId: payment.orderId,

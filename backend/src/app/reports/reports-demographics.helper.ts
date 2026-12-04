@@ -25,6 +25,7 @@ interface VendorPurchaseAgg {
 interface ClientPurchaseAgg {
   ordersSet: Set<string>;
   totalSpent: number;
+  totalUnits: number;
   vendorCounts: Map<string, number>;
 }
 
@@ -285,12 +286,14 @@ export async function buildCustomerDemographicsAndPreferences(
       cItem = {
         ordersSet: new Set<string>(),
         totalSpent: 0,
+        totalUnits: 0,
         vendorCounts: new Map<string, number>(),
       };
       clientPurchaseMap.set(clientId, cItem);
     }
     cItem.ordersSet.add(d.order.id);
     cItem.totalSpent += lineTotal;
+    cItem.totalUnits += d.quantity;
     cItem.vendorCounts.set(
       storeName,
       (cItem.vendorCounts.get(storeName) || 0) + d.quantity,
@@ -348,6 +351,7 @@ export async function buildCustomerDemographicsAndPreferences(
       ageGroupKey: ageInfo?.groupKey ?? 'unknown',
       ageGroupLabel: ageInfo?.groupLabel ?? 'Không xác định',
       totalOrders: purchaseInfo ? purchaseInfo.ordersSet.size : 0,
+      totalItemsPurchased: purchaseInfo ? purchaseInfo.totalUnits : 0,
       totalSpent: purchaseInfo ? Math.round(purchaseInfo.totalSpent) : 0,
       topStorePurchased,
       favoritesCount: clientFavCountMap.get(c.id) || 0,
@@ -370,9 +374,25 @@ export async function buildCustomerDemographicsAndPreferences(
     );
   }
 
+  const totalCustomerSpend = enrichedClients.reduce(
+    (sum, c) => sum + c.totalSpent,
+    0,
+  );
+  const totalItemsPurchased = enrichedClients.reduce(
+    (sum, c) => sum + c.totalItemsPurchased,
+    0,
+  );
+  const totalCompletedOrders = enrichedClients.reduce(
+    (sum, c) => sum + c.totalOrders,
+    0,
+  );
+
   return {
     overview: {
       totalClients: clients.length,
+      totalCustomerSpend,
+      totalItemsPurchased,
+      totalCompletedOrders,
       clientsWithAgeCount: ageCount,
       unknownAgeCount: clients.length - ageCount,
       averageAge,

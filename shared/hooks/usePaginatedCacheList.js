@@ -18,6 +18,7 @@ export function usePaginatedCacheList({
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
@@ -80,6 +81,7 @@ export function usePaginatedCacheList({
         setTotalPages(nextTotalPages);
         setTotalItems(nextTotalItems);
         setRawData(data);
+        setError('');
 
         if (isDefaultQuery) {
           defaultListCacheRef.current = {
@@ -92,7 +94,11 @@ export function usePaginatedCacheList({
         }
       } catch (err) {
         if (currentReqId === requestIdRef.current) {
-          console.error('Error fetching paginated list:', err);
+          setError(
+            err?.response?.data?.message ||
+              err?.message ||
+              'Không thể tải dữ liệu. Vui lòng thử lại.',
+          );
         }
       } finally {
         if (currentReqId === requestIdRef.current) {
@@ -145,6 +151,7 @@ export function usePaginatedCacheList({
     setSearch,
     debouncedSearch,
     loading,
+    error,
     page,
     setPage,
     totalPages,

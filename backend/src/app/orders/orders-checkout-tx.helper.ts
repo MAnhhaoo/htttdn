@@ -3,11 +3,13 @@ import {
   OrderStatus,
   Prisma,
   ShipmentStatus,
+  StockMovementType,
   SurveyTriggerType,
   VendorOrderStatus,
 } from '@prisma/client';
 import { PRODUCT_VARIANT_SUMMARY_SELECT } from 'src/common/prisma/prisma-selects.const';
 import type { OrderNotificationInput } from 'src/app/notifications/notifications.service';
+import type { ActiveCampaignRecord } from 'src/app/promotions/promotions-pricing.helper';
 import type { CheckoutDto } from './dto/checkout.dto';
 import {
   pickNextShipperFromPool,
@@ -38,6 +40,7 @@ export async function createVendorOrderInTx(
     vId: string;
     vendorItems: CartCheckoutItem[];
     voucherCodes: string[];
+    activeCampaigns?: ActiveCampaignRecord[];
     yearMonth: string;
     sharedHandlingEmp: {
       id: string;
@@ -55,6 +58,7 @@ export async function createVendorOrderInTx(
     vId,
     vendorItems,
     voucherCodes,
+    activeCampaigns = [],
     yearMonth,
     sharedHandlingEmp,
     shipperPool,
@@ -68,7 +72,48 @@ export async function createVendorOrderInTx(
       quantity: item.quantity,
     })),
     tx,
+    new Map<string, number>(),
+    activeCampaigns,
   );
+
+  const zero = new Prisma.Decimal(0);
+  const appliedProductPromos = calculated.appliedProductPromos ?? [];
+  const appliedInvoiceTier = calculated.appliedInvoiceTier ?? null;
+  const applications = calculated.applications ?? [];
+
+  const hasPromoSummary =
+    appliedProductPromos.length > 0 ||
+    appliedInvoiceTier !== null ||
+    applications.length > 0;
+
+  const appliedPromotionSummary: Prisma.InputJsonValue | typeof Prisma.DbNull =
+    hasPromoSummary
+      ? {
+          productPromos: appliedProductPromos.map((p) => ({
+            productId: p.productId,
+            campaignCode: p.campaignCode,
+            campaignName: p.campaignName,
+            discountType: p.discountType,
+            discountValue: p.discountValue,
+            discountAmount: Number(p.discountAmount),
+          })),
+          invoiceTier: appliedInvoiceTier
+            ? {
+                campaignCode: appliedInvoiceTier.campaignCode,
+                campaignName: appliedInvoiceTier.campaignName,
+                tierName: appliedInvoiceTier.tierName,
+                invoiceType: appliedInvoiceTier.invoiceType,
+                minOrderAmount: appliedInvoiceTier.minOrderAmount,
+                discountAmount: Number(appliedInvoiceTier.discountAmount),
+              }
+            : null,
+          vouchers: applications.map((a) => ({
+            code: a.code,
+            scope: a.scope,
+            discountAmount: Number(a.discountAmount),
+          })),
+        }
+      : Prisma.DbNull;
 
   const order = await tx.order.create({
     data: {
@@ -77,7 +122,11 @@ export async function createVendorOrderInTx(
       vendorId: vId !== 'platform' ? vId : null,
       assignedEmployeeId: sharedHandlingEmp?.id ?? null,
       subtotalAmount: calculated.subtotalAmount,
+      productPromoDiscount: calculated.productPromoDiscount ?? zero,
+      invoiceTierDiscount: calculated.invoiceTierDiscount ?? zero,
+      voucherDiscount: calculated.voucherDiscount ?? zero,
       discountAmount: calculated.discountAmount,
+      appliedPromotionSummary,
       shippingFee: 0,
       totalAmount: calculated.totalAmount,
       fulfillmentStatus: VendorOrderStatus.pending,
@@ -105,6 +154,22 @@ export async function createVendorOrderInTx(
       }
     }),
   );
+
+  if (calculated.items.length > 0 && tx.stockMovement?.createMany) {
+    await tx.stockMovement.createMany({
+      data: calculated.items.map((item) => ({
+        productVariantId: item.productVariantId,
+        type: StockMovementType.sale,
+        quantityChange: -item.quantity,
+        previousStock: item.variant.stock,
+        newStock: Math.max(0, item.variant.stock - item.quantity),
+        referenceOrderId: order.id,
+        actorRole: 'client',
+        actorId: clientId,
+        note: `Xuất bán theo đơn hàng #${order.orderCode}`,
+      })),
+    });
+  }
 
   if (calculated.items.length > 0) {
     await tx.orderDetail.createMany({
@@ -237,7 +302,7 @@ export function buildCheckoutNotifications(
       notifs.push({
         vendorId,
         title: `Đơn hàng mới #${o.orderCode}`,
-        content: `Khách hàng ${o.receiverName || o.client?.fullName || 'MIVA'} vừa đặt đơn hàng mới #${o.orderCode}. Vui lòng kiểm tra và chuẩn bị hàng.`,
+        content: `Bạn có đơn hàng mới #${o.orderCode} từ khách hàng MIVA. Vui lòng kiểm tra và chuẩn bị hàng.`,
         data: {
           orderId: o.id,
           orderCode: o.orderCode,

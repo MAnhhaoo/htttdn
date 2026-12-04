@@ -120,8 +120,9 @@ export class SurveysService {
         audienceType: resolvedAudience,
         triggerType,
         scope:
-          scope ??
-          (user.role === 'vendor' ? SurveyScope.vendor : SurveyScope.platform),
+          user.role === 'vendor'
+            ? SurveyScope.vendor
+            : (scope ?? SurveyScope.platform),
         status: resolvedStatus,
         adminId: user.role === 'admin' ? user.userID : undefined,
         vendorId: user.role === 'vendor' ? user.userID : undefined,

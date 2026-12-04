@@ -1,10 +1,12 @@
-import { Tags, Ticket } from 'lucide-react';
+import { Tags, Ticket, Sparkles } from 'lucide-react';
 import { WorkspaceTabs, useWorkspaceTab } from '../../components/ui';
 import CategoryManagement from './CategoryManagement';
 import VoucherManagement from '../vouchers/VoucherManagement';
+import PromotionManagement from '../promotions/PromotionManagement';
 
 const CATALOG_TABS = [
   { id: 'categories', label: 'Danh mục ngành hàng', icon: Tags },
+  { id: 'promotions', label: 'Chương trình KM năm (3 tầng)', icon: Sparkles },
   { id: 'vouchers', label: 'Mã giảm giá Sàn', icon: Ticket },
 ];
 
@@ -18,7 +20,13 @@ export default function CatalogWorkspace() {
         activeTab={activeTab}
         onChange={setActiveTab}
       />
-      {activeTab === 'vouchers' ? <VoucherManagement /> : <CategoryManagement />}
+      {activeTab === 'promotions' ? (
+        <PromotionManagement />
+      ) : activeTab === 'vouchers' ? (
+        <VoucherManagement />
+      ) : (
+        <CategoryManagement />
+      )}
     </div>
   );
 }

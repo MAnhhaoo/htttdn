@@ -20,12 +20,12 @@ async function main() {
     activeEmployee = await prisma.employee.create({ data: {
       employeeCode: `${marker}-active`, fullName: `${marker}-active`, email: `${marker.toLowerCase()}-active@example.com`,
       password: await bcrypt.hash('Assign-123!', 10), department: 'Phòng Vận chuyển & Giao nhận',
-      position: 'QA', status: 'active', salary: 0, hireDate: new Date(),
+      position: 'QA', status: 'active', hireDate: new Date(),
     } });
     inactiveEmployee = await prisma.employee.create({ data: {
       employeeCode: marker, fullName: marker, email: `${marker.toLowerCase()}@example.com`,
       password: await bcrypt.hash('Assign-123!', 10), department: 'Phòng Vận chuyển & Giao nhận',
-      position: 'QA', status: 'inactive', salary: 0, hireDate: new Date(),
+      position: 'QA', status: 'inactive', hireDate: new Date(),
     } });
     client = await prisma.client.create({ data: { email: `${marker.toLowerCase()}-client@example.com`, fullName: marker, password: await bcrypt.hash('Assign-123!', 10) } });
     order = await prisma.order.create({ data: {

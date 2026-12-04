@@ -148,13 +148,14 @@ export async function buildMultiDimensionStatistics(
             SELECT
               EXTRACT(MONTH FROM o."createdAt" AT TIME ZONE 'UTC')::int AS month,
               COUNT(*)::int AS "totalOrders",
-              COUNT(*) FILTER (WHERE o.status = 'completed')::int AS "completedOrders",
+              COUNT(*) FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded')::int AS "completedOrders",
               COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS "cancelledOrders",
-              COALESCE(SUM(o."subtotalAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "subtotalAmount",
-              COALESCE(SUM(o."discountAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "discountAmount",
-              COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "totalAmount",
+              COALESCE(SUM(o."subtotalAmount") FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::float8 AS "subtotalAmount",
+              COALESCE(SUM(o."discountAmount") FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::float8 AS "discountAmount",
+              COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::float8 AS "totalAmount",
               COALESCE(SUM(o."totalAmount"), 0)::float8 AS "allOrdersAmount"
             FROM "Order" o
+            LEFT JOIN "Payment" pay ON pay."orderId" = o.id
             WHERE o."createdAt" >= ${yearStart} AND o."createdAt" <= ${yearEnd}
             GROUP BY EXTRACT(MONTH FROM o."createdAt" AT TIME ZONE 'UTC')
             ORDER BY month ASC
@@ -163,21 +164,24 @@ export async function buildMultiDimensionStatistics(
             SELECT
               EXTRACT(YEAR FROM o."createdAt" AT TIME ZONE 'UTC')::int AS year,
               COUNT(*)::int AS "totalOrders",
-              COUNT(*) FILTER (WHERE o.status = 'completed')::int AS "completedOrders",
+              COUNT(*) FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded')::int AS "completedOrders",
               COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS "cancelledOrders",
-              COALESCE(SUM(o."subtotalAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "subtotalAmount",
-              COALESCE(SUM(o."discountAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "discountAmount",
-              COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "totalAmount",
+              COALESCE(SUM(o."subtotalAmount") FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::float8 AS "subtotalAmount",
+              COALESCE(SUM(o."discountAmount") FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::float8 AS "discountAmount",
+              COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::float8 AS "totalAmount",
               COALESCE(SUM(o."totalAmount"), 0)::float8 AS "allOrdersAmount"
             FROM "Order" o
+            LEFT JOIN "Payment" pay ON pay."orderId" = o.id
             GROUP BY EXTRACT(YEAR FROM o."createdAt" AT TIME ZONE 'UTC')
             ORDER BY year DESC
           `,
           prisma.extended.$queryRaw<SqlEmployeeRow[]>`
             WITH period_orders AS (
-              SELECT id, status, "subtotalAmount", "discountAmount", "totalAmount"
-              FROM "Order"
-              WHERE "createdAt" >= ${startDate} AND "createdAt" <= ${endDate}
+              SELECT o.id, o.status, o."subtotalAmount", o."discountAmount", o."totalAmount",
+                COALESCE(pay.status::text, '') AS "payStatus"
+              FROM "Order" o
+              LEFT JOIN "Payment" pay ON pay."orderId" = o.id
+              WHERE o."createdAt" >= ${startDate} AND o."createdAt" <= ${endDate}
             ),
             emp_orders AS (
               SELECT s."carrierId" AS "employeeId", s."orderId" AS "orderId"
@@ -197,11 +201,11 @@ export async function buildMultiDimensionStatistics(
               e.department AS "department",
               e.position AS "position",
               COUNT(o.id)::int AS "totalOrders",
-              COUNT(o.id) FILTER (WHERE o.status = 'completed')::int AS "completedOrders",
+              COUNT(o.id) FILTER (WHERE o.status = 'completed' AND o."payStatus" <> 'refunded')::int AS "completedOrders",
               COUNT(o.id) FILTER (WHERE o.status = 'cancelled')::int AS "cancelledOrders",
-              COALESCE(SUM(o."subtotalAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "subtotalAmount",
-              COALESCE(SUM(o."discountAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "discountAmount",
-              COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status = 'completed'), 0)::float8 AS "completedAmount",
+              COALESCE(SUM(o."subtotalAmount") FILTER (WHERE o.status = 'completed' AND o."payStatus" <> 'refunded'), 0)::float8 AS "subtotalAmount",
+              COALESCE(SUM(o."discountAmount") FILTER (WHERE o.status = 'completed' AND o."payStatus" <> 'refunded'), 0)::float8 AS "discountAmount",
+              COALESCE(SUM(o."totalAmount") FILTER (WHERE o.status = 'completed' AND o."payStatus" <> 'refunded'), 0)::float8 AS "completedAmount",
               COALESCE(SUM(o."totalAmount"), 0)::float8 AS "totalOrderAmount"
             FROM "Employee" e
             LEFT JOIN emp_orders eo ON eo."employeeId" = e.id
@@ -217,11 +221,11 @@ export async function buildMultiDimensionStatistics(
               COALESCE(c.name, 'Khác') AS "categoryName",
               COALESCE(v."storeName", v."fullName", 'MIVA') AS "vendorName",
               COUNT(DISTINCT o.id)::int AS "orderCount",
-              COUNT(DISTINCT o.id) FILTER (WHERE o.status = 'completed')::int AS "completedOrderCount",
-              COALESCE(SUM(od.quantity) FILTER (WHERE o.status = 'completed'), 0)::int AS "totalQuantity",
+              COUNT(DISTINCT o.id) FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded')::int AS "completedOrderCount",
+              COALESCE(SUM(od.quantity) FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::int AS "totalQuantity",
               COALESCE(SUM(od.quantity), 0)::int AS "allQuantity",
               COALESCE(AVG(od.price), 0)::float8 AS "unitPrice",
-              COALESCE(SUM(od.price * od.quantity) FILTER (WHERE o.status = 'completed'), 0)::float8 AS "grossAmount",
+              COALESCE(SUM(od.price * od.quantity) FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'), 0)::float8 AS "grossAmount",
               COALESCE(
                 SUM(
                   (od.price * od.quantity) *
@@ -230,12 +234,13 @@ export async function buildMultiDimensionStatistics(
                     THEN GREATEST(0, (o."subtotalAmount" - o."discountAmount") / o."subtotalAmount")
                     ELSE 1
                   END
-                ) FILTER (WHERE o.status = 'completed'),
+                ) FILTER (WHERE o.status = 'completed' AND COALESCE(pay.status::text, '') <> 'refunded'),
                 0
               )::float8 AS "netAmount",
               COALESCE(SUM(od.price * od.quantity), 0)::float8 AS "allGrossAmount"
             FROM "OrderDetail" od
             INNER JOIN "Order" o ON o.id = od."orderId"
+            LEFT JOIN "Payment" pay ON pay."orderId" = o.id
             INNER JOIN "ProductVariant" pv ON pv.id = od."productVariantId"
             INNER JOIN "ProductColor" pc ON pc.id = pv."productColorId"
             INNER JOIN "Product" p ON p.id = pc."productId"

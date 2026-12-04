@@ -229,13 +229,16 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
     return this.getSubscriptionMe(vendorId);
   }
 
-  getRegistrations(query: {
-    page?: number;
-    itemPerPage?: number;
-    tab?: string;
-    search?: string;
-  }) {
-    return getVendorRegistrations(this.prismaService, query);
+  getRegistrations(
+    query: {
+      page?: number;
+      itemPerPage?: number;
+      tab?: string;
+      search?: string;
+    },
+    user?: { role: string; userID: string },
+  ) {
+    return getVendorRegistrations(this.prismaService, query, user);
   }
 
   approveRegistration(

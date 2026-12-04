@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import {
   Users,
@@ -17,49 +17,61 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { reportsApi } from '../../api';
-import { PaginationFooter } from '../../components/ui';
+import { PaginationFooter, useToast } from '../../components/ui';
 import { formatPrice, formatDateOnly } from '../../utils/formatHelpers';
 
 export default function CustomerAnalytics() {
-  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
   const [data, setData] = useState(null);
   const [ageFilter, setAgeFilter] = useState('all');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
   const [clientPage, setClientPage] = useState(1);
-  const prevFilterRef = useRef(`${ageFilter}|${debouncedSearch}`);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const fetchAnalytics = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await reportsApi.getCustomerAnalytics({
+  const filterKey = `${ageFilter}|${debouncedSearch}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    if (clientPage !== 1) setClientPage(1);
+  }
+
+  const requestKey = `${clientPage}|${filterKey}|${reloadKey}`;
+  const [loadedKey, setLoadedKey] = useState('');
+  const loading = loadedKey !== requestKey;
+
+  const fetchAnalytics = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    reportsApi
+      .getCustomerAnalytics({
         page: clientPage,
         itemPerPage: 10,
         ageGroup: ageFilter !== 'all' ? ageFilter : undefined,
         search: debouncedSearch || undefined,
+      })
+      .then((res) => {
+        if (!active) return;
+        const result = res.data?.data !== undefined ? res.data.data : res.data;
+        if (result) {
+          setData(result);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải dữ liệu phân tích khách hàng');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
       });
-      const result = res.data?.data !== undefined ? res.data.data : res.data;
-      if (result) {
-        setData(result);
-      }
-    } catch (err) {
-      console.error('Error fetching customer analytics:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [clientPage, ageFilter, debouncedSearch]);
-
-  useEffect(() => {
-    const filterKey = `${ageFilter}|${debouncedSearch}`;
-    if (prevFilterRef.current !== filterKey) {
-      prevFilterRef.current = filterKey;
-      if (clientPage !== 1) {
-        setClientPage(1);
-        return;
-      }
-    }
-    fetchAnalytics();
-  }, [fetchAnalytics, ageFilter, debouncedSearch, clientPage]);
+    return () => {
+      active = false;
+    };
+  }, [clientPage, ageFilter, debouncedSearch, requestKey, toast]);
 
   const formatDate = (dateStr) => formatDateOnly(dateStr, '—');
 
@@ -96,7 +108,7 @@ export default function CustomerAnalytics() {
       </div>
 
       {/* Top Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Total Customers */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm relative overflow-hidden">
           <div className="flex items-center justify-between">
@@ -109,7 +121,23 @@ export default function CustomerAnalytics() {
             {overview?.totalClients || 0}
           </div>
           <div className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-            <UserCheck className="w-3.5 h-3.5 text-emerald-500" /> Tài khoản hoạt động trên sàn
+            <UserCheck className="w-3.5 h-3.5 text-emerald-500" /> Tài khoản hoạt động
+          </div>
+        </div>
+
+        {/* Total Customer Spend & Total Purchased */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Tổng chi &amp; Tổng mua</span>
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950 flex items-center justify-center text-emerald-600">
+              <ShoppingBag className="w-5 h-5" />
+            </div>
+          </div>
+          <div className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-3">
+            {formatPrice(overview?.totalCustomerSpend || 0)}
+          </div>
+          <div className="text-xs text-slate-500 mt-1">
+            Tổng mua: <strong>{(overview?.totalItemsPurchased || 0).toLocaleString()} SP</strong> ({overview?.totalCompletedOrders || 0} đơn)
           </div>
         </div>
 
@@ -542,7 +570,9 @@ export default function CustomerAnalytics() {
                       <div className="font-bold text-emerald-600 dark:text-emerald-400">
                         {formatPrice(client.totalSpent)}
                       </div>
-                      <div className="text-[11px] text-slate-400">{client.totalOrders} đơn hàng</div>
+                      <div className="text-[11px] text-slate-400">
+                        {client.totalOrders} đơn • {client.totalItemsPurchased ?? 0} SP đã mua
+                      </div>
                     </td>
                   </tr>
                 ))

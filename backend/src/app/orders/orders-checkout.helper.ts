@@ -240,12 +240,21 @@ export async function previewCheckoutOrder(
         clientId,
         dto,
       );
+      const activeCampaigns = deps.promotionsService
+        ? await deps.promotionsService.loadActiveCampaigns(tx)
+        : [];
       const plannedUses = new Map<string, number>();
       const packages: Array<{
         vendorId: string;
         subtotalAmount: Prisma.Decimal;
+        productPromoDiscount: Prisma.Decimal;
+        invoiceTierDiscount: Prisma.Decimal;
+        voucherDiscount: Prisma.Decimal;
         discountAmount: Prisma.Decimal;
         totalAmount: Prisma.Decimal;
+        appliedProductPromos: unknown[];
+        appliedInvoiceTier: unknown;
+        nextInvoiceTier: unknown;
         applications: unknown[];
       }> = [];
       for (const [vendorId, items] of vendorGroups) {
@@ -258,19 +267,39 @@ export async function previewCheckoutOrder(
           })),
           tx,
           plannedUses,
+          ...(activeCampaigns.length ? [activeCampaigns] : []),
         );
+        const zero = new Prisma.Decimal(0);
         packages.push({
           vendorId,
-          subtotalAmount: calculated.subtotalAmount,
-          discountAmount: calculated.discountAmount,
-          totalAmount: calculated.totalAmount,
-          applications: calculated.applications,
+          subtotalAmount: calculated.subtotalAmount ?? zero,
+          productPromoDiscount: calculated.productPromoDiscount ?? zero,
+          invoiceTierDiscount: calculated.invoiceTierDiscount ?? zero,
+          voucherDiscount: calculated.voucherDiscount ?? zero,
+          discountAmount: calculated.discountAmount ?? zero,
+          totalAmount: calculated.totalAmount ?? zero,
+          appliedProductPromos: calculated.appliedProductPromos ?? [],
+          appliedInvoiceTier: calculated.appliedInvoiceTier ?? null,
+          nextInvoiceTier: calculated.nextInvoiceTier ?? null,
+          applications: calculated.applications ?? [],
         });
       }
       return {
         packages,
         subtotalAmount: packages.reduce(
           (sum, pack) => sum.plus(pack.subtotalAmount),
+          new Prisma.Decimal(0),
+        ),
+        productPromoDiscount: packages.reduce(
+          (sum, pack) => sum.plus(pack.productPromoDiscount),
+          new Prisma.Decimal(0),
+        ),
+        invoiceTierDiscount: packages.reduce(
+          (sum, pack) => sum.plus(pack.invoiceTierDiscount),
+          new Prisma.Decimal(0),
+        ),
+        voucherDiscount: packages.reduce(
+          (sum, pack) => sum.plus(pack.voucherDiscount),
           new Prisma.Decimal(0),
         ),
         discountAmount: packages.reduce(
@@ -305,10 +334,14 @@ export async function executeCheckout(
           const allSurveyNotifications: SurveyNotifs = [];
           const yearMonth = getYearMonth();
           const batchCode = `BATCH-${yearMonth}-${uniqueCodeSuffix()}`;
-          const [sharedHandlingEmp, shipperPool] = await Promise.all([
-            findBestHandlingEmployee(deps.prisma, tx),
-            loadShipperPoolWithLoads(tx),
-          ]);
+          const [sharedHandlingEmp, shipperPool, activeCampaigns] =
+            await Promise.all([
+              findBestHandlingEmployee(deps.prisma, tx),
+              loadShipperPoolWithLoads(tx),
+              deps.promotionsService
+                ? deps.promotionsService.loadActiveCampaigns(tx)
+                : Promise.resolve([]),
+            ]);
 
           const createdOrderSummaries: Array<{
             id: string;
@@ -323,6 +356,7 @@ export async function executeCheckout(
               vId,
               vendorItems,
               voucherCodes: codesByVendor.get(vId) || [],
+              activeCampaigns,
               yearMonth,
               sharedHandlingEmp,
               shipperPool,

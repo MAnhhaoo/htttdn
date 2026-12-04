@@ -1,5 +1,5 @@
 import { SharedRealtimeBridge } from '@shared/realtime/RealtimeBridge';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/useAuth';
 
 export default function RealtimeBridge() {
   const { user } = useAuth();

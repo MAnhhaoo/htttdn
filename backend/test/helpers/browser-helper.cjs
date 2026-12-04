@@ -149,6 +149,19 @@ async function authenticatePortalContext(context, role, email, password, baseUrl
   return data;
 }
 
+async function confirmModal(page, { buttonName = 'Xác nhận', optional = false, timeout = 3000 } = {}) {
+  const dialog = page.getByRole('dialog').last();
+  const confirmBtn = dialog.getByRole('button', { name: buttonName, exact: true });
+  try {
+    await confirmBtn.waitFor({ state: 'visible', timeout: optional ? 1200 : timeout });
+    await confirmBtn.click();
+    return true;
+  } catch (err) {
+    if (optional) return false;
+    throw err;
+  }
+}
+
 /**
  * Dọn sạch các bản ghi kiểm thử tạm thời theo đúng thứ tự khóa ngoại (kể cả khi đã xóa mềm).
  */
@@ -188,6 +201,7 @@ module.exports = {
   loginClientUI,
   loginEmployeeUI,
   authenticatePortalContext,
+  confirmModal,
   cleanupProductTree,
   cleanupClientTree,
 };

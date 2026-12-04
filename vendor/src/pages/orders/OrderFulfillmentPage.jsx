@@ -11,12 +11,15 @@ import {
   Package,
   ShieldCheck,
   Check,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
+import { printInvoicePdf } from '@shared/utils/printPdfUtil';
 import { orderService } from '../../services/orderService';
-import { useAuth } from '../../contexts/AuthContext';
+import { triggerBlobDownload } from '../../services/productService';
+import { useAuth } from '../../contexts/useAuth';
 import { formatCurrency, formatDate, formatShortOrderCode } from '../../utils/formatHelpers';
-import { Badge, Button, useToast } from '../../components/ui';
+import { Badge, Button, useToast, useConfirm } from '../../components/ui';
 import CancelVendorOrderModal from './components/CancelVendorOrderModal';
 import PackingSlipPrintModal from './components/PackingSlipPrintModal';
 
@@ -89,6 +92,7 @@ function renderVendorOrderStatusBadge(status) {
 export default function OrderFulfillmentPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [searchParams] = useSearchParams();
 
   const [vendorOrders, setVendorOrders] = useState([]);
@@ -111,8 +115,7 @@ export default function OrderFulfillmentPage() {
       if (request !== latestRequest.current) return;
       setVendorOrders(Array.isArray(data) ? data : []);
       setLoadError('');
-    } catch (err) {
-      console.error('Error fetching fulfillment orders:', err);
+    } catch {
       if (request === latestRequest.current) {
         setLoadError('Không tải được danh sách kiện hàng. Vui lòng thử làm mới.');
       }
@@ -122,8 +125,23 @@ export default function OrderFulfillmentPage() {
   }, []);
 
   useEffect(() => {
-    fetchFulfillmentOrders();
-  }, [fetchFulfillmentOrders]);
+    const request = ++latestRequest.current;
+    orderService
+      .getFulfillmentOrders()
+      .then((data) => {
+        if (request !== latestRequest.current) return;
+        setVendorOrders(Array.isArray(data) ? data : []);
+        setLoadError('');
+      })
+      .catch(() => {
+        if (request === latestRequest.current) {
+          setLoadError('Không tải được danh sách kiện hàng. Vui lòng thử làm mới.');
+        }
+      })
+      .finally(() => {
+        if (request === latestRequest.current) setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
     window.addEventListener('miva:orders', fetchFulfillmentOrders);
@@ -131,7 +149,10 @@ export default function OrderFulfillmentPage() {
   }, [fetchFulfillmentOrders]);
 
   const handleUpdateStatus = async (item, newStatus, confirmMsg) => {
-    if (confirmMsg && !window.confirm(confirmMsg)) return;
+    if (confirmMsg) {
+      const ok = await confirm(confirmMsg);
+      if (!ok) return;
+    }
     try {
       setActionLoading(true);
       await orderService.updateVendorOrderStatus(item.id, newStatus, '');
@@ -252,15 +273,46 @@ export default function OrderFulfillmentPage() {
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          onClick={fetchFulfillmentOrders}
-          disabled={loading}
-          className="flex items-center gap-2 shadow-xs self-start md:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Làm mới danh sách
-        </Button>
+        <div className="flex items-center gap-2 self-start md:self-auto">
+          <Button
+            variant="outline"
+            onClick={async () => {
+              try {
+                const blob = await orderService.exportOrdersExcel(
+                  activeTab !== 'all' && activeTab !== 'urgent' ? { status: activeTab } : {},
+                );
+                triggerBlobDownload(blob, 'MIVA_HoaDon_GianHang.xlsx');
+                toast.success('Đã xuất file Excel hóa đơn gian hàng');
+              } catch {
+                toast.error('Xuất Excel hóa đơn thất bại');
+              }
+            }}
+            className="flex items-center gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Xuất Excel
+          </Button>
+          {filteredOrders[0] && (
+            <Button
+              variant="outline"
+              onClick={() => printInvoicePdf(filteredOrders[0])}
+              className="flex items-center gap-1.5 text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+              title="In / Lưu PDF hóa đơn mới nhất trong danh sách"
+            >
+              <Printer className="w-4 h-4" />
+              Xuất PDF HĐ
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={fetchFulfillmentOrders}
+            disabled={loading}
+            className="flex items-center gap-2 shadow-xs"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Làm mới
+          </Button>
+        </div>
       </div>
 
       {/* Filter Tabs & Search */}

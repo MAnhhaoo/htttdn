@@ -40,8 +40,8 @@ export const MyProfilePage = () => {
       setPhone(res.phone || '');
       setAddress(res.address || '');
       setAvatarUrl(res.avatarUrl || '');
-    } catch (err) {
-      console.error('Error fetching profile data:', err);
+    } catch {
+      toast.error('Không thể tải thông tin hồ sơ nhân viên.');
     } finally {
       setLoading(false);
     }
@@ -60,8 +60,7 @@ export const MyProfilePage = () => {
       if (uploadedUrl) {
         setAvatarUrl(uploadedUrl);
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
       toast.error('Không thể tải ảnh đại diện lên');
     } finally {
       setUploadingAvatar(false);
@@ -83,8 +82,7 @@ export const MyProfilePage = () => {
       setEditing(false);
       setTimeout(() => setMsg(''), 3000);
       fetchProfile();
-    } catch (err) {
-      console.error(err);
+    } catch {
       toast.error('Không thể cập nhật thông tin hồ sơ');
     } finally {
       setSaving(false);

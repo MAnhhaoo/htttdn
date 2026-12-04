@@ -12,6 +12,7 @@ import {
   getFinanceTierForDate,
   type FinanceConfigTier,
 } from './reports-finance-config.helper';
+import { buildTop5ProductsByQuarter } from './reports-rankings.helper';
 import { buildMultiDimensionStatistics } from './reports-statistics.helper';
 
 export type { ChartBucket };
@@ -95,6 +96,7 @@ export async function buildAnalyticsOverview(
         subtotalAmount: true,
         discountAmount: true,
         totalAmount: true,
+        client: { select: { id: true, fullName: true, email: true } },
         payment: { select: { status: true, method: true, amount: true } },
         details: {
           select: {
@@ -159,6 +161,18 @@ export async function buildAnalyticsOverview(
       revenue: number;
     }
   >();
+  const clientMap = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      email: string;
+      totalSpend: number;
+      orderCount: number;
+      totalItemsPurchased: number;
+    }
+  >();
+  let totalItemsPurchased = 0;
 
   for (const order of orders) {
     const bucket = bucketMap.get(
@@ -201,11 +215,14 @@ export async function buildAnalyticsOverview(
         order.subtotalAmount,
         order.discountAmount,
       );
+      let orderItemsCount = 0;
       for (const detail of order.details) {
+        const qty = detail.quantity || 1;
+        orderItemsCount += qty;
         const product = detail.productVariant?.productColor?.product;
         if (!product) continue;
         const itemRevenue = Math.round(
-          Number(detail.price || 0) * (detail.quantity || 1) * netRatio,
+          Number(detail.price || 0) * qty * netRatio,
         );
         const pItem = productMap.get(product.id) || {
           id: product.id,
@@ -214,7 +231,7 @@ export async function buildAnalyticsOverview(
           quantity: 0,
           revenue: 0,
         };
-        pItem.quantity += detail.quantity || 1;
+        pItem.quantity += qty;
         pItem.revenue += itemRevenue;
         productMap.set(product.id, pItem);
 
@@ -230,10 +247,25 @@ export async function buildAnalyticsOverview(
           };
           vItem.sales += itemRevenue;
           vItem.orderCount.add(order.id);
-          vItem.itemsSold += detail.quantity || 1;
+          vItem.itemsSold += qty;
           vItem.tax += Math.round((itemRevenue * effectiveTaxRate) / 100);
           vendorMap.set(vendor.id, vItem);
         }
+      }
+      totalItemsPurchased += orderItemsCount;
+      if (order.client?.id) {
+        const cItem = clientMap.get(order.client.id) || {
+          id: order.client.id,
+          name: order.client.fullName || 'Khách hàng',
+          email: order.client.email || '',
+          totalSpend: 0,
+          orderCount: 0,
+          totalItemsPurchased: 0,
+        };
+        cItem.totalSpend += orderAmount;
+        cItem.orderCount += 1;
+        cItem.totalItemsPurchased += orderItemsCount;
+        clientMap.set(order.client.id, cItem);
       }
     } else if (order.status === OrderStatus.cancelled) {
       cancelledOrdersCount++;
@@ -258,15 +290,21 @@ export async function buildAnalyticsOverview(
     }
   }
 
-  const statisticsTables = await buildMultiDimensionStatistics(
-    prisma,
-    logger,
-    targetYear,
-    availableYears,
-    startDate,
-    endDate,
-    orders,
-  );
+  const [statisticsTables, top5ProductsByQuarter] = await Promise.all([
+    buildMultiDimensionStatistics(
+      prisma,
+      logger,
+      targetYear,
+      availableYears,
+      startDate,
+      endDate,
+      orders,
+    ),
+    buildTop5ProductsByQuarter(prisma, targetYear),
+  ]);
+
+  const allProductsArr = Array.from(productMap.values());
+  const allClientsArr = Array.from(clientMap.values());
 
   return {
     period,
@@ -283,6 +321,8 @@ export async function buildAnalyticsOverview(
     },
     summary: {
       totalGmv,
+      totalCustomerSpend: totalGmv,
+      totalItemsPurchased,
       totalCashIn,
       totalAdminRevenue: vendorFeeRevenue + orderTaxRevenue,
       vendorFeeRevenue,
@@ -315,10 +355,20 @@ export async function buildAnalyticsOverview(
         netEarnings: v.sales - v.tax,
       }))
       .sort((a, b) => b.sales - a.sales)
-      .slice(0, 5),
-    topProducts: Array.from(productMap.values())
+      .slice(0, 10),
+    topProducts: [...allProductsArr]
       .sort((a, b) => b.quantity - a.quantity)
-      .slice(0, 5),
+      .slice(0, 10),
+    topProductsByRevenue: [...allProductsArr]
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 10),
+    topCustomersBySpend: [...allClientsArr]
+      .sort((a, b) => b.totalSpend - a.totalSpend)
+      .slice(0, 10),
+    topCustomersByPurchase: [...allClientsArr]
+      .sort((a, b) => b.totalItemsPurchased - a.totalItemsPurchased)
+      .slice(0, 10),
+    top5ProductsByQuarter,
     statisticsTables,
   };
 }

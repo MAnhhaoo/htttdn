@@ -23,12 +23,12 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { getOrderStatusLabel, getOrderStatusBadgeVariant } from '@shared/utils/statusConfig';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/useAuth';
 import { useTheme } from '../../contexts/ThemeContext';
 import { dashboardService } from '../../services/dashboardService';
 import { reviewService } from '../../services/reviewService';
 import { formatCurrency, formatShortOrderCode } from '../../utils/formatHelpers';
-import { Badge } from '../../components/ui';
+import { Badge, useToast } from '../../components/ui';
 
 const DAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
@@ -62,6 +62,7 @@ function getOrderNetRatio(order) {
 export default function Dashboard() {
   const { user } = useAuth();
   const { isDark } = useTheme();
+  const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState('all');
   const [startDate, setStartDate] = useState(() => {
@@ -77,15 +78,8 @@ export default function Dashboard() {
 
   const currentVendorId = user?.id || user?.userID;
 
-  const fetchDashboardData = useCallback(async (silent = false) => {
-    try {
-      if (!silent) setLoading(true);
-      const [productsRes, ordersRes, reviewSummaryRes] = await Promise.all([
-        dashboardService.getProducts(),
-        dashboardService.getOrders(),
-        reviewService.getVendorReviews({ summaryOnly: 'true' }).catch(() => null),
-      ]);
-
+  const applyDashboardPayload = useCallback(
+    ([productsRes, ordersRes, reviewSummaryRes]) => {
       const products = Array.isArray(productsRes) ? productsRes : productsRes?.list || [];
       const orders = Array.isArray(ordersRes) ? ordersRes : ordersRes?.list || [];
       setAllProducts(products);
@@ -118,19 +112,53 @@ export default function Dashboard() {
         (a, b) => new Date(b.order?.createdAt || 0) - new Date(a.order?.createdAt || 0),
       );
       setAllVendorOrderDetails(vendorDetails);
-    } catch (error) {
-      console.error('Lỗi tải dữ liệu tổng quan gian hàng:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, [currentVendorId]);
+    },
+    [currentVendorId],
+  );
+
+  const fetchDashboardData = useCallback(
+    async (silent = false) => {
+      try {
+        if (!silent) setLoading(true);
+        const results = await Promise.all([
+          dashboardService.getProducts(),
+          dashboardService.getOrders(),
+          reviewService.getVendorReviews({ summaryOnly: 'true' }).catch(() => null),
+        ]);
+        applyDashboardPayload(results);
+      } catch {
+        if (!silent) toast.error('Không tải được dữ liệu tổng quan gian hàng.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [applyDashboardPayload, toast],
+  );
 
   useEffect(() => {
-    fetchDashboardData(false);
+    let active = true;
+    Promise.all([
+      dashboardService.getProducts(),
+      dashboardService.getOrders(),
+      reviewService.getVendorReviews({ summaryOnly: 'true' }).catch(() => null),
+    ])
+      .then((results) => {
+        if (active) applyDashboardPayload(results);
+      })
+      .catch(() => {
+        if (active) toast.error('Không tải được dữ liệu tổng quan gian hàng.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
     const handleRealtimeRefresh = () => fetchDashboardData(true);
     window.addEventListener('miva:dashboard', handleRealtimeRefresh);
-    return () => window.removeEventListener('miva:dashboard', handleRealtimeRefresh);
-  }, [fetchDashboardData]);
+    return () => {
+      active = false;
+      window.removeEventListener('miva:dashboard', handleRealtimeRefresh);
+    };
+  }, [applyDashboardPayload, fetchDashboardData, toast]);
 
   const { overviewStats, revenueData, topProductsData, recentOrderDetails } = useMemo(() => {
     let totalStock = 0;

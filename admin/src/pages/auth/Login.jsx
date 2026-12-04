@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Crown, Eye, EyeOff, Loader2, Lock, Activity, Cpu } from 'lucide-react';
 import { Button, Input } from '../../components/ui';
 import { useNavigate, Navigate } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/useAuth';
 
 export default function AdminLogin() {
   const navigate = useNavigate();

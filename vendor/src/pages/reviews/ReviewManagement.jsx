@@ -3,6 +3,7 @@ import { Star, Loader2, Search } from 'lucide-react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { reviewService } from '../../services/reviewService';
 import { formatDate } from '../../utils/formatHelpers';
+import { useToast } from '../../components/ui';
 
 const RATING_FILTERS = [
   { id: 'all', label: 'Tất cả' },
@@ -13,6 +14,7 @@ const RATING_FILTERS = [
 ];
 
 export default function ReviewManagement({ embedded = false }) {
+  const { toast } = useToast();
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -30,8 +32,8 @@ export default function ReviewManagement({ embedded = false }) {
         if (mounted) {
           setReviews(allReviews);
         }
-      } catch (error) {
-        console.error('Lỗi tải danh sách đánh giá:', error);
+      } catch {
+        if (mounted) toast.error('Không tải được danh sách đánh giá');
       } finally {
         if (mounted) setLoading(false);
       }
@@ -41,7 +43,7 @@ export default function ReviewManagement({ embedded = false }) {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [toast]);
 
   const filteredReviews = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();

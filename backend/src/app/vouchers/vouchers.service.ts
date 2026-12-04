@@ -15,6 +15,8 @@ import {
 
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
+import type { ActiveCampaignRecord } from '../promotions/promotions-pricing.helper';
+import { PromotionsService } from '../promotions/promotions.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateVoucherDto } from './dto/create-voucher.dto';
 import { PreviewVoucherDto } from './dto/preview-voucher.dto';
@@ -25,6 +27,7 @@ import {
   type VoucherDatabaseClient,
   calculateVoucherDiscounts,
   enrichVoucher,
+  syncVoucherProductDetails,
 } from './vouchers-calculation.helper';
 
 export type { VoucherApplication };
@@ -34,6 +37,7 @@ export class VouchersService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly realtime?: RealtimeService,
+    @Optional() private readonly promotionsService?: PromotionsService,
   ) {}
 
   async catalogOffers(productIds: string[]) {
@@ -125,11 +129,14 @@ export class VouchersService {
       await this.assertOwnedProducts(productIds, user.userID);
     } else {
       if (productIds.length) {
-        throw new BadRequestException('Voucher toàn sàn không nhận productIds');
-      }
-      if (categoryIds.length) {
+        await this.assertProductsExist(productIds);
+      } else if (categoryIds.length) {
         productIds = await this.resolveCategoryProductIds(categoryIds);
       }
+    }
+
+    if (dto.campaignId) {
+      await this.assertCampaignExists(dto.campaignId);
     }
 
     const duplicate = await this.prisma.extended.voucher.findUnique({
@@ -216,6 +223,59 @@ export class VouchersService {
     return enrichVoucher(voucher);
   }
 
+  async getUsageDetail(id: string, user: UserInfo) {
+    const voucher = await this.getById(id, user);
+    const usages = await this.prisma.extended.voucherDetail.findMany({
+      where: { voucherId: id, orderId: { not: null } },
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderCode: true,
+            status: true,
+            subtotalAmount: true,
+            discountAmount: true,
+            totalAmount: true,
+            createdAt: true,
+            client: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const activeUsages = usages.filter((u) => !u.reversedAt);
+    const totalDiscountGiven = activeUsages.reduce(
+      (sum, u) => sum + Number(u.discountAmount ?? 0),
+      0,
+    );
+    return {
+      voucher,
+      usages: usages.map((u) => ({
+        id: u.id,
+        orderId: u.orderId,
+        orderCode: u.order?.orderCode ?? null,
+        orderStatus: u.order?.status ?? null,
+        orderTotal: Number(u.order?.totalAmount ?? 0),
+        customerName:
+          user.role === 'vendor'
+            ? 'Khách hàng MIVA'
+            : (u.order?.client?.fullName ?? 'Khách hàng'),
+        customerEmail:
+          user.role === 'vendor' ? '' : (u.order?.client?.email ?? ''),
+        eligibleAmount: Number(u.eligibleAmount ?? 0),
+        discountAmount: Number(u.discountAmount ?? 0),
+        reversedAt: u.reversedAt,
+        createdAt: u.createdAt,
+      })),
+      summary: {
+        totalUsed: activeUsages.length,
+        totalReversed: usages.length - activeUsages.length,
+        totalDiscountGiven,
+      },
+    };
+  }
+
   async update(id: string, dto: UpdateVoucherDto, user: UserInfo) {
     const current = await this.getById(id, user);
     if (
@@ -233,15 +293,19 @@ export class VouchersService {
       await this.assertOwnedProducts(productIds, current.vendorId!);
     }
     if (current.scope === VoucherScope.platform) {
-      if (productIds) {
-        throw new BadRequestException('Voucher toàn sàn không nhận productIds');
-      }
-      if (dto.categoryIds !== undefined) {
+      if (productIds !== undefined) {
+        if (productIds.length) {
+          await this.assertProductsExist(productIds);
+        }
+      } else if (dto.categoryIds !== undefined) {
         const categoryIds = [...new Set(dto.categoryIds)];
         productIds = categoryIds.length
           ? await this.resolveCategoryProductIds(categoryIds)
           : [];
       }
+    }
+    if (dto.campaignId) {
+      await this.assertCampaignExists(dto.campaignId);
     }
     const quantity = dto.quantity ?? current.quantity;
     const perUserLimit = dto.perUserLimit ?? current.perUserLimit;
@@ -275,7 +339,7 @@ export class VouchersService {
     const { productIds: _productIds, categoryIds: _categoryIds, ...data } = dto;
     const updated = await this.prisma.extendedTransaction(async (tx) => {
       if (productIds !== undefined) {
-        await this.syncVoucherProductDetails(tx, id, productIds);
+        await syncVoucherProductDetails(tx, id, productIds);
       }
 
       return tx.voucher.update({
@@ -366,19 +430,28 @@ export class VouchersService {
       });
       return tx.voucher.update({
         where: { id },
-        data: { status: VoucherStatus.inactive, deletedAt: now },
+        data: {
+          code: `${voucher.code.slice(0, 32)}-DEL-${Date.now()}`,
+          status: VoucherStatus.inactive,
+          deletedAt: now,
+        },
       });
     });
     this.emitUpdated(updated);
     return updated;
   }
 
-  preview(dto: PreviewVoucherDto, userId: string) {
+  async preview(dto: PreviewVoucherDto, userId: string) {
+    const activeCampaigns = this.promotionsService
+      ? await this.promotionsService.loadActiveCampaigns()
+      : [];
     return this.calculate(
       dto.codes,
       userId,
       dto.items,
       this.prisma.extended as unknown as Prisma.TransactionClient,
+      new Map<string, number>(),
+      activeCampaigns,
     );
   }
 
@@ -388,6 +461,7 @@ export class VouchersService {
     requestedItems: Array<{ productVariantId: string; quantity: number }>,
     db: VoucherDatabaseClient,
     plannedUses = new Map<string, number>(),
+    activeCampaigns: ActiveCampaignRecord[] = [],
   ) {
     return calculateVoucherDiscounts(
       codes,
@@ -395,66 +469,26 @@ export class VouchersService {
       requestedItems,
       db,
       plannedUses,
+      activeCampaigns,
     );
   }
 
-  private async syncVoucherProductDetails(
-    tx: Prisma.TransactionClient,
-    voucherId: string,
-    productIds: string[],
-  ) {
-    const existingDetails = await tx.voucherDetail.findMany({
-      where: { voucherId, productId: { not: null }, orderId: null },
+  private async assertProductsExist(productIds: string[]) {
+    const count = await this.prisma.extended.product.count({
+      where: { id: { in: productIds }, deletedAt: null },
     });
-    const targetProductIds = new Set(productIds);
-    const existingByProductId = new Map<
-      string,
-      (typeof existingDetails)[number]
-    >();
-    for (const detail of existingDetails) {
-      if (detail.productId) {
-        existingByProductId.set(detail.productId, detail);
-      }
+    if (count !== productIds.length) {
+      throw new BadRequestException('Có sản phẩm áp dụng không tồn tại');
     }
+  }
 
-    const toReverseIds = existingDetails
-      .filter(
-        (d) =>
-          d.productId !== null &&
-          !targetProductIds.has(d.productId) &&
-          d.reversedAt === null,
-      )
-      .map((d) => d.id);
-
-    const toRestoreIds = existingDetails
-      .filter(
-        (d) =>
-          d.productId !== null &&
-          targetProductIds.has(d.productId) &&
-          d.reversedAt !== null,
-      )
-      .map((d) => d.id);
-
-    const newProductIds = productIds.filter(
-      (pid) => !existingByProductId.has(pid),
-    );
-
-    if (toReverseIds.length > 0) {
-      await tx.voucherDetail.updateMany({
-        where: { id: { in: toReverseIds } },
-        data: { reversedAt: new Date() },
-      });
-    }
-    if (toRestoreIds.length > 0) {
-      await tx.voucherDetail.updateMany({
-        where: { id: { in: toRestoreIds } },
-        data: { reversedAt: null },
-      });
-    }
-    if (newProductIds.length > 0) {
-      await tx.voucherDetail.createMany({
-        data: newProductIds.map((productId) => ({ voucherId, productId })),
-      });
+  private async assertCampaignExists(campaignId: string) {
+    const found = await this.prisma.extended.promotionCampaign.findFirst({
+      where: { id: campaignId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!found) {
+      throw new BadRequestException('Chương trình khuyến mãi không tồn tại');
     }
   }
 

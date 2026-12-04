@@ -2,8 +2,6 @@ import { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Trash2,
-  Plus,
-  Minus,
   ArrowRight,
   ShoppingBag,
   Store,
@@ -13,6 +11,7 @@ import { formatPrice } from '../../utils/formatPrice';
 import Loading from '../../components/common/Loading/Loading';
 import EmptyState from '../../components/common/EmptyState/EmptyState';
 import { useToast } from '../../components/common/Toast/Toast';
+import QuantityInput from '../../components/common/QuantityInput/QuantityInput';
 import { useCheckoutPricing } from '../../hooks/useCheckoutPricing';
 import OrderSummaryPanel, { groupCartItemsByVendor } from '../../components/cart/OrderSummaryPanel';
 
@@ -277,33 +276,19 @@ export default function Cart() {
                           </div>
 
                           <div className="mt-auto pt-4 flex items-center justify-between">
-                            <div className="flex items-center border border-light-border dark:border-dark-border rounded-lg bg-light-bg dark:bg-dark-bg h-9">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateQuantity({ id: item.id, quantity: item.quantity - 1 })
-                                }
-                                aria-label={`Giảm số lượng ${item.productVariant?.productColor?.product?.name}`}
-                                disabled={item.quantity <= 1}
-                                className="w-9 h-full flex items-center justify-center text-light-muted hover:text-primary disabled:opacity-40 cursor-pointer"
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <span className="w-9 text-center font-semibold text-xs sm:text-sm">
-                                {item.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateQuantity({ id: item.id, quantity: item.quantity + 1 })
-                                }
-                                aria-label={`Tăng số lượng ${item.productVariant?.productColor?.product?.name}`}
-                                disabled={item.quantity >= item.productVariant?.stock}
-                                className="w-9 h-full flex items-center justify-center text-light-muted hover:text-primary disabled:opacity-40 cursor-pointer"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            <QuantityInput
+                              size="sm"
+                              value={item.quantity}
+                              min={1}
+                              max={item.productVariant?.stock || 1}
+                              ariaLabel={`số lượng ${item.productVariant?.productColor?.product?.name || 'sản phẩm'}`}
+                              onChange={(nextQty) =>
+                                updateQuantity({ id: item.id, quantity: nextQty })
+                              }
+                              onExceedMax={(maxStock) =>
+                                toast.warning(`Tồn kho chỉ còn ${maxStock} sản phẩm`)
+                              }
+                            />
 
                             <button
                               type="button"

@@ -24,6 +24,7 @@ import {
 import { ProductService } from './products.service';
 import { Roles } from 'src/common/guards/access-control/roles.decorator';
 
+import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 
 import {
@@ -65,8 +66,19 @@ export class ProductsController {
     if (!files || files.length === 0) {
       throw new BadRequestException('Vui lòng chọn ít nhất một file ảnh');
     }
-    for (const file of files) {
-      assertValidImageMagicBytes(file.path);
+    try {
+      for (const file of files) {
+        assertValidImageMagicBytes(file.path);
+      }
+    } catch (error) {
+      for (const file of files) {
+        try {
+          if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+      throw error;
     }
     const urls = files.map((file) => `/uploads/products/${file.filename}`);
     return {
@@ -143,6 +155,25 @@ export class ProductsController {
     return this.productService.getBestSellingProducts(
       isNaN(limitNum) ? 4 : limitNum,
     );
+  }
+
+  @Post('variants/:variantId/stock')
+  @Roles('vendor', 'admin')
+  adjustVariantStock(
+    @Param('variantId', ParseUUIDPipe) variantId: string,
+    @Body() dto: AdjustStockDto,
+    @CurrentUser() user: UserInfo,
+  ) {
+    return this.productService.adjustVariantStock(variantId, dto, user);
+  }
+
+  @Get(':id/stock-history')
+  @Roles('vendor', 'admin')
+  getProductStockHistory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserInfo,
+  ) {
+    return this.productService.getProductStockHistory(id, user);
   }
 
   @Get(':id')

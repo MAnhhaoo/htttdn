@@ -198,7 +198,7 @@ async function main() {
     const productRoute = '**/api/products/vendor/mine*';
     await page.route(productRoute, (route) => route.abort());
     await createBtn.click();
-    await page.getByRole('alert').filter({ hasText: 'Không tải được sản phẩm' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: 'Không tải được danh sách sản phẩm' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Lưu Voucher', exact: true }).isDisabled(), true);
     await page.unroute(productRoute);
     await page.getByRole('button', { name: 'Thử lại', exact: true }).click();

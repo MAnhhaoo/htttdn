@@ -68,4 +68,10 @@ export class ReportsController {
   ) {
     return this.reportsService.customerReport(user, query);
   }
+
+  @Get('client/reports/my-spending')
+  @Roles('client')
+  clientMySpending(@User() user: UserInfo) {
+    return this.reportsService.clientPersonalSpending(user.userID);
+  }
 }

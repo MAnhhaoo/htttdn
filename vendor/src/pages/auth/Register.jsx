@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Button, Input, Select } from '../../components/ui';
 import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/useAuth';
 
 export default function VendorRegister() {
   const navigate = useNavigate();
@@ -105,7 +105,6 @@ export default function VendorRegister() {
         state: { registered: true, email: formData.email.trim().toLowerCase() },
       });
     } catch (err) {
-      console.error('Đăng ký thất bại:', err);
       setError(err.response?.data?.message || 'Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.');
     } finally {
       setIsLoading(false);

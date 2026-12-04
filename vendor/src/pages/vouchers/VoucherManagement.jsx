@@ -9,15 +9,18 @@ import {
   Loader2,
   Trash2,
   AlertTriangle,
+  Eye,
 } from 'lucide-react';
 import { ExtendEndDateModal } from '@shared/components/common/ExtendEndDateModal';
+import { VoucherDetailModal } from '@shared/components/common/VoucherDetailModal';
 import { voucherService } from '../../services/voucherService';
 import { formatCurrency, formatDate } from '../../utils/formatHelpers';
-import { Button, Input, Badge, Modal, useToast } from '../../components/ui';
+import { Button, Input, Badge, Modal, useToast, useConfirm } from '../../components/ui';
 import VoucherFormModal from './VoucherFormModal';
 
 export default function VoucherManagement() {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -30,6 +33,7 @@ export default function VoucherManagement() {
 
   const [voucherToDelete, setVoucherToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [voucherToView, setVoucherToView] = useState(null);
 
   const fetchVouchers = useCallback(async () => {
     try {
@@ -37,15 +41,31 @@ export default function VoucherManagement() {
       const data = await voucherService.getVendorVouchers();
       setVouchers(Array.isArray(data) ? data : data?.list || []);
     } catch (error) {
-      console.error('Failed to fetch vouchers', error);
+      toast.error(error.response?.data?.message || 'Không tải được danh sách voucher.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
-    fetchVouchers();
-  }, [fetchVouchers]);
+    let active = true;
+    voucherService
+      .getVendorVouchers()
+      .then((data) => {
+        if (active) setVouchers(Array.isArray(data) ? data : data?.list || []);
+      })
+      .catch((error) => {
+        if (active) {
+          toast.error(error.response?.data?.message || 'Không tải được danh sách voucher.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [toast]);
 
   const filtered = vouchers.filter(
     (v) =>
@@ -67,18 +87,17 @@ export default function VoucherManagement() {
     const isLocked = voucher.status === 'inactive';
     const nextStatus = isLocked ? 'active' : 'inactive';
     const actionText = isLocked ? 'mở khóa' : 'khóa';
-    if (window.confirm(`Bạn có chắc chắn muốn ${actionText} voucher "${voucher.code}"?`)) {
-      try {
-        await voucherService.updateVoucherStatus(voucher.id, nextStatus);
-        toast.success(`Đã ${actionText} voucher "${voucher.code}".`);
-        fetchVouchers();
-      } catch (error) {
-        console.error('Failed to update voucher status', error);
-        toast.error(
-          error.response?.data?.message ||
-            `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} voucher thất bại.`,
-        );
-      }
+    const ok = await confirm(`Bạn có chắc chắn muốn ${actionText} voucher "${voucher.code}"?`);
+    if (!ok) return;
+    try {
+      await voucherService.updateVoucherStatus(voucher.id, nextStatus);
+      toast.success(`Đã ${actionText} voucher "${voucher.code}".`);
+      fetchVouchers();
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message ||
+          `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} voucher thất bại.`,
+      );
     }
   };
 
@@ -114,7 +133,6 @@ export default function VoucherManagement() {
       setVoucherToDelete(null);
       await fetchVouchers();
     } catch (error) {
-      console.error('Failed to delete voucher', error);
       toast.error(
         error.response?.data?.message || 'Xóa mềm voucher thất bại. Vui lòng thử lại.',
       );
@@ -245,6 +263,14 @@ export default function VoucherManagement() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            icon={Eye}
+                            className="text-slate-400 hover:text-blue-600"
+                            onClick={() => setVoucherToView(v)}
+                            title="Xem chi tiết & lịch sử sử dụng"
+                          />
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             icon={CalendarPlus}
                             className={
                               isExpired
@@ -296,6 +322,13 @@ export default function VoucherManagement() {
           </table>
         </div>
       </div>
+
+      <VoucherDetailModal
+        isOpen={Boolean(voucherToView)}
+        onClose={() => setVoucherToView(null)}
+        voucher={voucherToView}
+        fetchUsageFn={voucherService.getVoucherUsage}
+      />
 
       <VoucherFormModal
         isOpen={isModalOpen}

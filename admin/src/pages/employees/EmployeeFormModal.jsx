@@ -15,18 +15,21 @@ const PERMISSION_OPTIONS = [
 
 export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToEdit, departments = [] }) {
   const isEditing = Boolean(employeeToEdit);
-  const [deptList, setDeptList] = useState(departments);
+  const [fetchedDepts, setFetchedDepts] = useState([]);
+  const deptList = departments && departments.length > 0 ? departments : fetchedDepts;
 
   useEffect(() => {
-    if (departments && departments.length > 0) {
-      setDeptList(departments);
-    } else {
-      employeesApi.getDepartments()
-        .then((res) => {
-          if (res.data) setDeptList(res.data);
-        })
-        .catch(console.error);
-    }
+    if (departments && departments.length > 0) return;
+    let active = true;
+    employeesApi
+      .getDepartments()
+      .then((res) => {
+        if (active && res.data) setFetchedDepts(res.data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [departments]);
 
   const [formData, setFormData] = useState(() => {
@@ -136,7 +139,6 @@ export default function EmployeeFormModal({ isOpen, onClose, onSave, employeeToE
       await onSave(payload);
       onClose();
     } catch (err) {
-      console.error(err);
       setErrorMsg(err.response?.data?.message || 'Có lỗi xảy ra khi lưu nhân viên');
     } finally {
       setSubmitting(false);

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Ban, AlertTriangle } from 'lucide-react';
 import { Button, Modal } from '../../../components/ui';
 import { formatShortOrderCode } from '../../../utils/formatHelpers';
@@ -11,24 +11,14 @@ const CANCEL_REASONS = [
   'Khác',
 ];
 
-export default function CancelVendorOrderModal({
+function CancelVendorOrderModalContent({
   vendorOrder,
-  isOpen,
   onClose,
   onConfirm,
   loading = false,
 }) {
   const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
   const [cancelNote, setCancelNote] = useState('');
-
-  useEffect(() => {
-    if (isOpen) {
-      setCancelReason(CANCEL_REASONS[0]);
-      setCancelNote('');
-    }
-  }, [isOpen, vendorOrder?.id]);
-
-  if (!vendorOrder) return null;
 
   const handleConfirm = () => {
     const fullNote = `${cancelReason}${cancelNote.trim() ? `: ${cancelNote.trim()}` : ''}`;
@@ -37,7 +27,7 @@ export default function CancelVendorOrderModal({
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       onClose={() => !loading && onClose()}
       title={`Hủy Đơn Hàng #${formatShortOrderCode(vendorOrder.orderCode || vendorOrder.id)}`}
       maxWidth="max-w-md"
@@ -99,5 +89,24 @@ export default function CancelVendorOrderModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+export default function CancelVendorOrderModal({
+  vendorOrder,
+  isOpen,
+  onClose,
+  onConfirm,
+  loading = false,
+}) {
+  if (!isOpen || !vendorOrder) return null;
+  return (
+    <CancelVendorOrderModalContent
+      key={vendorOrder.id}
+      vendorOrder={vendorOrder}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      loading={loading}
+    />
   );
 }

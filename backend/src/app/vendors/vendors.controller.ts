@@ -125,8 +125,9 @@ export class VendorsController {
       tab?: string;
       search?: string;
     },
+    @User() user: VendorInfo,
   ) {
-    return this.vendorsService.getRegistrations(query);
+    return this.vendorsService.getRegistrations(query, user);
   }
 
   /**

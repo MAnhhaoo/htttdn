@@ -5,7 +5,8 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, ProductStatus } from '@prisma/client';
+import { Prisma, ProductStatus, PromotionStatus } from '@prisma/client';
+import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
 import { PrismaBaseService } from 'src/common/service/prisma-base.service';
 import {
@@ -20,6 +21,7 @@ import {
 import { QueryUtilService } from 'src/common/utils/query-util/query-util.service';
 import { StringUtilService } from 'src/common/utils/string-util/string-util.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import {
   GetProductsPaginationDto,
@@ -27,15 +29,40 @@ import {
 } from './dto/get-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import {
+  addProductFavorite,
+  getProductFavoriteStatus,
+  listClientFavorites,
+  removeProductFavorite,
+} from './products-favorites.helper';
+import {
+  adjustVariantStock,
+  getProductStockHistory,
+} from './products-stock.helper';
+import {
   type CatalogProduct,
   PRODUCT_RELATIONS,
   type ProductQueryFilter,
   UUID_PATTERN,
   buildCategoryCondition,
+  buildVariantFilterCondition,
   isVendorBlockedOnProduct,
+  sortCatalogProducts,
   syncProductColors,
   toCatalogProduct,
 } from './products-sync.helper';
+
+const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
+  OR: [
+    { vendorId: null },
+    {
+      vendor: {
+        deletedAt: null,
+        status: 'active',
+        approvalStatus: 'approved',
+      },
+    },
+  ],
+};
 
 @Injectable()
 export class ProductService extends PrismaBaseService<'product'> {
@@ -112,6 +139,7 @@ export class ProductService extends PrismaBaseService<'product'> {
 
     return this.findProducts(rest, {
       status: ProductStatus.active,
+      ...ACTIVE_PUBLIC_VENDOR_SCOPE,
       ...(vendorId ? { vendorId } : {}),
       category: buildCategoryCondition(category),
     });
@@ -131,10 +159,12 @@ export class ProductService extends PrismaBaseService<'product'> {
       JOIN "ProductColor" color ON color.id = variant."productColorId"
       JOIN "Product" p ON p.id = color."productId"
       JOIN "Category" c ON c.id = p."categoryId"
+      LEFT JOIN "Vendor" v ON v.id = p."vendorId"
       WHERE o.status <> 'cancelled'
         AND p."deletedAt" IS NULL
         AND p.status = 'active'
         AND c."deletedAt" IS NULL
+        AND (p."vendorId" IS NULL OR (v."deletedAt" IS NULL AND v.status = 'active' AND v."approvalStatus" = 'approved'))
       GROUP BY color."productId"
       ORDER BY "soldQty" DESC
       LIMIT ${safeLimit}
@@ -167,8 +197,8 @@ export class ProductService extends PrismaBaseService<'product'> {
       }
     }
 
-    if (result.length < limit) {
-      const remainingCount = limit - result.length;
+    if (result.length < safeLimit) {
+      const remainingCount = safeLimit - result.length;
       const existingIds = result.map((r) => r.id);
       const fillerProducts = await this.extended.findMany({
         where: {
@@ -176,6 +206,7 @@ export class ProductService extends PrismaBaseService<'product'> {
           deletedAt: null,
           status: ProductStatus.active,
           category: { deletedAt: null },
+          ...ACTIVE_PUBLIC_VENDOR_SCOPE,
         },
         take: remainingCount,
         orderBy: { createdAt: 'desc' },
@@ -196,19 +227,35 @@ export class ProductService extends PrismaBaseService<'product'> {
     const { vendorId, ...rest } = query;
     return this.findProducts(rest, {
       status: ProductStatus.active,
+      ...ACTIVE_PUBLIC_VENDOR_SCOPE,
       ...(vendorId ? { vendorId } : {}),
       category: { slug: categorySlug, deletedAt: null },
     });
   }
 
   async getVendorProducts(
-    { status, ...query }: GetVendorProductsPaginationDto,
+    { status, category, ...query }: GetVendorProductsPaginationDto,
     vendorId: string,
   ) {
     return this.findProducts(query, {
       vendorId,
       ...(status && status !== 'all' ? { status } : {}),
+      ...(category ? { category: buildCategoryCondition(category) } : {}),
     });
+  }
+
+  adjustVariantStock(variantId: string, dto: AdjustStockDto, user: UserInfo) {
+    return adjustVariantStock(
+      this.prismaService,
+      this.realtime,
+      variantId,
+      dto,
+      user,
+    );
+  }
+
+  getProductStockHistory(productId: string, user: UserInfo) {
+    return getProductStockHistory(this.prismaService, productId, user);
   }
 
   async getProductById(id: string) {
@@ -232,91 +279,22 @@ export class ProductService extends PrismaBaseService<'product'> {
     return toCatalogProduct(product, soldMap.get(product.id) ?? 0);
   }
 
-  async addFavorite(productId: string, clientId: string) {
-    const exists = await this.extended.findFirst({
-      where: {
-        id: productId,
-        deletedAt: null,
-        status: ProductStatus.active,
-        category: { deletedAt: null },
-        OR: [
-          { vendorId: null },
-          {
-            vendor: {
-              deletedAt: null,
-              status: 'active',
-              approvalStatus: 'approved',
-            },
-          },
-        ],
-      },
-      select: { id: true },
-    });
-    if (!exists) {
-      throw new NotFoundException('Sản phẩm không tồn tại');
-    }
-    const favorite = await this.prismaService.extended.productFavorite.upsert({
-      where: { clientId_productId: { clientId, productId } },
-      create: { clientId, productId },
-      update: { deletedAt: null },
-      include: { product: { include: PRODUCT_RELATIONS } },
-    });
-    return { ...favorite, favorited: true };
+  addFavorite(productId: string, clientId: string) {
+    return addProductFavorite(this.prismaService, productId, clientId);
   }
 
-  async removeFavorite(productId: string, clientId: string) {
-    await this.prismaService.extended.productFavorite.updateMany({
-      where: { clientId, productId, deletedAt: null },
-      data: { deletedAt: new Date() },
-    });
-    return { productId, favorited: false };
+  removeFavorite(productId: string, clientId: string) {
+    return removeProductFavorite(this.prismaService, productId, clientId);
   }
 
-  async favoriteStatus(productId: string, clientId: string) {
-    const favorite =
-      await this.prismaService.extended.productFavorite.findFirst({
-        where: { clientId, productId, deletedAt: null },
-        select: { id: true },
-      });
-    return { productId, favorited: Boolean(favorite) };
+  favoriteStatus(productId: string, clientId: string) {
+    return getProductFavoriteStatus(this.prismaService, productId, clientId);
   }
 
-  async listFavorites(clientId: string) {
-    const favorites =
-      await this.prismaService.extended.productFavorite.findMany({
-        where: {
-          clientId,
-          deletedAt: null,
-          product: {
-            deletedAt: null,
-            status: ProductStatus.active,
-            category: { deletedAt: null },
-            OR: [
-              { vendorId: null },
-              {
-                vendor: {
-                  deletedAt: null,
-                  status: 'active',
-                  approvalStatus: 'approved',
-                },
-              },
-            ],
-          },
-        },
-        include: { product: { include: PRODUCT_RELATIONS } },
-        orderBy: { createdAt: 'desc' },
-      });
-    const soldMap = await this.getSoldQuantityMap(
-      favorites.map((favorite) => favorite.product.id),
+  listFavorites(clientId: string) {
+    return listClientFavorites(this.prismaService, clientId, (ids) =>
+      this.getSoldQuantityMap(ids),
     );
-    return favorites.map((favorite) => ({
-      id: favorite.id,
-      createdAt: favorite.createdAt,
-      product: toCatalogProduct(
-        favorite.product,
-        soldMap.get(favorite.product.id) ?? 0,
-      ),
-    }));
   }
 
   async updateProduct(
@@ -382,6 +360,9 @@ export class ProductService extends PrismaBaseService<'product'> {
       createdAfter,
       minPrice,
       maxPrice,
+      inStockOnly,
+      onSaleOnly,
+      sortBy,
     }: ProductQueryFilter,
     scope: Prisma.ProductWhereInput,
   ) {
@@ -390,31 +371,38 @@ export class ProductService extends PrismaBaseService<'product'> {
       keyword,
       ['name', 'slug', 'description'],
     ) as Prisma.ProductWhereInput;
-
-    const hasMinPrice =
-      minPrice !== undefined && minPrice !== null && !isNaN(Number(minPrice));
-    const hasMaxPrice =
-      maxPrice !== undefined && maxPrice !== null && !isNaN(Number(maxPrice));
-
-    const priceCondition: Prisma.ProductColorListRelationFilter = {
-      some: {
-        deletedAt: null,
-        variants: {
-          some: {
-            deletedAt: null,
-            ...(hasMinPrice ? { price: { gte: Number(minPrice) } } : {}),
-            ...(hasMaxPrice ? { price: { lte: Number(maxPrice) } } : {}),
+    const variantCondition = buildVariantFilterCondition(
+      minPrice,
+      maxPrice,
+      inStockOnly,
+    );
+    const now = new Date();
+    const saleCondition: Prisma.ProductWhereInput = onSaleOnly
+      ? {
+          promotionDiscounts: {
+            some: {
+              deletedAt: null,
+              campaign: {
+                deletedAt: null,
+                isActive: true,
+                status: PromotionStatus.active,
+                startDate: { lte: now },
+                endDate: { gte: now },
+              },
+            },
           },
-        },
-      },
-    };
+        }
+      : {};
 
     const where: Prisma.ProductWhereInput = {
       deletedAt: null,
       ...scope,
-      ...searchCondition,
+      ...(Object.keys(searchCondition).length > 0
+        ? { AND: [searchCondition] }
+        : {}),
+      ...saleCondition,
       ...(createdAfter ? { createdAt: { gte: new Date(createdAfter) } } : {}),
-      ...(hasMinPrice || hasMaxPrice ? { colors: priceCondition } : {}),
+      ...(variantCondition ? { colors: variantCondition } : {}),
     };
 
     const normalized = normalizePagination({ page, itemPerPage });
@@ -430,14 +418,17 @@ export class ProductService extends PrismaBaseService<'product'> {
     ]);
 
     const soldMap = await this.getSoldQuantityMap(list.map((p) => p.id));
-
-    return formatPaginatedList(
+    const mapped = sortCatalogProducts(
       list.map((product) =>
         toCatalogProduct(product, soldMap.get(product.id) ?? 0),
       ),
-      totalItems,
-      { page: normalized.page, itemPerPage: normalized.itemPerPage },
+      sortBy,
     );
+
+    return formatPaginatedList(mapped, totalItems, {
+      page: normalized.page,
+      itemPerPage: normalized.itemPerPage,
+    });
   }
 
   private async getSoldQuantityMap(

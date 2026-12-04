@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import {
   Search,
@@ -23,19 +23,30 @@ import {
   X,
 } from 'lucide-react';
 import { usersApi, vendorsApi } from '../../api';
-import { Button, Input, Select, Badge, Modal, PaginationFooter } from '../../components/ui';
+import { Button, Input, Select, Badge, Modal, PaginationFooter, useToast } from '../../components/ui';
 import { formatPrice, formatDateOnly } from '../../utils/formatHelpers';
 
 export default function VendorManagement() {
+  const { toast } = useToast();
   const [vendors, setVendors] = useState([]);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
   const [statusFilter, setStatusFilter] = useState('');
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
-  const prevFilterRef = useRef(`${debouncedSearch}|${statusFilter}`);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const filterKey = `${debouncedSearch}|${statusFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    if (page !== 1) setPage(1);
+  }
+
+  const requestKey = `${page}|${filterKey}|${reloadKey}`;
+  const [loadedKey, setLoadedKey] = useState('');
+  const loading = loadedKey !== requestKey;
 
   // Vendor Detail Modal State
   const [selectedVendor, setSelectedVendor] = useState(null);
@@ -44,36 +55,38 @@ export default function VendorManagement() {
   const [activeDetailTab, setActiveDetailTab] = useState(null); // 'products' | 'orders' | 'vouchers' | null
   const [detailPage, setDetailPage] = useState(1);
 
-  const fetchVendors = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page, itemPerPage: 10, role: 'vendor' };
-      if (debouncedSearch) params.search = debouncedSearch;
-      if (statusFilter) params.status = statusFilter;
-
-      const res = await usersApi.getUsers(params);
-      const data = res.data?.data !== undefined ? res.data.data : res.data;
-      setVendors(data.list || []);
-      setTotalPages(data.totalPages || 1);
-      setTotalItems(data.totalItems || 0);
-    } catch (err) {
-      console.error('Error fetching vendors:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, debouncedSearch, statusFilter]);
+  const fetchVendors = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
-    const filterKey = `${debouncedSearch}|${statusFilter}`;
-    if (prevFilterRef.current !== filterKey) {
-      prevFilterRef.current = filterKey;
-      if (page !== 1) {
-        setPage(1);
-        return;
-      }
-    }
-    fetchVendors();
-  }, [fetchVendors, debouncedSearch, statusFilter, page]);
+    let active = true;
+    const params = { page, itemPerPage: 10, role: 'vendor' };
+    if (debouncedSearch) params.search = debouncedSearch;
+    if (statusFilter) params.status = statusFilter;
+
+    usersApi
+      .getUsers(params)
+      .then((res) => {
+        if (!active) return;
+        const data = res.data?.data !== undefined ? res.data.data : res.data;
+        setVendors(data.list || []);
+        setTotalPages(data.totalPages || 1);
+        setTotalItems(data.totalItems || 0);
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải danh sách cửa hàng đối tác');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page, debouncedSearch, statusFilter, requestKey, toast]);
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -91,12 +104,13 @@ export default function VendorManagement() {
   const handleStatusChange = async (vendorId, newStatus) => {
     try {
       await usersApi.updateUserStatus(vendorId, newStatus);
+      toast.success(newStatus === 'active' ? 'Đã kích hoạt cửa hàng đối tác' : 'Đã tạm khóa cửa hàng đối tác');
       fetchVendors();
       if (selectedVendor && selectedVendor.id === vendorId) {
         setSelectedVendor((prev) => ({ ...prev, status: newStatus }));
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Cập nhật trạng thái thất bại');
+      toast.error(err.response?.data?.message || 'Cập nhật trạng thái thất bại');
     }
   };
 
@@ -111,7 +125,7 @@ export default function VendorManagement() {
         setSelectedVendor(enriched);
       }
     } catch (err) {
-      console.error('Error fetching vendor full details:', err);
+      toast.error(err.response?.data?.message || 'Không thể tải chi tiết cửa hàng');
     } finally {
       setLoadingDetail(false);
     }

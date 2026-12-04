@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal, Button, Input } from '../../components/ui';
 import { Clock, Calendar, AlertCircle, Sparkles } from 'lucide-react';
 import { employeesApi } from '../../api';
@@ -14,16 +14,19 @@ const SHIFT_PRESETS = [
 
 export default function AssignScheduleModal({ isOpen, onClose, employee, onSaved }) {
   const currentSchedule = employee?.permissions?.schedule || {};
+  const resetKey = isOpen ? (employee?.id ?? 'none') : 'closed';
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
 
-  const [shiftName, setShiftName] = useState('Ca Hành Chính');
-  const [shiftStart, setShiftStart] = useState('08:30');
-  const [shiftEnd, setShiftEnd] = useState('16:30');
-  const [shiftHours, setShiftHours] = useState(8);
-  const [note, setNote] = useState('');
+  const [shiftName, setShiftName] = useState(currentSchedule.shiftName || 'Ca Hành Chính');
+  const [shiftStart, setShiftStart] = useState(currentSchedule.shiftStart || '08:30');
+  const [shiftEnd, setShiftEnd] = useState(currentSchedule.shiftEnd || '16:30');
+  const [shiftHours, setShiftHours] = useState(currentSchedule.shiftHours ? Number(currentSchedule.shiftHours) : 8);
+  const [note, setNote] = useState(currentSchedule.note || '');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  useEffect(() => {
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
     if (employee) {
       const sch = employee.permissions?.schedule || {};
       setShiftName(sch.shiftName || 'Ca Hành Chính');
@@ -33,7 +36,7 @@ export default function AssignScheduleModal({ isOpen, onClose, employee, onSaved
       setNote(sch.note || '');
       setErrorMsg('');
     }
-  }, [employee, isOpen]);
+  }
 
   const handleApplyPreset = (preset) => {
     setShiftName(preset.name);
@@ -71,7 +74,6 @@ export default function AssignScheduleModal({ isOpen, onClose, employee, onSaved
       if (onSaved) onSaved();
       onClose();
     } catch (err) {
-      console.error(err);
       setErrorMsg(err.response?.data?.message || 'Có lỗi xảy ra khi phân công ca làm');
     } finally {
       setSaving(false);

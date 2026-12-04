@@ -10,6 +10,7 @@ const {
   loginAdminUI,
   loginVendorUI,
   loginClientUI,
+  confirmModal,
   cleanupProductTree,
   cleanupClientTree,
 } = require('./helpers/browser-helper.cjs');
@@ -116,16 +117,27 @@ async function main() {
     );
     assert.ok(product.id);
     await waitText(vendorProducts, prefix);
-    const variant = await prisma.productVariant.findFirstOrThrow({
-      where: { productColor: { productId: product.id } },
+    const color = await prisma.productColor.findFirstOrThrow({
+      where: { productId: product.id },
+      include: { variants: true },
     });
+    const variant = color.variants[0];
+    assert.ok(variant, 'Product variant must exist');
     const productDetail = await pageAt(guestContext, `${cbase}/products/${product.id}`);
     await waitText(productDetail, '5 sản phẩm có sẵn');
     trackNavigation(productDetail);
     await checked(
-      await vendorContext.request.patch(`${vbase}/api/productVariant/${variant.id}`, {
+      await vendorContext.request.patch(`${vbase}/api/products/${product.id}`, {
         headers: vendorHeaders,
-        data: { stock: 6, price: 123456 },
+        data: {
+          colors: [
+            {
+              id: color.id,
+              color: color.color,
+              variants: [{ id: variant.id, size: variant.size, stock: 6, price: 123456 }],
+            },
+          ],
+        },
       }),
     );
     await waitText(productDetail, '6 sản phẩm có sẵn');
@@ -168,12 +180,12 @@ async function main() {
     );
     assert.ok(order.id);
     const shortCode = String(order.orderCode).slice(-6);
-    const parcel = await prisma.vendorOrder.findFirstOrThrow({
-      where: { orderId: order.id, vendorId: vendor.id },
+    const parcel = await prisma.order.findFirstOrThrow({
+      where: { id: order.id, vendorId: vendor.id },
     });
-    const shipment = await prisma.shipment.findFirstOrThrow({ where: { vendorOrderId: parcel.id } });
+    const shipment = await prisma.shipment.findFirstOrThrow({ where: { orderId: order.id } });
 
-    await waitText(fulfillment, parcel.vendorOrderCode);
+    await fulfillment.locator(`span[title="${order.orderCode}"]`).waitFor({ timeout: 15000 });
     await adminOrders.locator(`td[title="${order.orderCode}"]`).waitFor({ timeout: 15000 });
     await customerOrders.locator(`p[title="${order.orderCode}"]`).waitFor({ timeout: 15000 });
     await waitText(productDetail, '4 sản phẩm có sẵn');
@@ -181,7 +193,7 @@ async function main() {
       `PASS: checkout (#${shortCode}) creates parcel/shipment, updates vendor/admin/customer and decrements stock in realtime`,
     );
 
-    await fulfillment.getByPlaceholder(/Tìm theo Mã kiện/).fill(parcel.vendorOrderCode);
+    await fulfillment.getByPlaceholder(/Tìm theo Mã đơn/).fill(order.orderCode);
     await waitText(fulfillment, 'Hiển thị 1 kiện hàng');
     const pendingConfirmation = fulfillment.getByRole('button', {
       name: 'Xác nhận đơn hàng',
@@ -205,7 +217,10 @@ async function main() {
         data: { status: 'confirmed' },
       }),
     );
-    assert.equal((await prisma.vendorOrder.findUniqueOrThrow({ where: { id: parcel.id } })).status, 'confirmed');
+    assert.equal(
+      (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).fulfillmentStatus,
+      'confirmed',
+    );
     const start = fulfillment.getByRole('button', {
       name: 'Tiếp nhận & Bắt đầu đóng gói',
       exact: true,
@@ -216,12 +231,9 @@ async function main() {
         (btn) => btn.textContent.includes('Tiếp nhận & Bắt đầu đóng gói') && !btn.disabled,
       ),
     );
-    assert.equal(await prisma.vendorOrder.count({ where: { orderId: order.id } }), 1);
+    assert.equal(await prisma.order.count({ where: { id: order.id, vendorId: vendor.id } }), 1);
     assert.equal(await prisma.shipment.count({ where: { orderId: order.id } }), 1);
 
-    fulfillment.on('dialog', (dialog) =>
-      dialog.type() === 'confirm' ? dialog.accept() : dialog.dismiss(),
-    );
     async function clickStatus(name, status, parentStatus, shipmentStatus) {
       const responsePromise = fulfillment.waitForResponse(
         (response) =>
@@ -229,9 +241,11 @@ async function main() {
           new URL(response.url()).pathname === `/api/orders/vendor-orders/${parcel.id}/status`,
       );
       await fulfillment.getByRole('button', { name, exact: true }).click();
+      await confirmModal(fulfillment, { optional: true });
       await checked(await responsePromise);
-      assert.equal((await prisma.vendorOrder.findUniqueOrThrow({ where: { id: parcel.id } })).status, status);
-      assert.equal((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status, parentStatus);
+      const refreshedOrder = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+      assert.equal(refreshedOrder.fulfillmentStatus, status);
+      assert.equal(refreshedOrder.status, parentStatus);
       if (shipmentStatus) {
         assert.equal(
           (await prisma.shipment.findUniqueOrThrow({ where: { id: shipment.id } })).status,
@@ -277,7 +291,7 @@ async function main() {
     );
     console.log('PASS: delivery updates vendor fulfillment, unified dashboard revenue, customer orders and COD payment');
 
-    const foreignParcel = await prisma.vendorOrder.findFirst({
+    const foreignParcel = await prisma.order.findFirst({
       where: { vendorId: { not: vendor.id } },
       select: { id: true },
     });

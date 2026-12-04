@@ -62,8 +62,8 @@ export default function SurveyPage() {
             (Array.isArray(raw) ? raw : []);
           setInboxList(items);
         })
-        .catch((err) => {
-          console.error('Failed to load surveys inbox:', err);
+        .catch(() => {
+          if (active) setInboxList([]);
         })
         .finally(() => {
           if (active) setInboxLoading(false);

@@ -32,12 +32,15 @@ async function main() {
     const allowedApi = await api();
     const deniedApi = await api();
     await login(adminApi, 'admin', process.env.MIVA_TEST_ADMIN_EMAIL || 'admin1@miva.vn', process.env.MIVA_TEST_ADMIN_PASSWORD || 'admin123');
-    for (const [suffix, department] of [['allowed', 'Bộ phận Điều phối & Liên kết Vendor'], ['denied', 'Phòng Quản lý & Vận hành Đơn hàng']]) {
+    for (const [suffix, department, permissions] of [
+      ['allowed', 'Bộ phận Điều phối & Liên kết Vendor', { restrictions: { canManageVendors: true } }],
+      ['denied', 'Phòng Quản lý & Vận hành Đơn hàng', { restrictions: { canManageVendors: false } }],
+    ]) {
       const employee = await prisma.employee.create({ data: {
         employeeCode: `${marker}-${suffix}`, fullName: `${marker}-${suffix}`,
         email: `${marker}-${suffix}@example.com`, password: await bcrypt.hash(password, 10),
-        department, position: 'QA', salary: 0, hireDate: new Date(),
-        permissions: { restrictions: { canManageVendors: false } },
+        department, position: 'QA', hireDate: new Date(),
+        permissions,
       } });
       employees.push(employee);
     }
@@ -79,7 +82,7 @@ async function main() {
     assert.equal(Number(afterRejectedRenewal.subscriptionFee), 1200000);
 
     await status(vendorApi, 'post', '/api/vendors/subscription/renew', 'vendor', { plan: '2_years' }, 201);
-    await status(adminApi, 'patch', `${path}/approve`, 'admin', { plan: '2_years', commissionRate: 8 }, 200);
+    await status(adminApi, 'patch', `${path}/approve`, 'admin', { plan: '2_years' }, 200);
     await status(adminApi, 'patch', `${path}/approve`, 'admin', { plan: '2_years' }, 409);
     const afterRenewal = await prisma.vendor.findUniqueOrThrow({ where: { id: approved.id } });
     assert.ok(afterRenewal.subscriptionExpiresAt.getTime() > initial.subscriptionExpiresAt.getTime() + 700 * 86400000);

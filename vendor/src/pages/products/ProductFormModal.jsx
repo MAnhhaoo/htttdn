@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -11,8 +11,46 @@ import {
 import { Modal, Button, Input, Select, Badge, useToast } from '../../components/ui';
 import { productService } from '../../services/productService';
 
-export default function ProductFormModal({
-  isOpen,
+function buildInitialFormData(productToEdit) {
+  if (!productToEdit) {
+    return {
+      formData: {
+        name: '',
+        categoryId: '',
+        description: '',
+        status: 'active',
+        colors: [],
+      },
+      expandedColorId: null,
+    };
+  }
+  const mappedColors = productToEdit.colors
+    ? productToEdit.colors.map((c) => ({
+        id: c.id,
+        color: c.color || '',
+        imageUrls: Array.isArray(c.imageUrls) ? [...c.imageUrls] : [],
+        inputUrl: '',
+        variants: (c.variants || []).map((v) => ({
+          id: v.id,
+          size: v.size || '',
+          price: Number(v.price) || 0,
+          stock: Number(v.stock) || 0,
+        })),
+      }))
+    : [];
+  return {
+    formData: {
+      name: productToEdit.name || '',
+      categoryId: productToEdit.categoryId || '',
+      description: productToEdit.description || '',
+      status: productToEdit.status || 'active',
+      colors: mappedColors,
+    },
+    expandedColorId: mappedColors[0]?.id || null,
+  };
+}
+
+function ProductFormModalContent({
   onClose,
   productToEdit,
   onSave,
@@ -22,51 +60,9 @@ export default function ProductFormModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadingColorId, setUploadingColorId] = useState(null);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    categoryId: '',
-    description: '',
-    status: 'active',
-    colors: [],
-  });
-
-  const [expandedColorId, setExpandedColorId] = useState(null);
-
-  useEffect(() => {
-    if (productToEdit) {
-      const mappedColors = productToEdit.colors
-        ? productToEdit.colors.map((c) => ({
-            id: c.id,
-            color: c.color || '',
-            imageUrls: Array.isArray(c.imageUrls) ? [...c.imageUrls] : [],
-            inputUrl: '',
-            variants: (c.variants || []).map((v) => ({
-              id: v.id,
-              size: v.size || '',
-              price: Number(v.price) || 0,
-              stock: Number(v.stock) || 0,
-            })),
-          }))
-        : [];
-      setFormData({
-        name: productToEdit.name || '',
-        categoryId: productToEdit.categoryId || '',
-        description: productToEdit.description || '',
-        status: productToEdit.status || 'active',
-        colors: mappedColors,
-      });
-      setExpandedColorId(mappedColors[0]?.id || null);
-    } else {
-      setFormData({
-        name: '',
-        categoryId: '',
-        description: '',
-        status: 'active',
-        colors: [],
-      });
-      setExpandedColorId(null);
-    }
-  }, [productToEdit, isOpen]);
+  const initialState = buildInitialFormData(productToEdit);
+  const [formData, setFormData] = useState(initialState.formData);
+  const [expandedColorId, setExpandedColorId] = useState(initialState.expandedColorId);
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -122,7 +118,6 @@ export default function ProductFormModal({
         }));
       }
     } catch (err) {
-      console.error('Lỗi tải ảnh:', err);
       toast.error('Không thể tải ảnh lên: ' + (err.response?.data?.message || err.message));
     } finally {
       setUploadingColorId(null);
@@ -257,7 +252,6 @@ export default function ProductFormModal({
       }
       onSave(payload);
     } catch (error) {
-      console.error('Error saving product:', error);
       toast.error(
         'Không thể lưu sản phẩm: ' +
           (error.response?.data?.message || error.message || 'Vui lòng thử lại.'),
@@ -269,7 +263,7 @@ export default function ProductFormModal({
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       onClose={() => !isSubmitting && onClose()}
       title={productToEdit ? 'Chỉnh sửa Sản phẩm' : 'Thêm Sản phẩm mới'}
       maxWidth="max-w-4xl"
@@ -609,5 +603,24 @@ export default function ProductFormModal({
         </section>
       </div>
     </Modal>
+  );
+}
+
+export default function ProductFormModal({
+  isOpen,
+  onClose,
+  productToEdit,
+  onSave,
+  categories = [],
+}) {
+  if (!isOpen) return null;
+  return (
+    <ProductFormModalContent
+      key={productToEdit?.id || 'new'}
+      onClose={onClose}
+      productToEdit={productToEdit}
+      onSave={onSave}
+      categories={categories}
+    />
   );
 }

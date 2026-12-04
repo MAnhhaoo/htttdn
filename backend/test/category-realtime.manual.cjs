@@ -6,6 +6,7 @@ const {
   launchBrowser,
   newPortalContext,
   loginAdminUI,
+  confirmModal,
 } = require('./helpers/browser-helper.cjs');
 
 async function main() {
@@ -53,25 +54,25 @@ async function main() {
     // Khóa mềm trên giao diện Admin -> ẩn ngay trên trang chủ khách hàng mà không F5
     await admin.getByPlaceholder('Tìm kiếm danh mục...').fill(name);
     const originalRow = admin.locator('tr').filter({ has: admin.getByRole('cell', { name, exact: true }) });
-    admin.once('dialog', (dialog) => dialog.accept());
     const lockResponse = admin.waitForResponse(
       (res) =>
         res.request().method() === 'PATCH' &&
         new URL(res.url()).pathname === `/api/categories/${created.id}/toggle-lock`,
     );
     await originalRow.locator('button[title="Khóa danh mục"]').click();
+    await confirmModal(admin);
     assert.equal((await lockResponse).status(), 200);
     await home.getByRole('heading', { name, exact: true }).waitFor({ state: 'hidden', timeout: 12000 });
     console.log('PASS: admin locks category on UI, homepage hides it in realtime while DB row remains');
 
     // Mở khóa lại trên giao diện Admin -> hiện lại ngay trên trang chủ khách hàng
-    admin.once('dialog', (dialog) => dialog.accept());
     const unlockResponse = admin.waitForResponse(
       (res) =>
         res.request().method() === 'PATCH' &&
         new URL(res.url()).pathname === `/api/categories/${created.id}/toggle-lock`,
     );
     await originalRow.locator('button[title="Mở khóa danh mục"]').click();
+    await confirmModal(admin);
     assert.equal((await unlockResponse).status(), 200);
     await home.getByRole('heading', { name, exact: true }).waitFor({ state: 'visible', timeout: 12000 });
 

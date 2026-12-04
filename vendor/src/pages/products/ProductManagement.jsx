@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -13,20 +13,26 @@ import {
   Loader2,
   Package,
   Star,
+  PackagePlus,
+  FileSpreadsheet,
+  Upload,
+  Download,
 } from 'lucide-react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { formatCurrency } from '../../utils/formatHelpers';
-import { Button, Input, Select, Badge, Modal, useToast } from '../../components/ui';
-import { productService } from '../../services/productService';
+import { Button, Input, Select, Badge, Modal, useToast, useConfirm } from '../../components/ui';
+import { productService, triggerBlobDownload } from '../../services/productService';
 import { categoryService } from '../../services/categoryService';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/useAuth';
 import ProductFormModal from './ProductFormModal';
 import ProductDetailModal from './ProductDetailModal';
+import StockImportModal from './StockImportModal';
 import ReviewManagement from '../reviews/ReviewManagement';
 
 export default function ProductManagement() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeTab = searchParams.get('tab') === 'reviews' ? 'reviews' : 'products';
@@ -46,26 +52,55 @@ export default function ProductManagement() {
   const [productToView, setProductToView] = useState(null);
   const [productToDelete, setProductToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [stockModalProduct, setStockModalProduct] = useState(null);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [importingExcel, setImportingExcel] = useState(false);
+  const excelInputRef = useRef(null);
 
-  const fetchData = useCallback(async ({ silent = false } = {}) => {
-    try {
-      if (!silent) setLoading(true);
-      const [prodRes, catRes] = await Promise.all([
-        productService.getVendorProducts({ itemPerPage: 100 }),
-        categoryService.getAll(),
-      ]);
-      setProducts(prodRes?.list || (Array.isArray(prodRes) ? prodRes : []));
-      setCategories(catRes?.list || (Array.isArray(catRes) ? catRes : []));
-    } catch (error) {
-      console.error('Lỗi tải dữ liệu sản phẩm:', error);
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, []);
+  const fetchData = useCallback(
+    async ({ silent = false } = {}) => {
+      try {
+        if (!silent) setLoading(true);
+        const [prodRes, catRes] = await Promise.all([
+          productService.getVendorProducts({ itemPerPage: 100 }),
+          categoryService.getAll(),
+        ]);
+        setProducts(prodRes?.list || (Array.isArray(prodRes) ? prodRes : []));
+        setCategories(catRes?.list || (Array.isArray(catRes) ? catRes : []));
+      } catch (error) {
+        if (!silent) {
+          toast.error(error?.response?.data?.message || 'Không tải được dữ liệu sản phẩm.');
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [toast],
+  );
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let active = true;
+    Promise.all([
+      productService.getVendorProducts({ itemPerPage: 100 }),
+      categoryService.getAll(),
+    ])
+      .then(([prodRes, catRes]) => {
+        if (!active) return;
+        setProducts(prodRes?.list || (Array.isArray(prodRes) ? prodRes : []));
+        setCategories(catRes?.list || (Array.isArray(catRes) ? catRes : []));
+      })
+      .catch((error) => {
+        if (active) {
+          toast.error(error?.response?.data?.message || 'Không tải được dữ liệu sản phẩm.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [toast]);
 
   useEffect(() => {
     const refreshProducts = () => fetchData({ silent: true });
@@ -90,8 +125,49 @@ export default function ProductManagement() {
     const matchSearch = (p.name || '').toLowerCase().includes(debouncedSearch.trim().toLowerCase());
     const matchCategory = categoryFilter === 'all' || p.categoryId === categoryFilter;
     const matchStatus = statusFilter === 'all' || p.status === statusFilter;
-    return matchSearch && matchCategory && matchStatus;
+    const matchStock = !inStockOnly || (p.totalStock || 0) > 0;
+    return matchSearch && matchCategory && matchStatus && matchStock;
   });
+
+  const handleExportProductsExcel = async () => {
+    try {
+      const blob = await productService.exportProductsExcel();
+      triggerBlobDownload(blob, 'MIVA_SanPham_TonKho.xlsx');
+      toast.success('Đã xuất file Excel sản phẩm & tồn kho');
+    } catch {
+      toast.error('Xuất Excel sản phẩm thất bại');
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const blob = await productService.downloadStockTemplate();
+      triggerBlobDownload(blob, 'MIVA_Mau_NhapKho.xlsx');
+      toast.success('Đã tải file mẫu nhập kho Excel (.xlsx)');
+    } catch {
+      toast.error('Tải mẫu nhập kho thất bại');
+    }
+  };
+
+  const handleImportExcelFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      setImportingExcel(true);
+      const res = await productService.importStockExcel(file);
+      const imported = res?.importedCount ?? 0;
+      const errCount = res?.errors?.length ?? 0;
+      toast.success(
+        `Nhập kho Excel xong: ${imported} biến thể (+${res?.totalQuantityAdded ?? 0} SP)${errCount ? `, ${errCount} dòng lỗi` : ''}`,
+      );
+      await fetchData({ silent: true });
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Nhập kho từ Excel thất bại');
+    } finally {
+      setImportingExcel(false);
+    }
+  };
 
   const handleAddClick = () => {
     setProductToEdit(null);
@@ -123,19 +199,18 @@ export default function ProductManagement() {
     const actionText = isLocking ? 'khóa' : 'mở khóa';
     const nextStatus = isLocking ? 'inactive' : 'active';
 
-    if (window.confirm(`Bạn có chắc chắn muốn ${actionText} sản phẩm "${product.name}"?`)) {
-      try {
-        await productService.updateProduct(product.id, { status: nextStatus });
-        setProducts((prev) =>
-          prev.map((p) => (p.id === product.id ? { ...p, status: nextStatus } : p)),
-        );
-        toast.success(`Đã ${actionText} sản phẩm "${product.name}".`);
-      } catch (error) {
-        console.error(`Failed to ${actionText} product`, error);
-        toast.error(
-          error.response?.data?.message || `Có lỗi xảy ra khi ${actionText} sản phẩm.`,
-        );
-      }
+    const ok = await confirm(`Bạn có chắc chắn muốn ${actionText} sản phẩm "${product.name}"?`);
+    if (!ok) return;
+    try {
+      await productService.updateProduct(product.id, { status: nextStatus });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, status: nextStatus } : p)),
+      );
+      toast.success(`Đã ${actionText} sản phẩm "${product.name}".`);
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || `Có lỗi xảy ra khi ${actionText} sản phẩm.`,
+      );
     }
   };
 
@@ -167,7 +242,6 @@ export default function ProductManagement() {
       }
       toast.success(`Đã xóa và ẩn sản phẩm "${target.name}" khỏi gian hàng.`);
     } catch (error) {
-      console.error('Lỗi xóa sản phẩm:', error);
       toast.error(
         error.response?.data?.message || 'Có lỗi xảy ra khi xóa sản phẩm. Vui lòng thử lại.',
       );
@@ -188,13 +262,37 @@ export default function ProductManagement() {
           </p>
         </div>
         {activeTab === 'products' && (
-          <Button
-            className="bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500 text-white self-start sm:self-auto"
-            icon={Plus}
-            onClick={handleAddClick}
-          >
-            Thêm sản phẩm
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <input
+              ref={excelInputRef}
+              type="file"
+              accept=".xlsx"
+              className="hidden"
+              onChange={handleImportExcelFile}
+            />
+            <Button variant="outline" size="sm" icon={Download} onClick={handleDownloadTemplate}>
+              Mẫu nhập kho
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={Upload}
+              disabled={importingExcel}
+              onClick={() => excelInputRef.current?.click()}
+            >
+              {importingExcel ? 'Đang nhập...' : 'Nhập kho Excel'}
+            </Button>
+            <Button variant="outline" size="sm" icon={FileSpreadsheet} onClick={handleExportProductsExcel}>
+              Xuất Excel
+            </Button>
+            <Button
+              className="bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500 text-white"
+              icon={Plus}
+              onClick={handleAddClick}
+            >
+              Thêm sản phẩm
+            </Button>
+          </div>
         )}
       </div>
 
@@ -264,6 +362,14 @@ export default function ProductManagement() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="focus:ring-indigo-500 focus:border-indigo-500 w-52"
             />
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={inStockOnly}
+                onChange={(e) => setInStockOnly(e.target.checked)}
+              />
+              Chỉ SP còn hàng
+            </label>
           </div>
 
           <div className="overflow-x-auto">
@@ -376,6 +482,14 @@ export default function ProductManagement() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              icon={PackagePlus}
+                              title="Nhập hàng / Lịch sử kho"
+                              className="text-slate-400 hover:text-emerald-600"
+                              onClick={() => setStockModalProduct(product)}
+                            />
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               icon={Eye}
                               title="Xem chi tiết"
                               className="text-slate-400 hover:text-indigo-600"
@@ -434,6 +548,13 @@ export default function ProductManagement() {
         productToEdit={productToEdit}
         onSave={handleSaveProduct}
         categories={categories}
+      />
+
+      <StockImportModal
+        isOpen={Boolean(stockModalProduct)}
+        onClose={() => setStockModalProduct(null)}
+        product={stockModalProduct}
+        onUpdated={() => fetchData({ silent: true })}
       />
 
       <ProductDetailModal

@@ -9,6 +9,7 @@ import {
   PaymentStatus,
   Prisma,
   ShipmentStatus,
+  StockMovementType,
   VendorOrderStatus,
 } from '@prisma/client';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
@@ -207,10 +208,30 @@ async function approveCancelRefundInTx(
   }
 
   if (current.fulfillmentStatus !== VendorOrderStatus.cancelled) {
-    for (const detail of current.details) {
-      await tx.productVariant.update({
-        where: { id: detail.productVariantId },
-        data: { stock: { increment: detail.quantity } },
+    const restocked = await Promise.all(
+      current.details.map((detail) =>
+        tx.productVariant.update({
+          where: { id: detail.productVariantId },
+          data: { stock: { increment: detail.quantity } },
+        }),
+      ),
+    );
+    if (restocked.length > 0 && tx.stockMovement?.createMany) {
+      await tx.stockMovement.createMany({
+        data: current.details.map((detail, idx) => {
+          const afterStock = restocked[idx]?.stock ?? detail.quantity;
+          return {
+            productVariantId: detail.productVariantId,
+            type: StockMovementType.return_restock,
+            quantityChange: detail.quantity,
+            previousStock: Math.max(0, afterStock - detail.quantity),
+            newStock: afterStock,
+            referenceOrderId: current.id,
+            actorRole: actorData.adminId ? 'admin' : 'employee',
+            actorId: actorData.adminId ?? actorData.employeeId ?? null,
+            note: `Hoàn tồn kho do duyệt hủy đơn trả trước #${current.orderCode}`,
+          };
+        }),
       });
     }
   }
@@ -233,6 +254,11 @@ async function approveCancelRefundInTx(
   });
 
   const reason = note || 'Điều phối viên chấp thuận hủy đơn & hoàn tiền';
+  const shipmentsToReturn = (current.shipments || []).filter(
+    (s) =>
+      s.status !== ShipmentStatus.delivered &&
+      s.status !== ShipmentStatus.returned,
+  );
   await tx.shipment.updateMany({
     where: { orderId: current.id, status: { not: ShipmentStatus.delivered } },
     data: {
@@ -241,6 +267,17 @@ async function approveCancelRefundInTx(
       notes: reason,
     },
   });
+  if (shipmentsToReturn.length > 0 && tx.shipmentEvent?.createMany) {
+    await tx.shipmentEvent.createMany({
+      data: shipmentsToReturn.map((shipment) => ({
+        shipmentId: shipment.id,
+        status: ShipmentStatus.returned,
+        actorRole: actorData.adminId ? 'admin' : 'employee',
+        actorId: actorData.adminId ?? actorData.employeeId ?? null,
+        description: reason,
+      })),
+    });
+  }
 
   await tx.orderStatusHistory.create({
     data: {

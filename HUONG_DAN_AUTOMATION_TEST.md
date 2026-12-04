@@ -137,11 +137,11 @@ Bạn có thể mở trực tiếp các file `.webm` này bằng Microsoft Edge,
 
 ---
 
-## 5. Danh mục Chi tiết 19 Bộ Kịch bản Kiểm thử trong Dự án
+## 5. Danh mục Chi tiết 27 Bộ Kịch bản Kiểm thử Toàn Hệ Thống
 
 ### Tầng 1 — Jest Unit Tests (`--tier=unit`)
-1. **`jest-unit` (`src/**/*.spec.ts` — 11 suites / 80 tests)**:
-   - Kiểm thử cô lập logic nghiệp vụ `ProductsService` (ẩn sản phẩm xóa mềm, giải phóng slug), `OrdersService` & `OrdersFulfillment` (tách kiện theo shop, hoàn kho & mở lại lượt dùng voucher khi hủy đơn), `VouchersService` (công thức giảm giá tuần tự Shop -> Sàn), `SurveysService`, `ReportsService`, `AuthService`, `RealtimeGateway`, `ProductVariantService`, `CategoryController`.
+1. **`jest-unit` (`src/**/*.spec.ts` — 19 suites / 115 tests)**:
+   - Kiểm thử cô lập toàn bộ logic cốt lõi: `ProductsService`, `ProductsStockHelper` (nhập/xuất kho nguyên tử), `PromotionsService` (KM 3 tầng không P2002), `OrdersService` & `OrdersFulfillment` & `OrdersAuditFixes`, `PaymentsService` (optimistic lock thanh toán demo), `VouchersService`, `ExcelService`, `SurveysService`, `ReportsService`, `ReviewsService`, `ShippingService`, `EmployeesService`, `NotificationsService`, `AuthService`, `RealtimeGateway`, `CategoryController`.
 
 ### Tầng 2 — HTTP E2E & API Workflows (`--tier=http` & `--tier=api`)
 2. **`jest-http-e2e` (`test/*.e2e-spec.ts`)**: Kiểm thử tích hợp HTTP qua Supertest cho `/api/health`, `/api/categories` và `/api/products` công khai.
@@ -152,6 +152,8 @@ Bạn có thể mở trực tiếp các file `.webm` này bằng Microsoft Edge,
 7. **`product-upload` (`test/product-upload.manual.cjs`)**: Kiểm thử upload ảnh PNG thật qua multipart API của Vendor, tải lại file tĩnh và chặn tệp giả mạo sai định dạng MIME (`.txt`).
 8. **`vendor-approval` (`test/vendor-approval.manual.cjs`)**: Kiểm thử phân quyền RBAC giữa các phòng ban Nhân viên khi duyệt hồ sơ Vendor, chống duyệt lặp (`409`), gia hạn gói hợp tác 1 năm / 2 năm và khóa đăng nhập khi bị từ chối.
 9. **`survey-inbox` (`test/survey-inbox.manual.cjs`)**: Kiểm thử tự động phát phiếu khảo sát sau khi đặt hàng (`after_checkout`) và cô lập quyền riêng tư (khách hàng khác không thể xem, mở, bỏ qua hoặc gửi câu trả lời hộ).
+10. **`security-audit` (`test/security-audit-regression.manual.cjs`)**: Hồi quy bảo mật OWASP — chặn Vendor leo thang `scope='platform'`, chặn duyệt Vendor khi `canManageVendors=false` (`403`), che PII khách hàng khỏi Vendor, giới hạn `itemPerPage <= 100`, dọn file rác upload giả mạo và xác thực Zod DTO chặt chẽ.
+11. **`desktop-proxy` (`test/desktop-proxy.manual.cjs`)**: Kiểm thử proxy HTTP & Socket.IO cục bộ của ứng dụng Desktop Electron (`desktop/main.js`).
 
 ### Tầng 3 — Multi-Portal Playwright Browser E2E (`--tier=browser`)
 10. **`soft-delete` (`test/soft-delete.manual.cjs`)**: Kiểm thử toàn diện **Xóa mềm 100%** trên UI + API + PostgreSQL cho `Product`, `ProductColor`, `ProductVariant`, `Voucher` (Admin & Vendor), `VoucherDetail` (`reversedAt`), `Survey`, `SurveyQuestion`, `SurveyOption`, `CartItem` và `ProductFavorite` (kèm kiểm chứng khôi phục bản ghi khi thêm lại vào giỏ / thả tim lại và giải phóng `slug` khi tạo lại sản phẩm trùng tên).
@@ -164,7 +166,12 @@ Bạn có thể mở trực tiếp các file `.webm` này bằng Microsoft Edge,
 17. **`voucher-pricing` (`test/voucher-pricing.manual.cjs`)**: Kiểm thử xuyên suốt công thức tính tiền khi áp dụng đồng thời **Voucher Shop (20%) + Voucher Sàn (10%)**: Giá gốc `200.000 ₫` -> sau mã Shop còn `160.000 ₫` -> sau mã Sàn còn `144.000 ₫` đồng nhất từ Thẻ sản phẩm -> Chi tiết SP -> Giỏ hàng -> Checkout -> Bản ghi `Order`, `VendorOrder` và `Payment` trong DB; kèm kiểm tra tự khóa nút Đặt hàng realtime nếu Shop bất ngờ tắt voucher.
 18. **`multi-vendor-payment` (`test/multi-vendor-payment.manual.cjs`)**: Kiểm thử đặt giỏ hàng gồm 2 Shop khác nhau bằng Thẻ tín dụng Demo -> tách thành hàng đợi 2 phiên thanh toán nối tiếp -> giả lập đơn 1 thanh toán thất bại vẫn chuyển sang thanh toán đơn 2 -> quay lại thanh toán lại đơn 1 thành công.
 19. **`vendor-sync` (`test/vendor-sync.manual.cjs`)**: Mở đồng thời 4 cửa sổ trình duyệt (`Admin`, `Vendor`, `Khách hàng`, `Khách vãng lai`) -> Kiểm chứng vòng đời trọn vẹn từ tạo sản phẩm, đổi giá/tồn kho realtime, đặt hàng COD, Admin xác nhận, Vendor đóng gói -> bàn giao bưu tá -> giao thành công -> tự động cộng **Doanh thu thuần** trên Dashboard Vendor mà không reload bất kỳ trang nào.
-20. **`thesis-showcase` (`test/thesis-showcase.manual.cjs`) — CHẾ ĐỘ BẢO VỆ ĐỒ ÁN (8 Chương Liên Hoàn)**: Trình diễn trực quan 100% trên giao diện thật qua đủ **4 Cổng & 5 Vai trò** kèm thanh phụ đề **MIVA Thesis HUD**, vòng sáng Spotlight thao tác, xuất bộ ảnh minh chứng 8 Chương + 5 video `.webm` chuẩn HD (`1440×900`).
+20. **`notification-bell` (`test/notification-bell-e2e.manual.cjs`)**: Chuông thông báo Realtime 4 cổng, cô lập đơn hàng theo nhân viên phụ trách và luồng Mua lại (Reorder).
+21. **`promotion-3tier` (`test/promotion-3tier-e2e.manual.cjs`)**: Chương trình Khuyến mãi 3 tầng theo năm (Main–Sub: Tầng 1 chỉ SP thuộc đợt giảm, Tầng 2 mức tiền hóa đơn, Tầng 3 Voucher gắn chiến dịch), cập nhật nhiều lần không `P2002`, kiểm chứng giá xuyên suốt `ProductDetail → Cart → Checkout → DB` và xóa mềm giải phóng mã qua `useConfirm()`.
+22. **`stock-import-cancel` (`test/stock-import-cancel-restock.manual.cjs`)**: Bắt buộc đăng nhập mới mua hàng, Vendor nhập kho (`StockMovement`), `QuantityInput` tự clamp theo tồn kho, thanh toán Demo lỗi → thanh toán lại & chống double-pay, hủy đơn/hoàn tiền hoàn kho (`return_restock`) và chặn Vendor hủy đơn đã `shipping`.
+23. **`reports-excel-pdf` (`test/reports-excel-pdf.manual.cjs`)**: Trang `/analytics` không gọi trùng API, thống kê Quý/Tháng/Năm & biểu đồ Top 5/Top 10, Xuất/Nhập Excel `.xlsx` (kiểm tra chữ ký ZIP & chặn file giả mạo `400`), và In PDF UTF-8 không dùng `window.alert()`.
+24. **`advanced-search-gate` (`test/advanced-search-catalog-gate.manual.cjs`)**: Tìm kiếm nâng cao kết hợp bộ lọc + chip đang bật và ẩn tức thì sản phẩm/chặn voucher của Shop bị khóa (`ACTIVE_PUBLIC_VENDOR_SCOPE`).
+25. **`thesis-showcase` (`test/thesis-showcase.manual.cjs`) — CHẾ ĐỘ BẢO VỆ ĐỒ ÁN (8 Chương Liên Hoàn)**: Trình diễn trực quan 100% trên giao diện thật qua đủ **4 Cổng & 5 Vai trò** kèm thanh phụ đề **MIVA Thesis HUD**, vòng sáng Spotlight thao tác, xuất bộ ảnh minh chứng 8 Chương + 5 video `.webm` chuẩn HD (`1440×900`).
 
 ---
 

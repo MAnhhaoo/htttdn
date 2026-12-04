@@ -1,48 +1,55 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Modal, Button, Input, Select, AvatarUploadField } from '../../components/ui';
+import { Modal, Button, Input, Select, AvatarUploadField, useToast } from '../../components/ui';
+
+function buildInitialUserForm(userToEdit) {
+  if (userToEdit) {
+    return {
+      fullName: userToEdit.fullName || '',
+      email: userToEdit.email || '',
+      password: '',
+      role: userToEdit.role || 'customer',
+      status: userToEdit.status || 'active',
+      phone: userToEdit.phone || '',
+      gender: userToEdit.gender || '',
+      dateOfBirth: userToEdit.dateOfBirth ? String(userToEdit.dateOfBirth).slice(0, 10) : '',
+      address: userToEdit.address || '',
+      avatarUrl: userToEdit.avatarUrl || '',
+    };
+  }
+  return {
+    fullName: '',
+    email: '',
+    password: '',
+    role: 'customer',
+    status: 'active',
+    phone: '',
+    gender: '',
+    dateOfBirth: '',
+    address: '',
+    avatarUrl: '',
+  };
+}
 
 export default function UserFormModal({ isOpen, onClose, userToEdit, onSave }) {
-  const [formData, setFormData] = useState({ fullName: '', email: '', role: 'customer', status: 'active' });
+  const { toast } = useToast();
+  const resetKey = isOpen ? (userToEdit?.id ?? 'new') : 'closed';
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  const [formData, setFormData] = useState(() => buildInitialUserForm(userToEdit));
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (userToEdit) {
-      setFormData({
-        fullName: userToEdit.fullName || '',
-        email: userToEdit.email || '',
-        password: '',
-        role: userToEdit.role || 'customer',
-        status: userToEdit.status || 'active',
-        phone: userToEdit.phone || '',
-        gender: userToEdit.gender || '',
-        dateOfBirth: userToEdit.dateOfBirth ? String(userToEdit.dateOfBirth).slice(0, 10) : '',
-        address: userToEdit.address || '',
-        avatarUrl: userToEdit.avatarUrl || '',
-      });
-    } else {
-      setFormData({
-        fullName: '',
-        email: '',
-        password: '',
-        role: 'customer',
-        status: 'active',
-        phone: '',
-        gender: '',
-        dateOfBirth: '',
-        address: '',
-        avatarUrl: '',
-      });
-    }
-  }, [userToEdit, isOpen]);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setFormData(buildInitialUserForm(userToEdit));
+  }
 
   const handleSubmit = async () => {
     if (!formData.fullName?.trim() || !formData.email?.trim()) {
-      alert('Họ tên và Email là bắt buộc');
+      toast.warning('Họ tên và Email là bắt buộc');
       return;
     }
     if (!userToEdit && formData.password && formData.password.length < 6) {
-      alert('Mật khẩu phải có ít nhất 6 ký tự');
+      toast.warning('Mật khẩu phải có ít nhất 6 ký tự');
       return;
     }
     setSaving(true);

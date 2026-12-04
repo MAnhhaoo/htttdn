@@ -97,7 +97,13 @@ export const NotificationScalarFieldEnumSchema = z.enum(['id','adminId','clientI
 
 export const SurveyAnswerScalarFieldEnumSchema = z.enum(['id','responseId','questionId','optionId','textAnswer','ratingValue','createdAt']);
 
-export const VoucherScalarFieldEnumSchema = z.enum(['id','adminId','vendorId','code','name','scope','discountType','discountValue','minOrderAmount','maxDiscountAmount','quantity','usedQuantity','perUserLimit','startDate','endDate','status','createdAt','updatedAt','deletedAt']);
+export const VoucherScalarFieldEnumSchema = z.enum(['id','adminId','vendorId','campaignId','code','name','scope','discountType','discountValue','minOrderAmount','maxDiscountAmount','quantity','usedQuantity','perUserLimit','startDate','endDate','status','createdAt','updatedAt','deletedAt']);
+
+export const PromotionCampaignScalarFieldEnumSchema = z.enum(['id','code','name','description','year','season','startDate','endDate','status','isActive','adminId','createdAt','updatedAt','deletedAt']);
+
+export const PromotionProductDiscountScalarFieldEnumSchema = z.enum(['id','campaignId','productId','discountType','discountValue','maxDiscountAmount','createdAt','deletedAt']);
+
+export const PromotionInvoiceTierScalarFieldEnumSchema = z.enum(['id','campaignId','tierName','invoiceType','minOrderAmount','maxOrderAmount','discountType','discountValue','maxDiscountAmount','createdAt','deletedAt']);
 
 export const VoucherDetailScalarFieldEnumSchema = z.enum(['id','voucherId','productId','orderId','eligibleAmount','discountAmount','sequence','createdAt','reversedAt']);
 
@@ -113,13 +119,15 @@ export const ProductColorScalarFieldEnumSchema = z.enum(['id','productId','color
 
 export const ProductVariantScalarFieldEnumSchema = z.enum(['id','productColorId','size','stock','price','createdAt','updatedAt','deletedAt']);
 
+export const StockMovementScalarFieldEnumSchema = z.enum(['id','productVariantId','type','quantityChange','previousStock','newStock','note','referenceOrderId','actorRole','actorId','createdAt']);
+
 export const ReviewScalarFieldEnumSchema = z.enum(['id','clientId','productId','orderDetailId','content','rating','createdAt','updatedAt','deletedAt']);
 
 export const CartScalarFieldEnumSchema = z.enum(['id','clientId','createdAt','updatedAt']);
 
 export const CartItemScalarFieldEnumSchema = z.enum(['id','productVariantId','cartId','quantity','createdAt','updatedAt','deletedAt']);
 
-export const OrderScalarFieldEnumSchema = z.enum(['id','orderCode','batchCode','clientId','vendorId','subtotalAmount','discountAmount','shippingFee','totalAmount','status','fulfillmentStatus','notes','vendorNotes','receiverName','receiverPhone','shippingAddress','assignedEmployeeId','createdAt','updatedAt','cancelledAt']);
+export const OrderScalarFieldEnumSchema = z.enum(['id','orderCode','batchCode','clientId','vendorId','subtotalAmount','productPromoDiscount','invoiceTierDiscount','voucherDiscount','discountAmount','shippingFee','totalAmount','appliedPromotionSummary','status','fulfillmentStatus','notes','vendorNotes','receiverName','receiverPhone','shippingAddress','assignedEmployeeId','createdAt','updatedAt','cancelledAt']);
 
 export const OrderDetailScalarFieldEnumSchema = z.enum(['id','orderId','productVariantId','quantity','price','productName','colorName','sizeName','imageUrl']);
 
@@ -216,6 +224,14 @@ export type VendorOrderStatusType = `${z.infer<typeof VendorOrderStatusSchema>}`
 export const ShipmentStatusSchema = z.enum(['pending','assigned','picking_up','in_transit','out_for_delivery','delivered','failed','returned']);
 
 export type ShipmentStatusType = `${z.infer<typeof ShipmentStatusSchema>}`
+
+export const PromotionStatusSchema = z.enum(['draft','active','inactive','expired']);
+
+export type PromotionStatusType = `${z.infer<typeof PromotionStatusSchema>}`
+
+export const StockMovementTypeSchema = z.enum(['import','sale','return_restock','adjustment']);
+
+export type StockMovementTypeType = `${z.infer<typeof StockMovementTypeSchema>}`
 
 /////////////////////////////////////////
 // MODELS
@@ -455,6 +471,7 @@ export const VoucherSchema = z.object({
   id: z.uuid(),
   adminId: z.string().nullable(),
   vendorId: z.string().nullable(),
+  campaignId: z.string().nullable(),
   code: z.string(),
   name: z.string(),
   discountValue: z.instanceof(Prisma.Decimal, { message: "Field 'discountValue' must be a Decimal. Location: ['Models', 'Voucher']"}),
@@ -471,6 +488,66 @@ export const VoucherSchema = z.object({
 })
 
 export type Voucher = z.infer<typeof VoucherSchema>
+
+/////////////////////////////////////////
+// PROMOTION CAMPAIGN SCHEMA
+/////////////////////////////////////////
+
+export const PromotionCampaignSchema = z.object({
+  status: PromotionStatusSchema,
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  year: z.number().int(),
+  season: z.string().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  isActive: z.boolean(),
+  adminId: z.string().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+  deletedAt: z.coerce.date().nullable(),
+})
+
+export type PromotionCampaign = z.infer<typeof PromotionCampaignSchema>
+
+/////////////////////////////////////////
+// PROMOTION PRODUCT DISCOUNT SCHEMA
+/////////////////////////////////////////
+
+export const PromotionProductDiscountSchema = z.object({
+  discountType: DiscountTypeSchema,
+  id: z.uuid(),
+  campaignId: z.string(),
+  productId: z.string(),
+  discountValue: z.instanceof(Prisma.Decimal, { message: "Field 'discountValue' must be a Decimal. Location: ['Models', 'PromotionProductDiscount']"}),
+  maxDiscountAmount: z.instanceof(Prisma.Decimal, { message: "Field 'maxDiscountAmount' must be a Decimal. Location: ['Models', 'PromotionProductDiscount']"}).nullable(),
+  createdAt: z.coerce.date(),
+  deletedAt: z.coerce.date().nullable(),
+})
+
+export type PromotionProductDiscount = z.infer<typeof PromotionProductDiscountSchema>
+
+/////////////////////////////////////////
+// PROMOTION INVOICE TIER SCHEMA
+/////////////////////////////////////////
+
+export const PromotionInvoiceTierSchema = z.object({
+  discountType: DiscountTypeSchema,
+  id: z.uuid(),
+  campaignId: z.string(),
+  tierName: z.string(),
+  invoiceType: z.string(),
+  minOrderAmount: z.instanceof(Prisma.Decimal, { message: "Field 'minOrderAmount' must be a Decimal. Location: ['Models', 'PromotionInvoiceTier']"}),
+  maxOrderAmount: z.instanceof(Prisma.Decimal, { message: "Field 'maxOrderAmount' must be a Decimal. Location: ['Models', 'PromotionInvoiceTier']"}).nullable(),
+  discountValue: z.instanceof(Prisma.Decimal, { message: "Field 'discountValue' must be a Decimal. Location: ['Models', 'PromotionInvoiceTier']"}),
+  maxDiscountAmount: z.instanceof(Prisma.Decimal, { message: "Field 'maxDiscountAmount' must be a Decimal. Location: ['Models', 'PromotionInvoiceTier']"}).nullable(),
+  createdAt: z.coerce.date(),
+  deletedAt: z.coerce.date().nullable(),
+})
+
+export type PromotionInvoiceTier = z.infer<typeof PromotionInvoiceTierSchema>
 
 /////////////////////////////////////////
 // VOUCHER DETAIL SCHEMA
@@ -594,6 +671,26 @@ export const ProductVariantSchema = z.object({
 export type ProductVariant = z.infer<typeof ProductVariantSchema>
 
 /////////////////////////////////////////
+// STOCK MOVEMENT SCHEMA
+/////////////////////////////////////////
+
+export const StockMovementSchema = z.object({
+  type: StockMovementTypeSchema,
+  id: z.uuid(),
+  productVariantId: z.string(),
+  quantityChange: z.number().int(),
+  previousStock: z.number().int(),
+  newStock: z.number().int(),
+  note: z.string().nullable(),
+  referenceOrderId: z.string().nullable(),
+  actorRole: z.string().nullable(),
+  actorId: z.string().nullable(),
+  createdAt: z.coerce.date(),
+})
+
+export type StockMovement = z.infer<typeof StockMovementSchema>
+
+/////////////////////////////////////////
 // REVIEW SCHEMA
 /////////////////////////////////////////
 
@@ -653,9 +750,13 @@ export const OrderSchema = z.object({
   clientId: z.string(),
   vendorId: z.string().nullable(),
   subtotalAmount: z.instanceof(Prisma.Decimal, { message: "Field 'subtotalAmount' must be a Decimal. Location: ['Models', 'Order']"}),
+  productPromoDiscount: z.instanceof(Prisma.Decimal, { message: "Field 'productPromoDiscount' must be a Decimal. Location: ['Models', 'Order']"}),
+  invoiceTierDiscount: z.instanceof(Prisma.Decimal, { message: "Field 'invoiceTierDiscount' must be a Decimal. Location: ['Models', 'Order']"}),
+  voucherDiscount: z.instanceof(Prisma.Decimal, { message: "Field 'voucherDiscount' must be a Decimal. Location: ['Models', 'Order']"}),
   discountAmount: z.instanceof(Prisma.Decimal, { message: "Field 'discountAmount' must be a Decimal. Location: ['Models', 'Order']"}),
   shippingFee: z.instanceof(Prisma.Decimal, { message: "Field 'shippingFee' must be a Decimal. Location: ['Models', 'Order']"}),
   totalAmount: z.instanceof(Prisma.Decimal, { message: "Field 'totalAmount' must be a Decimal. Location: ['Models', 'Order']"}),
+  appliedPromotionSummary: JsonValueSchema.nullable(),
   notes: z.string().nullable(),
   vendorNotes: z.string().nullable(),
   receiverName: z.string().nullable(),
@@ -775,6 +876,7 @@ export const AdminIncludeSchema: z.ZodType<Prisma.AdminInclude> = z.object({
   surveys: z.union([z.boolean(),z.lazy(() => SurveyFindManyArgsSchema)]).optional(),
   notifications: z.union([z.boolean(),z.lazy(() => NotificationFindManyArgsSchema)]).optional(),
   vouchers: z.union([z.boolean(),z.lazy(() => VoucherFindManyArgsSchema)]).optional(),
+  promotionCampaigns: z.union([z.boolean(),z.lazy(() => PromotionCampaignFindManyArgsSchema)]).optional(),
   orderStatusHistories: z.union([z.boolean(),z.lazy(() => OrderStatusHistoryFindManyArgsSchema)]).optional(),
   createdEmployees: z.union([z.boolean(),z.lazy(() => EmployeeFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => AdminCountOutputTypeArgsSchema)]).optional(),
@@ -793,6 +895,7 @@ export const AdminCountOutputTypeSelectSchema: z.ZodType<Prisma.AdminCountOutput
   surveys: z.boolean().optional(),
   notifications: z.boolean().optional(),
   vouchers: z.boolean().optional(),
+  promotionCampaigns: z.boolean().optional(),
   orderStatusHistories: z.boolean().optional(),
   createdEmployees: z.boolean().optional(),
 }).strict();
@@ -812,6 +915,7 @@ export const AdminSelectSchema: z.ZodType<Prisma.AdminSelect> = z.object({
   surveys: z.union([z.boolean(),z.lazy(() => SurveyFindManyArgsSchema)]).optional(),
   notifications: z.union([z.boolean(),z.lazy(() => NotificationFindManyArgsSchema)]).optional(),
   vouchers: z.union([z.boolean(),z.lazy(() => VoucherFindManyArgsSchema)]).optional(),
+  promotionCampaigns: z.union([z.boolean(),z.lazy(() => PromotionCampaignFindManyArgsSchema)]).optional(),
   orderStatusHistories: z.union([z.boolean(),z.lazy(() => OrderStatusHistoryFindManyArgsSchema)]).optional(),
   createdEmployees: z.union([z.boolean(),z.lazy(() => EmployeeFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => AdminCountOutputTypeArgsSchema)]).optional(),
@@ -1244,6 +1348,7 @@ export const SurveyAnswerSelectSchema: z.ZodType<Prisma.SurveyAnswerSelect> = z.
 export const VoucherIncludeSchema: z.ZodType<Prisma.VoucherInclude> = z.object({
   admin: z.union([z.boolean(),z.lazy(() => AdminArgsSchema)]).optional(),
   vendor: z.union([z.boolean(),z.lazy(() => VendorArgsSchema)]).optional(),
+  campaign: z.union([z.boolean(),z.lazy(() => PromotionCampaignArgsSchema)]).optional(),
   details: z.union([z.boolean(),z.lazy(() => VoucherDetailFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => VoucherCountOutputTypeArgsSchema)]).optional(),
 }).strict();
@@ -1265,6 +1370,7 @@ export const VoucherSelectSchema: z.ZodType<Prisma.VoucherSelect> = z.object({
   id: z.boolean().optional(),
   adminId: z.boolean().optional(),
   vendorId: z.boolean().optional(),
+  campaignId: z.boolean().optional(),
   code: z.boolean().optional(),
   name: z.boolean().optional(),
   scope: z.boolean().optional(),
@@ -1283,8 +1389,110 @@ export const VoucherSelectSchema: z.ZodType<Prisma.VoucherSelect> = z.object({
   deletedAt: z.boolean().optional(),
   admin: z.union([z.boolean(),z.lazy(() => AdminArgsSchema)]).optional(),
   vendor: z.union([z.boolean(),z.lazy(() => VendorArgsSchema)]).optional(),
+  campaign: z.union([z.boolean(),z.lazy(() => PromotionCampaignArgsSchema)]).optional(),
   details: z.union([z.boolean(),z.lazy(() => VoucherDetailFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => VoucherCountOutputTypeArgsSchema)]).optional(),
+}).strict()
+
+// PROMOTION CAMPAIGN
+//------------------------------------------------------
+
+export const PromotionCampaignIncludeSchema: z.ZodType<Prisma.PromotionCampaignInclude> = z.object({
+  admin: z.union([z.boolean(),z.lazy(() => AdminArgsSchema)]).optional(),
+  productDiscounts: z.union([z.boolean(),z.lazy(() => PromotionProductDiscountFindManyArgsSchema)]).optional(),
+  invoiceTiers: z.union([z.boolean(),z.lazy(() => PromotionInvoiceTierFindManyArgsSchema)]).optional(),
+  vouchers: z.union([z.boolean(),z.lazy(() => VoucherFindManyArgsSchema)]).optional(),
+  _count: z.union([z.boolean(),z.lazy(() => PromotionCampaignCountOutputTypeArgsSchema)]).optional(),
+}).strict();
+
+export const PromotionCampaignArgsSchema: z.ZodType<Prisma.PromotionCampaignDefaultArgs> = z.object({
+  select: z.lazy(() => PromotionCampaignSelectSchema).optional(),
+  include: z.lazy(() => PromotionCampaignIncludeSchema).optional(),
+}).strict();
+
+export const PromotionCampaignCountOutputTypeArgsSchema: z.ZodType<Prisma.PromotionCampaignCountOutputTypeDefaultArgs> = z.object({
+  select: z.lazy(() => PromotionCampaignCountOutputTypeSelectSchema).nullish(),
+}).strict();
+
+export const PromotionCampaignCountOutputTypeSelectSchema: z.ZodType<Prisma.PromotionCampaignCountOutputTypeSelect> = z.object({
+  productDiscounts: z.boolean().optional(),
+  invoiceTiers: z.boolean().optional(),
+  vouchers: z.boolean().optional(),
+}).strict();
+
+export const PromotionCampaignSelectSchema: z.ZodType<Prisma.PromotionCampaignSelect> = z.object({
+  id: z.boolean().optional(),
+  code: z.boolean().optional(),
+  name: z.boolean().optional(),
+  description: z.boolean().optional(),
+  year: z.boolean().optional(),
+  season: z.boolean().optional(),
+  startDate: z.boolean().optional(),
+  endDate: z.boolean().optional(),
+  status: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+  adminId: z.boolean().optional(),
+  createdAt: z.boolean().optional(),
+  updatedAt: z.boolean().optional(),
+  deletedAt: z.boolean().optional(),
+  admin: z.union([z.boolean(),z.lazy(() => AdminArgsSchema)]).optional(),
+  productDiscounts: z.union([z.boolean(),z.lazy(() => PromotionProductDiscountFindManyArgsSchema)]).optional(),
+  invoiceTiers: z.union([z.boolean(),z.lazy(() => PromotionInvoiceTierFindManyArgsSchema)]).optional(),
+  vouchers: z.union([z.boolean(),z.lazy(() => VoucherFindManyArgsSchema)]).optional(),
+  _count: z.union([z.boolean(),z.lazy(() => PromotionCampaignCountOutputTypeArgsSchema)]).optional(),
+}).strict()
+
+// PROMOTION PRODUCT DISCOUNT
+//------------------------------------------------------
+
+export const PromotionProductDiscountIncludeSchema: z.ZodType<Prisma.PromotionProductDiscountInclude> = z.object({
+  campaign: z.union([z.boolean(),z.lazy(() => PromotionCampaignArgsSchema)]).optional(),
+  product: z.union([z.boolean(),z.lazy(() => ProductArgsSchema)]).optional(),
+}).strict();
+
+export const PromotionProductDiscountArgsSchema: z.ZodType<Prisma.PromotionProductDiscountDefaultArgs> = z.object({
+  select: z.lazy(() => PromotionProductDiscountSelectSchema).optional(),
+  include: z.lazy(() => PromotionProductDiscountIncludeSchema).optional(),
+}).strict();
+
+export const PromotionProductDiscountSelectSchema: z.ZodType<Prisma.PromotionProductDiscountSelect> = z.object({
+  id: z.boolean().optional(),
+  campaignId: z.boolean().optional(),
+  productId: z.boolean().optional(),
+  discountType: z.boolean().optional(),
+  discountValue: z.boolean().optional(),
+  maxDiscountAmount: z.boolean().optional(),
+  createdAt: z.boolean().optional(),
+  deletedAt: z.boolean().optional(),
+  campaign: z.union([z.boolean(),z.lazy(() => PromotionCampaignArgsSchema)]).optional(),
+  product: z.union([z.boolean(),z.lazy(() => ProductArgsSchema)]).optional(),
+}).strict()
+
+// PROMOTION INVOICE TIER
+//------------------------------------------------------
+
+export const PromotionInvoiceTierIncludeSchema: z.ZodType<Prisma.PromotionInvoiceTierInclude> = z.object({
+  campaign: z.union([z.boolean(),z.lazy(() => PromotionCampaignArgsSchema)]).optional(),
+}).strict();
+
+export const PromotionInvoiceTierArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierDefaultArgs> = z.object({
+  select: z.lazy(() => PromotionInvoiceTierSelectSchema).optional(),
+  include: z.lazy(() => PromotionInvoiceTierIncludeSchema).optional(),
+}).strict();
+
+export const PromotionInvoiceTierSelectSchema: z.ZodType<Prisma.PromotionInvoiceTierSelect> = z.object({
+  id: z.boolean().optional(),
+  campaignId: z.boolean().optional(),
+  tierName: z.boolean().optional(),
+  invoiceType: z.boolean().optional(),
+  minOrderAmount: z.boolean().optional(),
+  maxOrderAmount: z.boolean().optional(),
+  discountType: z.boolean().optional(),
+  discountValue: z.boolean().optional(),
+  maxDiscountAmount: z.boolean().optional(),
+  createdAt: z.boolean().optional(),
+  deletedAt: z.boolean().optional(),
+  campaign: z.union([z.boolean(),z.lazy(() => PromotionCampaignArgsSchema)]).optional(),
 }).strict()
 
 // VOUCHER DETAIL
@@ -1357,6 +1565,7 @@ export const ProductIncludeSchema: z.ZodType<Prisma.ProductInclude> = z.object({
   colors: z.union([z.boolean(),z.lazy(() => ProductColorFindManyArgsSchema)]).optional(),
   reviews: z.union([z.boolean(),z.lazy(() => ReviewFindManyArgsSchema)]).optional(),
   voucherDetails: z.union([z.boolean(),z.lazy(() => VoucherDetailFindManyArgsSchema)]).optional(),
+  promotionDiscounts: z.union([z.boolean(),z.lazy(() => PromotionProductDiscountFindManyArgsSchema)]).optional(),
   favorites: z.union([z.boolean(),z.lazy(() => ProductFavoriteFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => ProductCountOutputTypeArgsSchema)]).optional(),
 }).strict();
@@ -1374,6 +1583,7 @@ export const ProductCountOutputTypeSelectSchema: z.ZodType<Prisma.ProductCountOu
   colors: z.boolean().optional(),
   reviews: z.boolean().optional(),
   voucherDetails: z.boolean().optional(),
+  promotionDiscounts: z.boolean().optional(),
   favorites: z.boolean().optional(),
 }).strict();
 
@@ -1393,6 +1603,7 @@ export const ProductSelectSchema: z.ZodType<Prisma.ProductSelect> = z.object({
   colors: z.union([z.boolean(),z.lazy(() => ProductColorFindManyArgsSchema)]).optional(),
   reviews: z.union([z.boolean(),z.lazy(() => ReviewFindManyArgsSchema)]).optional(),
   voucherDetails: z.union([z.boolean(),z.lazy(() => VoucherDetailFindManyArgsSchema)]).optional(),
+  promotionDiscounts: z.union([z.boolean(),z.lazy(() => PromotionProductDiscountFindManyArgsSchema)]).optional(),
   favorites: z.union([z.boolean(),z.lazy(() => ProductFavoriteFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => ProductCountOutputTypeArgsSchema)]).optional(),
 }).strict()
@@ -1491,6 +1702,7 @@ export const ProductVariantIncludeSchema: z.ZodType<Prisma.ProductVariantInclude
   productColor: z.union([z.boolean(),z.lazy(() => ProductColorArgsSchema)]).optional(),
   cartItems: z.union([z.boolean(),z.lazy(() => CartItemFindManyArgsSchema)]).optional(),
   orderDetails: z.union([z.boolean(),z.lazy(() => OrderDetailFindManyArgsSchema)]).optional(),
+  stockMovements: z.union([z.boolean(),z.lazy(() => StockMovementFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => ProductVariantCountOutputTypeArgsSchema)]).optional(),
 }).strict();
 
@@ -1506,6 +1718,7 @@ export const ProductVariantCountOutputTypeArgsSchema: z.ZodType<Prisma.ProductVa
 export const ProductVariantCountOutputTypeSelectSchema: z.ZodType<Prisma.ProductVariantCountOutputTypeSelect> = z.object({
   cartItems: z.boolean().optional(),
   orderDetails: z.boolean().optional(),
+  stockMovements: z.boolean().optional(),
 }).strict();
 
 export const ProductVariantSelectSchema: z.ZodType<Prisma.ProductVariantSelect> = z.object({
@@ -1520,7 +1733,35 @@ export const ProductVariantSelectSchema: z.ZodType<Prisma.ProductVariantSelect> 
   productColor: z.union([z.boolean(),z.lazy(() => ProductColorArgsSchema)]).optional(),
   cartItems: z.union([z.boolean(),z.lazy(() => CartItemFindManyArgsSchema)]).optional(),
   orderDetails: z.union([z.boolean(),z.lazy(() => OrderDetailFindManyArgsSchema)]).optional(),
+  stockMovements: z.union([z.boolean(),z.lazy(() => StockMovementFindManyArgsSchema)]).optional(),
   _count: z.union([z.boolean(),z.lazy(() => ProductVariantCountOutputTypeArgsSchema)]).optional(),
+}).strict()
+
+// STOCK MOVEMENT
+//------------------------------------------------------
+
+export const StockMovementIncludeSchema: z.ZodType<Prisma.StockMovementInclude> = z.object({
+  productVariant: z.union([z.boolean(),z.lazy(() => ProductVariantArgsSchema)]).optional(),
+}).strict();
+
+export const StockMovementArgsSchema: z.ZodType<Prisma.StockMovementDefaultArgs> = z.object({
+  select: z.lazy(() => StockMovementSelectSchema).optional(),
+  include: z.lazy(() => StockMovementIncludeSchema).optional(),
+}).strict();
+
+export const StockMovementSelectSchema: z.ZodType<Prisma.StockMovementSelect> = z.object({
+  id: z.boolean().optional(),
+  productVariantId: z.boolean().optional(),
+  type: z.boolean().optional(),
+  quantityChange: z.boolean().optional(),
+  previousStock: z.boolean().optional(),
+  newStock: z.boolean().optional(),
+  note: z.boolean().optional(),
+  referenceOrderId: z.boolean().optional(),
+  actorRole: z.boolean().optional(),
+  actorId: z.boolean().optional(),
+  createdAt: z.boolean().optional(),
+  productVariant: z.union([z.boolean(),z.lazy(() => ProductVariantArgsSchema)]).optional(),
 }).strict()
 
 // REVIEW
@@ -1649,9 +1890,13 @@ export const OrderSelectSchema: z.ZodType<Prisma.OrderSelect> = z.object({
   clientId: z.boolean().optional(),
   vendorId: z.boolean().optional(),
   subtotalAmount: z.boolean().optional(),
+  productPromoDiscount: z.boolean().optional(),
+  invoiceTierDiscount: z.boolean().optional(),
+  voucherDiscount: z.boolean().optional(),
   discountAmount: z.boolean().optional(),
   shippingFee: z.boolean().optional(),
   totalAmount: z.boolean().optional(),
+  appliedPromotionSummary: z.boolean().optional(),
   status: z.boolean().optional(),
   fulfillmentStatus: z.boolean().optional(),
   notes: z.boolean().optional(),
@@ -1854,6 +2099,7 @@ export const AdminWhereInputSchema: z.ZodType<Prisma.AdminWhereInput> = z.strict
   surveys: z.lazy(() => SurveyListRelationFilterSchema).optional(),
   notifications: z.lazy(() => NotificationListRelationFilterSchema).optional(),
   vouchers: z.lazy(() => VoucherListRelationFilterSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignListRelationFilterSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryListRelationFilterSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeListRelationFilterSchema).optional(),
 });
@@ -1873,6 +2119,7 @@ export const AdminOrderByWithRelationInputSchema: z.ZodType<Prisma.AdminOrderByW
   surveys: z.lazy(() => SurveyOrderByRelationAggregateInputSchema).optional(),
   notifications: z.lazy(() => NotificationOrderByRelationAggregateInputSchema).optional(),
   vouchers: z.lazy(() => VoucherOrderByRelationAggregateInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignOrderByRelationAggregateInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryOrderByRelationAggregateInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeOrderByRelationAggregateInputSchema).optional(),
 });
@@ -1907,6 +2154,7 @@ export const AdminWhereUniqueInputSchema: z.ZodType<Prisma.AdminWhereUniqueInput
   surveys: z.lazy(() => SurveyListRelationFilterSchema).optional(),
   notifications: z.lazy(() => NotificationListRelationFilterSchema).optional(),
   vouchers: z.lazy(() => VoucherListRelationFilterSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignListRelationFilterSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryListRelationFilterSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeListRelationFilterSchema).optional(),
 }));
@@ -3050,6 +3298,7 @@ export const VoucherWhereInputSchema: z.ZodType<Prisma.VoucherWhereInput> = z.st
   id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
   adminId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   vendorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  campaignId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   code: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
   name: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
   scope: z.union([ z.lazy(() => EnumVoucherScopeFilterSchema), z.lazy(() => VoucherScopeSchema) ]).optional(),
@@ -3068,6 +3317,7 @@ export const VoucherWhereInputSchema: z.ZodType<Prisma.VoucherWhereInput> = z.st
   deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
   admin: z.union([ z.lazy(() => AdminNullableScalarRelationFilterSchema), z.lazy(() => AdminWhereInputSchema) ]).optional().nullable(),
   vendor: z.union([ z.lazy(() => VendorNullableScalarRelationFilterSchema), z.lazy(() => VendorWhereInputSchema) ]).optional().nullable(),
+  campaign: z.union([ z.lazy(() => PromotionCampaignNullableScalarRelationFilterSchema), z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional().nullable(),
   details: z.lazy(() => VoucherDetailListRelationFilterSchema).optional(),
 });
 
@@ -3075,6 +3325,7 @@ export const VoucherOrderByWithRelationInputSchema: z.ZodType<Prisma.VoucherOrde
   id: z.lazy(() => SortOrderSchema).optional(),
   adminId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   vendorId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  campaignId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   code: z.lazy(() => SortOrderSchema).optional(),
   name: z.lazy(() => SortOrderSchema).optional(),
   scope: z.lazy(() => SortOrderSchema).optional(),
@@ -3093,6 +3344,7 @@ export const VoucherOrderByWithRelationInputSchema: z.ZodType<Prisma.VoucherOrde
   deletedAt: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   admin: z.lazy(() => AdminOrderByWithRelationInputSchema).optional(),
   vendor: z.lazy(() => VendorOrderByWithRelationInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignOrderByWithRelationInputSchema).optional(),
   details: z.lazy(() => VoucherDetailOrderByRelationAggregateInputSchema).optional(),
 });
 
@@ -3116,6 +3368,7 @@ export const VoucherWhereUniqueInputSchema: z.ZodType<Prisma.VoucherWhereUniqueI
   NOT: z.union([ z.lazy(() => VoucherWhereInputSchema), z.lazy(() => VoucherWhereInputSchema).array() ]).optional(),
   adminId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   vendorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  campaignId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   name: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
   scope: z.union([ z.lazy(() => EnumVoucherScopeFilterSchema), z.lazy(() => VoucherScopeSchema) ]).optional(),
   discountType: z.union([ z.lazy(() => EnumDiscountTypeFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
@@ -3133,6 +3386,7 @@ export const VoucherWhereUniqueInputSchema: z.ZodType<Prisma.VoucherWhereUniqueI
   deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
   admin: z.union([ z.lazy(() => AdminNullableScalarRelationFilterSchema), z.lazy(() => AdminWhereInputSchema) ]).optional().nullable(),
   vendor: z.union([ z.lazy(() => VendorNullableScalarRelationFilterSchema), z.lazy(() => VendorWhereInputSchema) ]).optional().nullable(),
+  campaign: z.union([ z.lazy(() => PromotionCampaignNullableScalarRelationFilterSchema), z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional().nullable(),
   details: z.lazy(() => VoucherDetailListRelationFilterSchema).optional(),
 }));
 
@@ -3140,6 +3394,7 @@ export const VoucherOrderByWithAggregationInputSchema: z.ZodType<Prisma.VoucherO
   id: z.lazy(() => SortOrderSchema).optional(),
   adminId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   vendorId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  campaignId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   code: z.lazy(() => SortOrderSchema).optional(),
   name: z.lazy(() => SortOrderSchema).optional(),
   scope: z.lazy(() => SortOrderSchema).optional(),
@@ -3170,6 +3425,7 @@ export const VoucherScalarWhereWithAggregatesInputSchema: z.ZodType<Prisma.Vouch
   id: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
   adminId: z.union([ z.lazy(() => UuidNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
   vendorId: z.union([ z.lazy(() => UuidNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  campaignId: z.union([ z.lazy(() => UuidNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
   code: z.union([ z.lazy(() => StringWithAggregatesFilterSchema), z.string() ]).optional(),
   name: z.union([ z.lazy(() => StringWithAggregatesFilterSchema), z.string() ]).optional(),
   scope: z.union([ z.lazy(() => EnumVoucherScopeWithAggregatesFilterSchema), z.lazy(() => VoucherScopeSchema) ]).optional(),
@@ -3185,6 +3441,307 @@ export const VoucherScalarWhereWithAggregatesInputSchema: z.ZodType<Prisma.Vouch
   status: z.union([ z.lazy(() => EnumVoucherStatusWithAggregatesFilterSchema), z.lazy(() => VoucherStatusSchema) ]).optional(),
   createdAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
   updatedAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableWithAggregatesFilterSchema), z.coerce.date() ]).optional().nullable(),
+});
+
+export const PromotionCampaignWhereInputSchema: z.ZodType<Prisma.PromotionCampaignWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionCampaignWhereInputSchema), z.lazy(() => PromotionCampaignWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionCampaignWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionCampaignWhereInputSchema), z.lazy(() => PromotionCampaignWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  code: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  name: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  description: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  year: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  season: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  startDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  endDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  status: z.union([ z.lazy(() => EnumPromotionStatusFilterSchema), z.lazy(() => PromotionStatusSchema) ]).optional(),
+  isActive: z.union([ z.lazy(() => BoolFilterSchema), z.boolean() ]).optional(),
+  adminId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  updatedAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+  admin: z.union([ z.lazy(() => AdminNullableScalarRelationFilterSchema), z.lazy(() => AdminWhereInputSchema) ]).optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountListRelationFilterSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierListRelationFilterSchema).optional(),
+  vouchers: z.lazy(() => VoucherListRelationFilterSchema).optional(),
+});
+
+export const PromotionCampaignOrderByWithRelationInputSchema: z.ZodType<Prisma.PromotionCampaignOrderByWithRelationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  code: z.lazy(() => SortOrderSchema).optional(),
+  name: z.lazy(() => SortOrderSchema).optional(),
+  description: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  year: z.lazy(() => SortOrderSchema).optional(),
+  season: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  startDate: z.lazy(() => SortOrderSchema).optional(),
+  endDate: z.lazy(() => SortOrderSchema).optional(),
+  status: z.lazy(() => SortOrderSchema).optional(),
+  isActive: z.lazy(() => SortOrderSchema).optional(),
+  adminId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  updatedAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  admin: z.lazy(() => AdminOrderByWithRelationInputSchema).optional(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountOrderByRelationAggregateInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierOrderByRelationAggregateInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherOrderByRelationAggregateInputSchema).optional(),
+});
+
+export const PromotionCampaignWhereUniqueInputSchema: z.ZodType<Prisma.PromotionCampaignWhereUniqueInput> = z.union([
+  z.object({
+    id: z.uuid(),
+    code: z.string(),
+  }),
+  z.object({
+    id: z.uuid(),
+  }),
+  z.object({
+    code: z.string(),
+  }),
+])
+.and(z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string().optional(),
+  AND: z.union([ z.lazy(() => PromotionCampaignWhereInputSchema), z.lazy(() => PromotionCampaignWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionCampaignWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionCampaignWhereInputSchema), z.lazy(() => PromotionCampaignWhereInputSchema).array() ]).optional(),
+  name: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  description: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  year: z.union([ z.lazy(() => IntFilterSchema), z.number().int() ]).optional(),
+  season: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  startDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  endDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  status: z.union([ z.lazy(() => EnumPromotionStatusFilterSchema), z.lazy(() => PromotionStatusSchema) ]).optional(),
+  isActive: z.union([ z.lazy(() => BoolFilterSchema), z.boolean() ]).optional(),
+  adminId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  updatedAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+  admin: z.union([ z.lazy(() => AdminNullableScalarRelationFilterSchema), z.lazy(() => AdminWhereInputSchema) ]).optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountListRelationFilterSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierListRelationFilterSchema).optional(),
+  vouchers: z.lazy(() => VoucherListRelationFilterSchema).optional(),
+}));
+
+export const PromotionCampaignOrderByWithAggregationInputSchema: z.ZodType<Prisma.PromotionCampaignOrderByWithAggregationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  code: z.lazy(() => SortOrderSchema).optional(),
+  name: z.lazy(() => SortOrderSchema).optional(),
+  description: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  year: z.lazy(() => SortOrderSchema).optional(),
+  season: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  startDate: z.lazy(() => SortOrderSchema).optional(),
+  endDate: z.lazy(() => SortOrderSchema).optional(),
+  status: z.lazy(() => SortOrderSchema).optional(),
+  isActive: z.lazy(() => SortOrderSchema).optional(),
+  adminId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  updatedAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  _count: z.lazy(() => PromotionCampaignCountOrderByAggregateInputSchema).optional(),
+  _avg: z.lazy(() => PromotionCampaignAvgOrderByAggregateInputSchema).optional(),
+  _max: z.lazy(() => PromotionCampaignMaxOrderByAggregateInputSchema).optional(),
+  _min: z.lazy(() => PromotionCampaignMinOrderByAggregateInputSchema).optional(),
+  _sum: z.lazy(() => PromotionCampaignSumOrderByAggregateInputSchema).optional(),
+});
+
+export const PromotionCampaignScalarWhereWithAggregatesInputSchema: z.ZodType<Prisma.PromotionCampaignScalarWhereWithAggregatesInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionCampaignScalarWhereWithAggregatesInputSchema), z.lazy(() => PromotionCampaignScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionCampaignScalarWhereWithAggregatesInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionCampaignScalarWhereWithAggregatesInputSchema), z.lazy(() => PromotionCampaignScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  code: z.union([ z.lazy(() => StringWithAggregatesFilterSchema), z.string() ]).optional(),
+  name: z.union([ z.lazy(() => StringWithAggregatesFilterSchema), z.string() ]).optional(),
+  description: z.union([ z.lazy(() => StringNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  year: z.union([ z.lazy(() => IntWithAggregatesFilterSchema), z.number() ]).optional(),
+  season: z.union([ z.lazy(() => StringNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  startDate: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
+  endDate: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
+  status: z.union([ z.lazy(() => EnumPromotionStatusWithAggregatesFilterSchema), z.lazy(() => PromotionStatusSchema) ]).optional(),
+  isActive: z.union([ z.lazy(() => BoolWithAggregatesFilterSchema), z.boolean() ]).optional(),
+  adminId: z.union([ z.lazy(() => UuidNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
+  updatedAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableWithAggregatesFilterSchema), z.coerce.date() ]).optional().nullable(),
+});
+
+export const PromotionProductDiscountWhereInputSchema: z.ZodType<Prisma.PromotionProductDiscountWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionProductDiscountWhereInputSchema), z.lazy(() => PromotionProductDiscountWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionProductDiscountWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionProductDiscountWhereInputSchema), z.lazy(() => PromotionProductDiscountWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  productId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+  campaign: z.union([ z.lazy(() => PromotionCampaignScalarRelationFilterSchema), z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional(),
+  product: z.union([ z.lazy(() => ProductScalarRelationFilterSchema), z.lazy(() => ProductWhereInputSchema) ]).optional(),
+});
+
+export const PromotionProductDiscountOrderByWithRelationInputSchema: z.ZodType<Prisma.PromotionProductDiscountOrderByWithRelationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  productId: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  campaign: z.lazy(() => PromotionCampaignOrderByWithRelationInputSchema).optional(),
+  product: z.lazy(() => ProductOrderByWithRelationInputSchema).optional(),
+});
+
+export const PromotionProductDiscountWhereUniqueInputSchema: z.ZodType<Prisma.PromotionProductDiscountWhereUniqueInput> = z.union([
+  z.object({
+    id: z.uuid(),
+    campaignId_productId: z.lazy(() => PromotionProductDiscountCampaignIdProductIdCompoundUniqueInputSchema),
+  }),
+  z.object({
+    id: z.uuid(),
+  }),
+  z.object({
+    campaignId_productId: z.lazy(() => PromotionProductDiscountCampaignIdProductIdCompoundUniqueInputSchema),
+  }),
+])
+.and(z.strictObject({
+  id: z.uuid().optional(),
+  campaignId_productId: z.lazy(() => PromotionProductDiscountCampaignIdProductIdCompoundUniqueInputSchema).optional(),
+  AND: z.union([ z.lazy(() => PromotionProductDiscountWhereInputSchema), z.lazy(() => PromotionProductDiscountWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionProductDiscountWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionProductDiscountWhereInputSchema), z.lazy(() => PromotionProductDiscountWhereInputSchema).array() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  productId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+  campaign: z.union([ z.lazy(() => PromotionCampaignScalarRelationFilterSchema), z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional(),
+  product: z.union([ z.lazy(() => ProductScalarRelationFilterSchema), z.lazy(() => ProductWhereInputSchema) ]).optional(),
+}));
+
+export const PromotionProductDiscountOrderByWithAggregationInputSchema: z.ZodType<Prisma.PromotionProductDiscountOrderByWithAggregationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  productId: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  _count: z.lazy(() => PromotionProductDiscountCountOrderByAggregateInputSchema).optional(),
+  _avg: z.lazy(() => PromotionProductDiscountAvgOrderByAggregateInputSchema).optional(),
+  _max: z.lazy(() => PromotionProductDiscountMaxOrderByAggregateInputSchema).optional(),
+  _min: z.lazy(() => PromotionProductDiscountMinOrderByAggregateInputSchema).optional(),
+  _sum: z.lazy(() => PromotionProductDiscountSumOrderByAggregateInputSchema).optional(),
+});
+
+export const PromotionProductDiscountScalarWhereWithAggregatesInputSchema: z.ZodType<Prisma.PromotionProductDiscountScalarWhereWithAggregatesInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereWithAggregatesInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionProductDiscountScalarWhereWithAggregatesInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereWithAggregatesInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  productId: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeWithAggregatesFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableWithAggregatesFilterSchema), z.coerce.date() ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierWhereInputSchema: z.ZodType<Prisma.PromotionInvoiceTierWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionInvoiceTierWhereInputSchema), z.lazy(() => PromotionInvoiceTierWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionInvoiceTierWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionInvoiceTierWhereInputSchema), z.lazy(() => PromotionInvoiceTierWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  tierName: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  invoiceType: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  minOrderAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxOrderAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+  campaign: z.union([ z.lazy(() => PromotionCampaignScalarRelationFilterSchema), z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional(),
+});
+
+export const PromotionInvoiceTierOrderByWithRelationInputSchema: z.ZodType<Prisma.PromotionInvoiceTierOrderByWithRelationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  tierName: z.lazy(() => SortOrderSchema).optional(),
+  invoiceType: z.lazy(() => SortOrderSchema).optional(),
+  minOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  maxOrderAmount: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  campaign: z.lazy(() => PromotionCampaignOrderByWithRelationInputSchema).optional(),
+});
+
+export const PromotionInvoiceTierWhereUniqueInputSchema: z.ZodType<Prisma.PromotionInvoiceTierWhereUniqueInput> = z.object({
+  id: z.uuid(),
+})
+.and(z.strictObject({
+  id: z.uuid().optional(),
+  AND: z.union([ z.lazy(() => PromotionInvoiceTierWhereInputSchema), z.lazy(() => PromotionInvoiceTierWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionInvoiceTierWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionInvoiceTierWhereInputSchema), z.lazy(() => PromotionInvoiceTierWhereInputSchema).array() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  tierName: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  invoiceType: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  minOrderAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxOrderAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+  campaign: z.union([ z.lazy(() => PromotionCampaignScalarRelationFilterSchema), z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional(),
+}));
+
+export const PromotionInvoiceTierOrderByWithAggregationInputSchema: z.ZodType<Prisma.PromotionInvoiceTierOrderByWithAggregationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  tierName: z.lazy(() => SortOrderSchema).optional(),
+  invoiceType: z.lazy(() => SortOrderSchema).optional(),
+  minOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  maxOrderAmount: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  _count: z.lazy(() => PromotionInvoiceTierCountOrderByAggregateInputSchema).optional(),
+  _avg: z.lazy(() => PromotionInvoiceTierAvgOrderByAggregateInputSchema).optional(),
+  _max: z.lazy(() => PromotionInvoiceTierMaxOrderByAggregateInputSchema).optional(),
+  _min: z.lazy(() => PromotionInvoiceTierMinOrderByAggregateInputSchema).optional(),
+  _sum: z.lazy(() => PromotionInvoiceTierSumOrderByAggregateInputSchema).optional(),
+});
+
+export const PromotionInvoiceTierScalarWhereWithAggregatesInputSchema: z.ZodType<Prisma.PromotionInvoiceTierScalarWhereWithAggregatesInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionInvoiceTierScalarWhereWithAggregatesInputSchema), z.lazy(() => PromotionInvoiceTierScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionInvoiceTierScalarWhereWithAggregatesInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionInvoiceTierScalarWhereWithAggregatesInputSchema), z.lazy(() => PromotionInvoiceTierScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  tierName: z.union([ z.lazy(() => StringWithAggregatesFilterSchema), z.string() ]).optional(),
+  invoiceType: z.union([ z.lazy(() => StringWithAggregatesFilterSchema), z.string() ]).optional(),
+  minOrderAmount: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxOrderAmount: z.union([ z.lazy(() => DecimalNullableWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeWithAggregatesFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
   deletedAt: z.union([ z.lazy(() => DateTimeNullableWithAggregatesFilterSchema), z.coerce.date() ]).optional().nullable(),
 });
 
@@ -3429,6 +3986,7 @@ export const ProductWhereInputSchema: z.ZodType<Prisma.ProductWhereInput> = z.st
   colors: z.lazy(() => ProductColorListRelationFilterSchema).optional(),
   reviews: z.lazy(() => ReviewListRelationFilterSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailListRelationFilterSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountListRelationFilterSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteListRelationFilterSchema).optional(),
 });
 
@@ -3448,6 +4006,7 @@ export const ProductOrderByWithRelationInputSchema: z.ZodType<Prisma.ProductOrde
   colors: z.lazy(() => ProductColorOrderByRelationAggregateInputSchema).optional(),
   reviews: z.lazy(() => ReviewOrderByRelationAggregateInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailOrderByRelationAggregateInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountOrderByRelationAggregateInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteOrderByRelationAggregateInputSchema).optional(),
 });
 
@@ -3482,6 +4041,7 @@ export const ProductWhereUniqueInputSchema: z.ZodType<Prisma.ProductWhereUniqueI
   colors: z.lazy(() => ProductColorListRelationFilterSchema).optional(),
   reviews: z.lazy(() => ReviewListRelationFilterSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailListRelationFilterSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountListRelationFilterSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteListRelationFilterSchema).optional(),
 }));
 
@@ -3782,6 +4342,7 @@ export const ProductVariantWhereInputSchema: z.ZodType<Prisma.ProductVariantWher
   productColor: z.union([ z.lazy(() => ProductColorScalarRelationFilterSchema), z.lazy(() => ProductColorWhereInputSchema) ]).optional(),
   cartItems: z.lazy(() => CartItemListRelationFilterSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailListRelationFilterSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementListRelationFilterSchema).optional(),
 });
 
 export const ProductVariantOrderByWithRelationInputSchema: z.ZodType<Prisma.ProductVariantOrderByWithRelationInput> = z.strictObject({
@@ -3796,6 +4357,7 @@ export const ProductVariantOrderByWithRelationInputSchema: z.ZodType<Prisma.Prod
   productColor: z.lazy(() => ProductColorOrderByWithRelationInputSchema).optional(),
   cartItems: z.lazy(() => CartItemOrderByRelationAggregateInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailOrderByRelationAggregateInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementOrderByRelationAggregateInputSchema).optional(),
 });
 
 export const ProductVariantWhereUniqueInputSchema: z.ZodType<Prisma.ProductVariantWhereUniqueInput> = z.union([
@@ -3826,6 +4388,7 @@ export const ProductVariantWhereUniqueInputSchema: z.ZodType<Prisma.ProductVaria
   productColor: z.union([ z.lazy(() => ProductColorScalarRelationFilterSchema), z.lazy(() => ProductColorWhereInputSchema) ]).optional(),
   cartItems: z.lazy(() => CartItemListRelationFilterSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailListRelationFilterSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementListRelationFilterSchema).optional(),
 }));
 
 export const ProductVariantOrderByWithAggregationInputSchema: z.ZodType<Prisma.ProductVariantOrderByWithAggregationInput> = z.strictObject({
@@ -3856,6 +4419,96 @@ export const ProductVariantScalarWhereWithAggregatesInputSchema: z.ZodType<Prism
   createdAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
   updatedAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
   deletedAt: z.union([ z.lazy(() => DateTimeNullableWithAggregatesFilterSchema), z.coerce.date() ]).optional().nullable(),
+});
+
+export const StockMovementWhereInputSchema: z.ZodType<Prisma.StockMovementWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => StockMovementWhereInputSchema), z.lazy(() => StockMovementWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => StockMovementWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => StockMovementWhereInputSchema), z.lazy(() => StockMovementWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  productVariantId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  type: z.union([ z.lazy(() => EnumStockMovementTypeFilterSchema), z.lazy(() => StockMovementTypeSchema) ]).optional(),
+  quantityChange: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  previousStock: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  newStock: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  note: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  referenceOrderId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  actorRole: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  actorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  productVariant: z.union([ z.lazy(() => ProductVariantScalarRelationFilterSchema), z.lazy(() => ProductVariantWhereInputSchema) ]).optional(),
+});
+
+export const StockMovementOrderByWithRelationInputSchema: z.ZodType<Prisma.StockMovementOrderByWithRelationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  productVariantId: z.lazy(() => SortOrderSchema).optional(),
+  type: z.lazy(() => SortOrderSchema).optional(),
+  quantityChange: z.lazy(() => SortOrderSchema).optional(),
+  previousStock: z.lazy(() => SortOrderSchema).optional(),
+  newStock: z.lazy(() => SortOrderSchema).optional(),
+  note: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  referenceOrderId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  actorRole: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  actorId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  productVariant: z.lazy(() => ProductVariantOrderByWithRelationInputSchema).optional(),
+});
+
+export const StockMovementWhereUniqueInputSchema: z.ZodType<Prisma.StockMovementWhereUniqueInput> = z.object({
+  id: z.uuid(),
+})
+.and(z.strictObject({
+  id: z.uuid().optional(),
+  AND: z.union([ z.lazy(() => StockMovementWhereInputSchema), z.lazy(() => StockMovementWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => StockMovementWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => StockMovementWhereInputSchema), z.lazy(() => StockMovementWhereInputSchema).array() ]).optional(),
+  productVariantId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  type: z.union([ z.lazy(() => EnumStockMovementTypeFilterSchema), z.lazy(() => StockMovementTypeSchema) ]).optional(),
+  quantityChange: z.union([ z.lazy(() => IntFilterSchema), z.number().int() ]).optional(),
+  previousStock: z.union([ z.lazy(() => IntFilterSchema), z.number().int() ]).optional(),
+  newStock: z.union([ z.lazy(() => IntFilterSchema), z.number().int() ]).optional(),
+  note: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  referenceOrderId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  actorRole: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  actorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  productVariant: z.union([ z.lazy(() => ProductVariantScalarRelationFilterSchema), z.lazy(() => ProductVariantWhereInputSchema) ]).optional(),
+}));
+
+export const StockMovementOrderByWithAggregationInputSchema: z.ZodType<Prisma.StockMovementOrderByWithAggregationInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  productVariantId: z.lazy(() => SortOrderSchema).optional(),
+  type: z.lazy(() => SortOrderSchema).optional(),
+  quantityChange: z.lazy(() => SortOrderSchema).optional(),
+  previousStock: z.lazy(() => SortOrderSchema).optional(),
+  newStock: z.lazy(() => SortOrderSchema).optional(),
+  note: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  referenceOrderId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  actorRole: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  actorId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  _count: z.lazy(() => StockMovementCountOrderByAggregateInputSchema).optional(),
+  _avg: z.lazy(() => StockMovementAvgOrderByAggregateInputSchema).optional(),
+  _max: z.lazy(() => StockMovementMaxOrderByAggregateInputSchema).optional(),
+  _min: z.lazy(() => StockMovementMinOrderByAggregateInputSchema).optional(),
+  _sum: z.lazy(() => StockMovementSumOrderByAggregateInputSchema).optional(),
+});
+
+export const StockMovementScalarWhereWithAggregatesInputSchema: z.ZodType<Prisma.StockMovementScalarWhereWithAggregatesInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => StockMovementScalarWhereWithAggregatesInputSchema), z.lazy(() => StockMovementScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  OR: z.lazy(() => StockMovementScalarWhereWithAggregatesInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => StockMovementScalarWhereWithAggregatesInputSchema), z.lazy(() => StockMovementScalarWhereWithAggregatesInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  productVariantId: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
+  type: z.union([ z.lazy(() => EnumStockMovementTypeWithAggregatesFilterSchema), z.lazy(() => StockMovementTypeSchema) ]).optional(),
+  quantityChange: z.union([ z.lazy(() => IntWithAggregatesFilterSchema), z.number() ]).optional(),
+  previousStock: z.union([ z.lazy(() => IntWithAggregatesFilterSchema), z.number() ]).optional(),
+  newStock: z.union([ z.lazy(() => IntWithAggregatesFilterSchema), z.number() ]).optional(),
+  note: z.union([ z.lazy(() => StringNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  referenceOrderId: z.union([ z.lazy(() => UuidNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  actorRole: z.union([ z.lazy(() => StringNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  actorId: z.union([ z.lazy(() => UuidNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeWithAggregatesFilterSchema), z.coerce.date() ]).optional(),
 });
 
 export const ReviewWhereInputSchema: z.ZodType<Prisma.ReviewWhereInput> = z.strictObject({
@@ -4111,9 +4764,13 @@ export const OrderWhereInputSchema: z.ZodType<Prisma.OrderWhereInput> = z.strict
   clientId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
   vendorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   subtotalAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  productPromoDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  invoiceTierDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  voucherDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   discountAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   shippingFee: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   totalAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  appliedPromotionSummary: z.lazy(() => JsonNullableFilterSchema).optional(),
   status: z.union([ z.lazy(() => EnumOrderStatusFilterSchema), z.lazy(() => OrderStatusSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => EnumVendorOrderStatusFilterSchema), z.lazy(() => VendorOrderStatusSchema) ]).optional(),
   notes: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
@@ -4143,9 +4800,13 @@ export const OrderOrderByWithRelationInputSchema: z.ZodType<Prisma.OrderOrderByW
   clientId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   subtotalAmount: z.lazy(() => SortOrderSchema).optional(),
+  productPromoDiscount: z.lazy(() => SortOrderSchema).optional(),
+  invoiceTierDiscount: z.lazy(() => SortOrderSchema).optional(),
+  voucherDiscount: z.lazy(() => SortOrderSchema).optional(),
   discountAmount: z.lazy(() => SortOrderSchema).optional(),
   shippingFee: z.lazy(() => SortOrderSchema).optional(),
   totalAmount: z.lazy(() => SortOrderSchema).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   status: z.lazy(() => SortOrderSchema).optional(),
   fulfillmentStatus: z.lazy(() => SortOrderSchema).optional(),
   notes: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
@@ -4190,9 +4851,13 @@ export const OrderWhereUniqueInputSchema: z.ZodType<Prisma.OrderWhereUniqueInput
   clientId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
   vendorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   subtotalAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  productPromoDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  invoiceTierDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  voucherDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   discountAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   shippingFee: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   totalAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  appliedPromotionSummary: z.lazy(() => JsonNullableFilterSchema).optional(),
   status: z.union([ z.lazy(() => EnumOrderStatusFilterSchema), z.lazy(() => OrderStatusSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => EnumVendorOrderStatusFilterSchema), z.lazy(() => VendorOrderStatusSchema) ]).optional(),
   notes: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
@@ -4222,9 +4887,13 @@ export const OrderOrderByWithAggregationInputSchema: z.ZodType<Prisma.OrderOrder
   clientId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   subtotalAmount: z.lazy(() => SortOrderSchema).optional(),
+  productPromoDiscount: z.lazy(() => SortOrderSchema).optional(),
+  invoiceTierDiscount: z.lazy(() => SortOrderSchema).optional(),
+  voucherDiscount: z.lazy(() => SortOrderSchema).optional(),
   discountAmount: z.lazy(() => SortOrderSchema).optional(),
   shippingFee: z.lazy(() => SortOrderSchema).optional(),
   totalAmount: z.lazy(() => SortOrderSchema).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
   status: z.lazy(() => SortOrderSchema).optional(),
   fulfillmentStatus: z.lazy(() => SortOrderSchema).optional(),
   notes: z.union([ z.lazy(() => SortOrderSchema), z.lazy(() => SortOrderInputSchema) ]).optional(),
@@ -4253,9 +4922,13 @@ export const OrderScalarWhereWithAggregatesInputSchema: z.ZodType<Prisma.OrderSc
   clientId: z.union([ z.lazy(() => UuidWithAggregatesFilterSchema), z.string() ]).optional(),
   vendorId: z.union([ z.lazy(() => UuidNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
   subtotalAmount: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  productPromoDiscount: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  invoiceTierDiscount: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  voucherDiscount: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   discountAmount: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   shippingFee: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   totalAmount: z.union([ z.lazy(() => DecimalWithAggregatesFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  appliedPromotionSummary: z.lazy(() => JsonNullableWithAggregatesFilterSchema).optional(),
   status: z.union([ z.lazy(() => EnumOrderStatusWithAggregatesFilterSchema), z.lazy(() => OrderStatusSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => EnumVendorOrderStatusWithAggregatesFilterSchema), z.lazy(() => VendorOrderStatusSchema) ]).optional(),
   notes: z.union([ z.lazy(() => StringNullableWithAggregatesFilterSchema), z.string() ]).optional().nullable(),
@@ -4755,6 +5428,7 @@ export const AdminCreateInputSchema: z.ZodType<Prisma.AdminCreateInput> = z.stri
   surveys: z.lazy(() => SurveyCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -4774,6 +5448,7 @@ export const AdminUncheckedCreateInputSchema: z.ZodType<Prisma.AdminUncheckedCre
   surveys: z.lazy(() => SurveyUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -4793,6 +5468,7 @@ export const AdminUpdateInputSchema: z.ZodType<Prisma.AdminUpdateInput> = z.stri
   surveys: z.lazy(() => SurveyUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -4812,6 +5488,7 @@ export const AdminUncheckedUpdateInputSchema: z.ZodType<Prisma.AdminUncheckedUpd
   surveys: z.lazy(() => SurveyUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -6008,6 +6685,7 @@ export const VoucherCreateInputSchema: z.ZodType<Prisma.VoucherCreateInput> = z.
   deletedAt: z.coerce.date().optional().nullable(),
   admin: z.lazy(() => AdminCreateNestedOneWithoutVouchersInputSchema).optional(),
   vendor: z.lazy(() => VendorCreateNestedOneWithoutVouchersInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignCreateNestedOneWithoutVouchersInputSchema).optional(),
   details: z.lazy(() => VoucherDetailCreateNestedManyWithoutVoucherInputSchema).optional(),
 });
 
@@ -6015,6 +6693,7 @@ export const VoucherUncheckedCreateInputSchema: z.ZodType<Prisma.VoucherUnchecke
   id: z.uuid().optional(),
   adminId: z.string().optional().nullable(),
   vendorId: z.string().optional().nullable(),
+  campaignId: z.string().optional().nullable(),
   code: z.string(),
   name: z.string(),
   scope: z.lazy(() => VoucherScopeSchema),
@@ -6054,6 +6733,7 @@ export const VoucherUpdateInputSchema: z.ZodType<Prisma.VoucherUpdateInput> = z.
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   admin: z.lazy(() => AdminUpdateOneWithoutVouchersNestedInputSchema).optional(),
   vendor: z.lazy(() => VendorUpdateOneWithoutVouchersNestedInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignUpdateOneWithoutVouchersNestedInputSchema).optional(),
   details: z.lazy(() => VoucherDetailUpdateManyWithoutVoucherNestedInputSchema).optional(),
 });
 
@@ -6061,6 +6741,7 @@ export const VoucherUncheckedUpdateInputSchema: z.ZodType<Prisma.VoucherUnchecke
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaignId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -6084,6 +6765,7 @@ export const VoucherCreateManyInputSchema: z.ZodType<Prisma.VoucherCreateManyInp
   id: z.uuid().optional(),
   adminId: z.string().optional().nullable(),
   vendorId: z.string().optional().nullable(),
+  campaignId: z.string().optional().nullable(),
   code: z.string(),
   name: z.string(),
   scope: z.lazy(() => VoucherScopeSchema),
@@ -6126,6 +6808,7 @@ export const VoucherUncheckedUpdateManyInputSchema: z.ZodType<Prisma.VoucherUnch
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaignId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -6141,6 +6824,308 @@ export const VoucherUncheckedUpdateManyInputSchema: z.ZodType<Prisma.VoucherUnch
   status: z.union([ z.lazy(() => VoucherStatusSchema), z.lazy(() => EnumVoucherStatusFieldUpdateOperationsInputSchema) ]).optional(),
   createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionCampaignCreateInputSchema: z.ZodType<Prisma.PromotionCampaignCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  admin: z.lazy(() => AdminCreateNestedOneWithoutPromotionCampaignsInputSchema).optional(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutCampaignInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedCreateInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  adminId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignUpdateInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  admin: z.lazy(() => AdminUpdateOneWithoutPromotionCampaignsNestedInputSchema).optional(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedUpdateInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignCreateManyInputSchema: z.ZodType<Prisma.PromotionCampaignCreateManyInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  adminId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionCampaignUpdateManyMutationInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateManyMutationInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionCampaignUncheckedUpdateManyInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateManyInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionProductDiscountCreateInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  campaign: z.lazy(() => PromotionCampaignCreateNestedOneWithoutProductDiscountsInputSchema),
+  product: z.lazy(() => ProductCreateNestedOneWithoutPromotionDiscountsInputSchema),
+});
+
+export const PromotionProductDiscountUncheckedCreateInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  campaignId: z.string(),
+  productId: z.string(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionProductDiscountUpdateInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaign: z.lazy(() => PromotionCampaignUpdateOneRequiredWithoutProductDiscountsNestedInputSchema).optional(),
+  product: z.lazy(() => ProductUpdateOneRequiredWithoutPromotionDiscountsNestedInputSchema).optional(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  campaignId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  productId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionProductDiscountCreateManyInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateManyInput> = z.strictObject({
+  id: z.uuid().optional(),
+  campaignId: z.string(),
+  productId: z.string(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionProductDiscountUpdateManyMutationInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateManyMutationInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateManyInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateManyInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  campaignId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  productId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierCreateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  tierName: z.string(),
+  invoiceType: z.string().optional(),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  campaign: z.lazy(() => PromotionCampaignCreateNestedOneWithoutInvoiceTiersInputSchema),
+});
+
+export const PromotionInvoiceTierUncheckedCreateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  campaignId: z.string(),
+  tierName: z.string(),
+  invoiceType: z.string().optional(),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionInvoiceTierUpdateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  tierName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceType: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaign: z.lazy(() => PromotionCampaignUpdateOneRequiredWithoutInvoiceTiersNestedInputSchema).optional(),
+});
+
+export const PromotionInvoiceTierUncheckedUpdateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  campaignId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  tierName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceType: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierCreateManyInputSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateManyInput> = z.strictObject({
+  id: z.uuid().optional(),
+  campaignId: z.string(),
+  tierName: z.string(),
+  invoiceType: z.string().optional(),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionInvoiceTierUpdateManyMutationInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateManyMutationInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  tierName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceType: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierUncheckedUpdateManyInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedUpdateManyInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  campaignId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  tierName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceType: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
 });
 
@@ -6306,6 +7291,7 @@ export const ProductCreateInputSchema: z.ZodType<Prisma.ProductCreateInput> = z.
   colors: z.lazy(() => ProductColorCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -6323,6 +7309,7 @@ export const ProductUncheckedCreateInputSchema: z.ZodType<Prisma.ProductUnchecke
   colors: z.lazy(() => ProductColorUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -6340,6 +7327,7 @@ export const ProductUpdateInputSchema: z.ZodType<Prisma.ProductUpdateInput> = z.
   colors: z.lazy(() => ProductColorUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -6357,6 +7345,7 @@ export const ProductUncheckedUpdateInputSchema: z.ZodType<Prisma.ProductUnchecke
   colors: z.lazy(() => ProductColorUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -6646,6 +7635,7 @@ export const ProductVariantCreateInputSchema: z.ZodType<Prisma.ProductVariantCre
   productColor: z.lazy(() => ProductColorCreateNestedOneWithoutVariantsInputSchema),
   cartItems: z.lazy(() => CartItemCreateNestedManyWithoutProductVariantInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedCreateInputSchema: z.ZodType<Prisma.ProductVariantUncheckedCreateInput> = z.strictObject({
@@ -6659,6 +7649,7 @@ export const ProductVariantUncheckedCreateInputSchema: z.ZodType<Prisma.ProductV
   deletedAt: z.coerce.date().optional().nullable(),
   cartItems: z.lazy(() => CartItemUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantUpdateInputSchema: z.ZodType<Prisma.ProductVariantUpdateInput> = z.strictObject({
@@ -6672,6 +7663,7 @@ export const ProductVariantUpdateInputSchema: z.ZodType<Prisma.ProductVariantUpd
   productColor: z.lazy(() => ProductColorUpdateOneRequiredWithoutVariantsNestedInputSchema).optional(),
   cartItems: z.lazy(() => CartItemUpdateManyWithoutProductVariantNestedInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedUpdateInputSchema: z.ZodType<Prisma.ProductVariantUncheckedUpdateInput> = z.strictObject({
@@ -6685,6 +7677,7 @@ export const ProductVariantUncheckedUpdateInputSchema: z.ZodType<Prisma.ProductV
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   cartItems: z.lazy(() => CartItemUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const ProductVariantCreateManyInputSchema: z.ZodType<Prisma.ProductVariantCreateManyInput> = z.strictObject({
@@ -6717,6 +7710,103 @@ export const ProductVariantUncheckedUpdateManyInputSchema: z.ZodType<Prisma.Prod
   createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const StockMovementCreateInputSchema: z.ZodType<Prisma.StockMovementCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  type: z.lazy(() => StockMovementTypeSchema),
+  quantityChange: z.number().int(),
+  previousStock: z.number().int(),
+  newStock: z.number().int(),
+  note: z.string().optional().nullable(),
+  referenceOrderId: z.string().optional().nullable(),
+  actorRole: z.string().optional().nullable(),
+  actorId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  productVariant: z.lazy(() => ProductVariantCreateNestedOneWithoutStockMovementsInputSchema),
+});
+
+export const StockMovementUncheckedCreateInputSchema: z.ZodType<Prisma.StockMovementUncheckedCreateInput> = z.strictObject({
+  id: z.uuid().optional(),
+  productVariantId: z.string(),
+  type: z.lazy(() => StockMovementTypeSchema),
+  quantityChange: z.number().int(),
+  previousStock: z.number().int(),
+  newStock: z.number().int(),
+  note: z.string().optional().nullable(),
+  referenceOrderId: z.string().optional().nullable(),
+  actorRole: z.string().optional().nullable(),
+  actorId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+});
+
+export const StockMovementUpdateInputSchema: z.ZodType<Prisma.StockMovementUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  type: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => EnumStockMovementTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  quantityChange: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  previousStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  newStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  note: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  referenceOrderId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorRole: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  productVariant: z.lazy(() => ProductVariantUpdateOneRequiredWithoutStockMovementsNestedInputSchema).optional(),
+});
+
+export const StockMovementUncheckedUpdateInputSchema: z.ZodType<Prisma.StockMovementUncheckedUpdateInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  productVariantId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  type: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => EnumStockMovementTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  quantityChange: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  previousStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  newStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  note: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  referenceOrderId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorRole: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+});
+
+export const StockMovementCreateManyInputSchema: z.ZodType<Prisma.StockMovementCreateManyInput> = z.strictObject({
+  id: z.uuid().optional(),
+  productVariantId: z.string(),
+  type: z.lazy(() => StockMovementTypeSchema),
+  quantityChange: z.number().int(),
+  previousStock: z.number().int(),
+  newStock: z.number().int(),
+  note: z.string().optional().nullable(),
+  referenceOrderId: z.string().optional().nullable(),
+  actorRole: z.string().optional().nullable(),
+  actorId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+});
+
+export const StockMovementUpdateManyMutationInputSchema: z.ZodType<Prisma.StockMovementUpdateManyMutationInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  type: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => EnumStockMovementTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  quantityChange: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  previousStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  newStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  note: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  referenceOrderId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorRole: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+});
+
+export const StockMovementUncheckedUpdateManyInputSchema: z.ZodType<Prisma.StockMovementUncheckedUpdateManyInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  productVariantId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  type: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => EnumStockMovementTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  quantityChange: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  previousStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  newStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  note: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  referenceOrderId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorRole: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
 });
 
 export const ReviewCreateInputSchema: z.ZodType<Prisma.ReviewCreateInput> = z.strictObject({
@@ -6925,9 +8015,13 @@ export const OrderCreateInputSchema: z.ZodType<Prisma.OrderCreateInput> = z.stri
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -6956,9 +8050,13 @@ export const OrderUncheckedCreateInputSchema: z.ZodType<Prisma.OrderUncheckedCre
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -6983,9 +8081,13 @@ export const OrderUpdateInputSchema: z.ZodType<Prisma.OrderUpdateInput> = z.stri
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -7014,9 +8116,13 @@ export const OrderUncheckedUpdateInputSchema: z.ZodType<Prisma.OrderUncheckedUpd
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -7043,9 +8149,13 @@ export const OrderCreateManyInputSchema: z.ZodType<Prisma.OrderCreateManyInput> 
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -7064,9 +8174,13 @@ export const OrderUpdateManyMutationInputSchema: z.ZodType<Prisma.OrderUpdateMan
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -7086,9 +8200,13 @@ export const OrderUncheckedUpdateManyInputSchema: z.ZodType<Prisma.OrderUnchecke
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -7643,6 +8761,12 @@ export const VoucherListRelationFilterSchema: z.ZodType<Prisma.VoucherListRelati
   none: z.lazy(() => VoucherWhereInputSchema).optional(),
 });
 
+export const PromotionCampaignListRelationFilterSchema: z.ZodType<Prisma.PromotionCampaignListRelationFilter> = z.strictObject({
+  every: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+  some: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+  none: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+});
+
 export const OrderStatusHistoryListRelationFilterSchema: z.ZodType<Prisma.OrderStatusHistoryListRelationFilter> = z.strictObject({
   every: z.lazy(() => OrderStatusHistoryWhereInputSchema).optional(),
   some: z.lazy(() => OrderStatusHistoryWhereInputSchema).optional(),
@@ -7669,6 +8793,10 @@ export const NotificationOrderByRelationAggregateInputSchema: z.ZodType<Prisma.N
 });
 
 export const VoucherOrderByRelationAggregateInputSchema: z.ZodType<Prisma.VoucherOrderByRelationAggregateInput> = z.strictObject({
+  _count: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionCampaignOrderByRelationAggregateInputSchema: z.ZodType<Prisma.PromotionCampaignOrderByRelationAggregateInput> = z.strictObject({
   _count: z.lazy(() => SortOrderSchema).optional(),
 });
 
@@ -8809,6 +9937,11 @@ export const EnumVoucherStatusFilterSchema: z.ZodType<Prisma.EnumVoucherStatusFi
   not: z.union([ z.lazy(() => VoucherStatusSchema), z.lazy(() => NestedEnumVoucherStatusFilterSchema) ]).optional(),
 });
 
+export const PromotionCampaignNullableScalarRelationFilterSchema: z.ZodType<Prisma.PromotionCampaignNullableScalarRelationFilter> = z.strictObject({
+  is: z.lazy(() => PromotionCampaignWhereInputSchema).optional().nullable(),
+  isNot: z.lazy(() => PromotionCampaignWhereInputSchema).optional().nullable(),
+});
+
 export const VoucherDetailListRelationFilterSchema: z.ZodType<Prisma.VoucherDetailListRelationFilter> = z.strictObject({
   every: z.lazy(() => VoucherDetailWhereInputSchema).optional(),
   some: z.lazy(() => VoucherDetailWhereInputSchema).optional(),
@@ -8823,6 +9956,7 @@ export const VoucherCountOrderByAggregateInputSchema: z.ZodType<Prisma.VoucherCo
   id: z.lazy(() => SortOrderSchema).optional(),
   adminId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
   code: z.lazy(() => SortOrderSchema).optional(),
   name: z.lazy(() => SortOrderSchema).optional(),
   scope: z.lazy(() => SortOrderSchema).optional(),
@@ -8854,6 +9988,7 @@ export const VoucherMaxOrderByAggregateInputSchema: z.ZodType<Prisma.VoucherMaxO
   id: z.lazy(() => SortOrderSchema).optional(),
   adminId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
   code: z.lazy(() => SortOrderSchema).optional(),
   name: z.lazy(() => SortOrderSchema).optional(),
   scope: z.lazy(() => SortOrderSchema).optional(),
@@ -8876,6 +10011,7 @@ export const VoucherMinOrderByAggregateInputSchema: z.ZodType<Prisma.VoucherMinO
   id: z.lazy(() => SortOrderSchema).optional(),
   adminId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
   code: z.lazy(() => SortOrderSchema).optional(),
   name: z.lazy(() => SortOrderSchema).optional(),
   scope: z.lazy(() => SortOrderSchema).optional(),
@@ -8947,6 +10083,216 @@ export const EnumVoucherStatusWithAggregatesFilterSchema: z.ZodType<Prisma.EnumV
   _count: z.lazy(() => NestedIntFilterSchema).optional(),
   _min: z.lazy(() => NestedEnumVoucherStatusFilterSchema).optional(),
   _max: z.lazy(() => NestedEnumVoucherStatusFilterSchema).optional(),
+});
+
+export const EnumPromotionStatusFilterSchema: z.ZodType<Prisma.EnumPromotionStatusFilter> = z.strictObject({
+  equals: z.lazy(() => PromotionStatusSchema).optional(),
+  in: z.lazy(() => PromotionStatusSchema).array().optional(),
+  notIn: z.lazy(() => PromotionStatusSchema).array().optional(),
+  not: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => NestedEnumPromotionStatusFilterSchema) ]).optional(),
+});
+
+export const PromotionProductDiscountListRelationFilterSchema: z.ZodType<Prisma.PromotionProductDiscountListRelationFilter> = z.strictObject({
+  every: z.lazy(() => PromotionProductDiscountWhereInputSchema).optional(),
+  some: z.lazy(() => PromotionProductDiscountWhereInputSchema).optional(),
+  none: z.lazy(() => PromotionProductDiscountWhereInputSchema).optional(),
+});
+
+export const PromotionInvoiceTierListRelationFilterSchema: z.ZodType<Prisma.PromotionInvoiceTierListRelationFilter> = z.strictObject({
+  every: z.lazy(() => PromotionInvoiceTierWhereInputSchema).optional(),
+  some: z.lazy(() => PromotionInvoiceTierWhereInputSchema).optional(),
+  none: z.lazy(() => PromotionInvoiceTierWhereInputSchema).optional(),
+});
+
+export const PromotionProductDiscountOrderByRelationAggregateInputSchema: z.ZodType<Prisma.PromotionProductDiscountOrderByRelationAggregateInput> = z.strictObject({
+  _count: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionInvoiceTierOrderByRelationAggregateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierOrderByRelationAggregateInput> = z.strictObject({
+  _count: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionCampaignCountOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionCampaignCountOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  code: z.lazy(() => SortOrderSchema).optional(),
+  name: z.lazy(() => SortOrderSchema).optional(),
+  description: z.lazy(() => SortOrderSchema).optional(),
+  year: z.lazy(() => SortOrderSchema).optional(),
+  season: z.lazy(() => SortOrderSchema).optional(),
+  startDate: z.lazy(() => SortOrderSchema).optional(),
+  endDate: z.lazy(() => SortOrderSchema).optional(),
+  status: z.lazy(() => SortOrderSchema).optional(),
+  isActive: z.lazy(() => SortOrderSchema).optional(),
+  adminId: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  updatedAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionCampaignAvgOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionCampaignAvgOrderByAggregateInput> = z.strictObject({
+  year: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionCampaignMaxOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionCampaignMaxOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  code: z.lazy(() => SortOrderSchema).optional(),
+  name: z.lazy(() => SortOrderSchema).optional(),
+  description: z.lazy(() => SortOrderSchema).optional(),
+  year: z.lazy(() => SortOrderSchema).optional(),
+  season: z.lazy(() => SortOrderSchema).optional(),
+  startDate: z.lazy(() => SortOrderSchema).optional(),
+  endDate: z.lazy(() => SortOrderSchema).optional(),
+  status: z.lazy(() => SortOrderSchema).optional(),
+  isActive: z.lazy(() => SortOrderSchema).optional(),
+  adminId: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  updatedAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionCampaignMinOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionCampaignMinOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  code: z.lazy(() => SortOrderSchema).optional(),
+  name: z.lazy(() => SortOrderSchema).optional(),
+  description: z.lazy(() => SortOrderSchema).optional(),
+  year: z.lazy(() => SortOrderSchema).optional(),
+  season: z.lazy(() => SortOrderSchema).optional(),
+  startDate: z.lazy(() => SortOrderSchema).optional(),
+  endDate: z.lazy(() => SortOrderSchema).optional(),
+  status: z.lazy(() => SortOrderSchema).optional(),
+  isActive: z.lazy(() => SortOrderSchema).optional(),
+  adminId: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  updatedAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionCampaignSumOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionCampaignSumOrderByAggregateInput> = z.strictObject({
+  year: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const EnumPromotionStatusWithAggregatesFilterSchema: z.ZodType<Prisma.EnumPromotionStatusWithAggregatesFilter> = z.strictObject({
+  equals: z.lazy(() => PromotionStatusSchema).optional(),
+  in: z.lazy(() => PromotionStatusSchema).array().optional(),
+  notIn: z.lazy(() => PromotionStatusSchema).array().optional(),
+  not: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => NestedEnumPromotionStatusWithAggregatesFilterSchema) ]).optional(),
+  _count: z.lazy(() => NestedIntFilterSchema).optional(),
+  _min: z.lazy(() => NestedEnumPromotionStatusFilterSchema).optional(),
+  _max: z.lazy(() => NestedEnumPromotionStatusFilterSchema).optional(),
+});
+
+export const PromotionCampaignScalarRelationFilterSchema: z.ZodType<Prisma.PromotionCampaignScalarRelationFilter> = z.strictObject({
+  is: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+  isNot: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+});
+
+export const ProductScalarRelationFilterSchema: z.ZodType<Prisma.ProductScalarRelationFilter> = z.strictObject({
+  is: z.lazy(() => ProductWhereInputSchema).optional(),
+  isNot: z.lazy(() => ProductWhereInputSchema).optional(),
+});
+
+export const PromotionProductDiscountCampaignIdProductIdCompoundUniqueInputSchema: z.ZodType<Prisma.PromotionProductDiscountCampaignIdProductIdCompoundUniqueInput> = z.strictObject({
+  campaignId: z.string(),
+  productId: z.string(),
+});
+
+export const PromotionProductDiscountCountOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionProductDiscountCountOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  productId: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionProductDiscountAvgOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionProductDiscountAvgOrderByAggregateInput> = z.strictObject({
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionProductDiscountMaxOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionProductDiscountMaxOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  productId: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionProductDiscountMinOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionProductDiscountMinOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  productId: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionProductDiscountSumOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionProductDiscountSumOrderByAggregateInput> = z.strictObject({
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionInvoiceTierCountOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierCountOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  tierName: z.lazy(() => SortOrderSchema).optional(),
+  invoiceType: z.lazy(() => SortOrderSchema).optional(),
+  minOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  maxOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionInvoiceTierAvgOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierAvgOrderByAggregateInput> = z.strictObject({
+  minOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  maxOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionInvoiceTierMaxOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierMaxOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  tierName: z.lazy(() => SortOrderSchema).optional(),
+  invoiceType: z.lazy(() => SortOrderSchema).optional(),
+  minOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  maxOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionInvoiceTierMinOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierMinOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  campaignId: z.lazy(() => SortOrderSchema).optional(),
+  tierName: z.lazy(() => SortOrderSchema).optional(),
+  invoiceType: z.lazy(() => SortOrderSchema).optional(),
+  minOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  maxOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  discountType: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+  deletedAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const PromotionInvoiceTierSumOrderByAggregateInputSchema: z.ZodType<Prisma.PromotionInvoiceTierSumOrderByAggregateInput> = z.strictObject({
+  minOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  maxOrderAmount: z.lazy(() => SortOrderSchema).optional(),
+  discountValue: z.lazy(() => SortOrderSchema).optional(),
+  maxDiscountAmount: z.lazy(() => SortOrderSchema).optional(),
 });
 
 export const VoucherScalarRelationFilterSchema: z.ZodType<Prisma.VoucherScalarRelationFilter> = z.strictObject({
@@ -9120,11 +10466,6 @@ export const EnumProductStatusWithAggregatesFilterSchema: z.ZodType<Prisma.EnumP
   _max: z.lazy(() => NestedEnumProductStatusFilterSchema).optional(),
 });
 
-export const ProductScalarRelationFilterSchema: z.ZodType<Prisma.ProductScalarRelationFilter> = z.strictObject({
-  is: z.lazy(() => ProductWhereInputSchema).optional(),
-  isNot: z.lazy(() => ProductWhereInputSchema).optional(),
-});
-
 export const ProductFavoriteClientIdProductIdCompoundUniqueInputSchema: z.ZodType<Prisma.ProductFavoriteClientIdProductIdCompoundUniqueInput> = z.strictObject({
   clientId: z.string(),
   productId: z.string(),
@@ -9270,11 +10611,21 @@ export const OrderDetailListRelationFilterSchema: z.ZodType<Prisma.OrderDetailLi
   none: z.lazy(() => OrderDetailWhereInputSchema).optional(),
 });
 
+export const StockMovementListRelationFilterSchema: z.ZodType<Prisma.StockMovementListRelationFilter> = z.strictObject({
+  every: z.lazy(() => StockMovementWhereInputSchema).optional(),
+  some: z.lazy(() => StockMovementWhereInputSchema).optional(),
+  none: z.lazy(() => StockMovementWhereInputSchema).optional(),
+});
+
 export const CartItemOrderByRelationAggregateInputSchema: z.ZodType<Prisma.CartItemOrderByRelationAggregateInput> = z.strictObject({
   _count: z.lazy(() => SortOrderSchema).optional(),
 });
 
 export const OrderDetailOrderByRelationAggregateInputSchema: z.ZodType<Prisma.OrderDetailOrderByRelationAggregateInput> = z.strictObject({
+  _count: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const StockMovementOrderByRelationAggregateInputSchema: z.ZodType<Prisma.StockMovementOrderByRelationAggregateInput> = z.strictObject({
   _count: z.lazy(() => SortOrderSchema).optional(),
 });
 
@@ -9324,6 +10675,82 @@ export const ProductVariantMinOrderByAggregateInputSchema: z.ZodType<Prisma.Prod
 export const ProductVariantSumOrderByAggregateInputSchema: z.ZodType<Prisma.ProductVariantSumOrderByAggregateInput> = z.strictObject({
   stock: z.lazy(() => SortOrderSchema).optional(),
   price: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const EnumStockMovementTypeFilterSchema: z.ZodType<Prisma.EnumStockMovementTypeFilter> = z.strictObject({
+  equals: z.lazy(() => StockMovementTypeSchema).optional(),
+  in: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  notIn: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  not: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => NestedEnumStockMovementTypeFilterSchema) ]).optional(),
+});
+
+export const ProductVariantScalarRelationFilterSchema: z.ZodType<Prisma.ProductVariantScalarRelationFilter> = z.strictObject({
+  is: z.lazy(() => ProductVariantWhereInputSchema).optional(),
+  isNot: z.lazy(() => ProductVariantWhereInputSchema).optional(),
+});
+
+export const StockMovementCountOrderByAggregateInputSchema: z.ZodType<Prisma.StockMovementCountOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  productVariantId: z.lazy(() => SortOrderSchema).optional(),
+  type: z.lazy(() => SortOrderSchema).optional(),
+  quantityChange: z.lazy(() => SortOrderSchema).optional(),
+  previousStock: z.lazy(() => SortOrderSchema).optional(),
+  newStock: z.lazy(() => SortOrderSchema).optional(),
+  note: z.lazy(() => SortOrderSchema).optional(),
+  referenceOrderId: z.lazy(() => SortOrderSchema).optional(),
+  actorRole: z.lazy(() => SortOrderSchema).optional(),
+  actorId: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const StockMovementAvgOrderByAggregateInputSchema: z.ZodType<Prisma.StockMovementAvgOrderByAggregateInput> = z.strictObject({
+  quantityChange: z.lazy(() => SortOrderSchema).optional(),
+  previousStock: z.lazy(() => SortOrderSchema).optional(),
+  newStock: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const StockMovementMaxOrderByAggregateInputSchema: z.ZodType<Prisma.StockMovementMaxOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  productVariantId: z.lazy(() => SortOrderSchema).optional(),
+  type: z.lazy(() => SortOrderSchema).optional(),
+  quantityChange: z.lazy(() => SortOrderSchema).optional(),
+  previousStock: z.lazy(() => SortOrderSchema).optional(),
+  newStock: z.lazy(() => SortOrderSchema).optional(),
+  note: z.lazy(() => SortOrderSchema).optional(),
+  referenceOrderId: z.lazy(() => SortOrderSchema).optional(),
+  actorRole: z.lazy(() => SortOrderSchema).optional(),
+  actorId: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const StockMovementMinOrderByAggregateInputSchema: z.ZodType<Prisma.StockMovementMinOrderByAggregateInput> = z.strictObject({
+  id: z.lazy(() => SortOrderSchema).optional(),
+  productVariantId: z.lazy(() => SortOrderSchema).optional(),
+  type: z.lazy(() => SortOrderSchema).optional(),
+  quantityChange: z.lazy(() => SortOrderSchema).optional(),
+  previousStock: z.lazy(() => SortOrderSchema).optional(),
+  newStock: z.lazy(() => SortOrderSchema).optional(),
+  note: z.lazy(() => SortOrderSchema).optional(),
+  referenceOrderId: z.lazy(() => SortOrderSchema).optional(),
+  actorRole: z.lazy(() => SortOrderSchema).optional(),
+  actorId: z.lazy(() => SortOrderSchema).optional(),
+  createdAt: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const StockMovementSumOrderByAggregateInputSchema: z.ZodType<Prisma.StockMovementSumOrderByAggregateInput> = z.strictObject({
+  quantityChange: z.lazy(() => SortOrderSchema).optional(),
+  previousStock: z.lazy(() => SortOrderSchema).optional(),
+  newStock: z.lazy(() => SortOrderSchema).optional(),
+});
+
+export const EnumStockMovementTypeWithAggregatesFilterSchema: z.ZodType<Prisma.EnumStockMovementTypeWithAggregatesFilter> = z.strictObject({
+  equals: z.lazy(() => StockMovementTypeSchema).optional(),
+  in: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  notIn: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  not: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => NestedEnumStockMovementTypeWithAggregatesFilterSchema) ]).optional(),
+  _count: z.lazy(() => NestedIntFilterSchema).optional(),
+  _min: z.lazy(() => NestedEnumStockMovementTypeFilterSchema).optional(),
+  _max: z.lazy(() => NestedEnumStockMovementTypeFilterSchema).optional(),
 });
 
 export const OrderDetailScalarRelationFilterSchema: z.ZodType<Prisma.OrderDetailScalarRelationFilter> = z.strictObject({
@@ -9394,11 +10821,6 @@ export const CartMinOrderByAggregateInputSchema: z.ZodType<Prisma.CartMinOrderBy
   clientId: z.lazy(() => SortOrderSchema).optional(),
   createdAt: z.lazy(() => SortOrderSchema).optional(),
   updatedAt: z.lazy(() => SortOrderSchema).optional(),
-});
-
-export const ProductVariantScalarRelationFilterSchema: z.ZodType<Prisma.ProductVariantScalarRelationFilter> = z.strictObject({
-  is: z.lazy(() => ProductVariantWhereInputSchema).optional(),
-  isNot: z.lazy(() => ProductVariantWhereInputSchema).optional(),
 });
 
 export const CartScalarRelationFilterSchema: z.ZodType<Prisma.CartScalarRelationFilter> = z.strictObject({
@@ -9475,9 +10897,13 @@ export const OrderCountOrderByAggregateInputSchema: z.ZodType<Prisma.OrderCountO
   clientId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.lazy(() => SortOrderSchema).optional(),
   subtotalAmount: z.lazy(() => SortOrderSchema).optional(),
+  productPromoDiscount: z.lazy(() => SortOrderSchema).optional(),
+  invoiceTierDiscount: z.lazy(() => SortOrderSchema).optional(),
+  voucherDiscount: z.lazy(() => SortOrderSchema).optional(),
   discountAmount: z.lazy(() => SortOrderSchema).optional(),
   shippingFee: z.lazy(() => SortOrderSchema).optional(),
   totalAmount: z.lazy(() => SortOrderSchema).optional(),
+  appliedPromotionSummary: z.lazy(() => SortOrderSchema).optional(),
   status: z.lazy(() => SortOrderSchema).optional(),
   fulfillmentStatus: z.lazy(() => SortOrderSchema).optional(),
   notes: z.lazy(() => SortOrderSchema).optional(),
@@ -9493,6 +10919,9 @@ export const OrderCountOrderByAggregateInputSchema: z.ZodType<Prisma.OrderCountO
 
 export const OrderAvgOrderByAggregateInputSchema: z.ZodType<Prisma.OrderAvgOrderByAggregateInput> = z.strictObject({
   subtotalAmount: z.lazy(() => SortOrderSchema).optional(),
+  productPromoDiscount: z.lazy(() => SortOrderSchema).optional(),
+  invoiceTierDiscount: z.lazy(() => SortOrderSchema).optional(),
+  voucherDiscount: z.lazy(() => SortOrderSchema).optional(),
   discountAmount: z.lazy(() => SortOrderSchema).optional(),
   shippingFee: z.lazy(() => SortOrderSchema).optional(),
   totalAmount: z.lazy(() => SortOrderSchema).optional(),
@@ -9505,6 +10934,9 @@ export const OrderMaxOrderByAggregateInputSchema: z.ZodType<Prisma.OrderMaxOrder
   clientId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.lazy(() => SortOrderSchema).optional(),
   subtotalAmount: z.lazy(() => SortOrderSchema).optional(),
+  productPromoDiscount: z.lazy(() => SortOrderSchema).optional(),
+  invoiceTierDiscount: z.lazy(() => SortOrderSchema).optional(),
+  voucherDiscount: z.lazy(() => SortOrderSchema).optional(),
   discountAmount: z.lazy(() => SortOrderSchema).optional(),
   shippingFee: z.lazy(() => SortOrderSchema).optional(),
   totalAmount: z.lazy(() => SortOrderSchema).optional(),
@@ -9528,6 +10960,9 @@ export const OrderMinOrderByAggregateInputSchema: z.ZodType<Prisma.OrderMinOrder
   clientId: z.lazy(() => SortOrderSchema).optional(),
   vendorId: z.lazy(() => SortOrderSchema).optional(),
   subtotalAmount: z.lazy(() => SortOrderSchema).optional(),
+  productPromoDiscount: z.lazy(() => SortOrderSchema).optional(),
+  invoiceTierDiscount: z.lazy(() => SortOrderSchema).optional(),
+  voucherDiscount: z.lazy(() => SortOrderSchema).optional(),
   discountAmount: z.lazy(() => SortOrderSchema).optional(),
   shippingFee: z.lazy(() => SortOrderSchema).optional(),
   totalAmount: z.lazy(() => SortOrderSchema).optional(),
@@ -9546,6 +10981,9 @@ export const OrderMinOrderByAggregateInputSchema: z.ZodType<Prisma.OrderMinOrder
 
 export const OrderSumOrderByAggregateInputSchema: z.ZodType<Prisma.OrderSumOrderByAggregateInput> = z.strictObject({
   subtotalAmount: z.lazy(() => SortOrderSchema).optional(),
+  productPromoDiscount: z.lazy(() => SortOrderSchema).optional(),
+  invoiceTierDiscount: z.lazy(() => SortOrderSchema).optional(),
+  voucherDiscount: z.lazy(() => SortOrderSchema).optional(),
   discountAmount: z.lazy(() => SortOrderSchema).optional(),
   shippingFee: z.lazy(() => SortOrderSchema).optional(),
   totalAmount: z.lazy(() => SortOrderSchema).optional(),
@@ -9903,6 +11341,13 @@ export const VoucherCreateNestedManyWithoutAdminInputSchema: z.ZodType<Prisma.Vo
   connect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
 });
 
+export const PromotionCampaignCreateNestedManyWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignCreateNestedManyWithoutAdminInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema).array(), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionCampaignCreateManyAdminInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+});
+
 export const OrderStatusHistoryCreateNestedManyWithoutAdminInputSchema: z.ZodType<Prisma.OrderStatusHistoryCreateNestedManyWithoutAdminInput> = z.strictObject({
   create: z.union([ z.lazy(() => OrderStatusHistoryCreateWithoutAdminInputSchema), z.lazy(() => OrderStatusHistoryCreateWithoutAdminInputSchema).array(), z.lazy(() => OrderStatusHistoryUncheckedCreateWithoutAdminInputSchema), z.lazy(() => OrderStatusHistoryUncheckedCreateWithoutAdminInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => OrderStatusHistoryCreateOrConnectWithoutAdminInputSchema), z.lazy(() => OrderStatusHistoryCreateOrConnectWithoutAdminInputSchema).array() ]).optional(),
@@ -9936,6 +11381,13 @@ export const VoucherUncheckedCreateNestedManyWithoutAdminInputSchema: z.ZodType<
   connectOrCreate: z.union([ z.lazy(() => VoucherCreateOrConnectWithoutAdminInputSchema), z.lazy(() => VoucherCreateOrConnectWithoutAdminInputSchema).array() ]).optional(),
   createMany: z.lazy(() => VoucherCreateManyAdminInputEnvelopeSchema).optional(),
   connect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const PromotionCampaignUncheckedCreateNestedManyWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedCreateNestedManyWithoutAdminInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema).array(), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionCampaignCreateManyAdminInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
 });
 
 export const OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInputSchema: z.ZodType<Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInput> = z.strictObject({
@@ -10014,6 +11466,20 @@ export const VoucherUpdateManyWithoutAdminNestedInputSchema: z.ZodType<Prisma.Vo
   deleteMany: z.union([ z.lazy(() => VoucherScalarWhereInputSchema), z.lazy(() => VoucherScalarWhereInputSchema).array() ]).optional(),
 });
 
+export const PromotionCampaignUpdateManyWithoutAdminNestedInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateManyWithoutAdminNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema).array(), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionCampaignUpsertWithWhereUniqueWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUpsertWithWhereUniqueWithoutAdminInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionCampaignCreateManyAdminInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateWithWhereUniqueWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUpdateWithWhereUniqueWithoutAdminInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionCampaignUpdateManyWithWhereWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUpdateManyWithWhereWithoutAdminInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionCampaignScalarWhereInputSchema), z.lazy(() => PromotionCampaignScalarWhereInputSchema).array() ]).optional(),
+});
+
 export const OrderStatusHistoryUpdateManyWithoutAdminNestedInputSchema: z.ZodType<Prisma.OrderStatusHistoryUpdateManyWithoutAdminNestedInput> = z.strictObject({
   create: z.union([ z.lazy(() => OrderStatusHistoryCreateWithoutAdminInputSchema), z.lazy(() => OrderStatusHistoryCreateWithoutAdminInputSchema).array(), z.lazy(() => OrderStatusHistoryUncheckedCreateWithoutAdminInputSchema), z.lazy(() => OrderStatusHistoryUncheckedCreateWithoutAdminInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => OrderStatusHistoryCreateOrConnectWithoutAdminInputSchema), z.lazy(() => OrderStatusHistoryCreateOrConnectWithoutAdminInputSchema).array() ]).optional(),
@@ -10082,6 +11548,20 @@ export const VoucherUncheckedUpdateManyWithoutAdminNestedInputSchema: z.ZodType<
   update: z.union([ z.lazy(() => VoucherUpdateWithWhereUniqueWithoutAdminInputSchema), z.lazy(() => VoucherUpdateWithWhereUniqueWithoutAdminInputSchema).array() ]).optional(),
   updateMany: z.union([ z.lazy(() => VoucherUpdateManyWithWhereWithoutAdminInputSchema), z.lazy(() => VoucherUpdateManyWithWhereWithoutAdminInputSchema).array() ]).optional(),
   deleteMany: z.union([ z.lazy(() => VoucherScalarWhereInputSchema), z.lazy(() => VoucherScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema).array(), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema), z.lazy(() => PromotionCampaignCreateOrConnectWithoutAdminInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionCampaignUpsertWithWhereUniqueWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUpsertWithWhereUniqueWithoutAdminInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionCampaignCreateManyAdminInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionCampaignWhereUniqueInputSchema), z.lazy(() => PromotionCampaignWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateWithWhereUniqueWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUpdateWithWhereUniqueWithoutAdminInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionCampaignUpdateManyWithWhereWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUpdateManyWithWhereWithoutAdminInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionCampaignScalarWhereInputSchema), z.lazy(() => PromotionCampaignScalarWhereInputSchema).array() ]).optional(),
 });
 
 export const OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInputSchema: z.ZodType<Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInput> = z.strictObject({
@@ -11520,6 +13000,12 @@ export const VendorCreateNestedOneWithoutVouchersInputSchema: z.ZodType<Prisma.V
   connect: z.lazy(() => VendorWhereUniqueInputSchema).optional(),
 });
 
+export const PromotionCampaignCreateNestedOneWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignCreateNestedOneWithoutVouchersInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutVouchersInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => PromotionCampaignCreateOrConnectWithoutVouchersInputSchema).optional(),
+  connect: z.lazy(() => PromotionCampaignWhereUniqueInputSchema).optional(),
+});
+
 export const VoucherDetailCreateNestedManyWithoutVoucherInputSchema: z.ZodType<Prisma.VoucherDetailCreateNestedManyWithoutVoucherInput> = z.strictObject({
   create: z.union([ z.lazy(() => VoucherDetailCreateWithoutVoucherInputSchema), z.lazy(() => VoucherDetailCreateWithoutVoucherInputSchema).array(), z.lazy(() => VoucherDetailUncheckedCreateWithoutVoucherInputSchema), z.lazy(() => VoucherDetailUncheckedCreateWithoutVoucherInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => VoucherDetailCreateOrConnectWithoutVoucherInputSchema), z.lazy(() => VoucherDetailCreateOrConnectWithoutVoucherInputSchema).array() ]).optional(),
@@ -11574,6 +13060,16 @@ export const VendorUpdateOneWithoutVouchersNestedInputSchema: z.ZodType<Prisma.V
   update: z.union([ z.lazy(() => VendorUpdateToOneWithWhereWithoutVouchersInputSchema), z.lazy(() => VendorUpdateWithoutVouchersInputSchema), z.lazy(() => VendorUncheckedUpdateWithoutVouchersInputSchema) ]).optional(),
 });
 
+export const PromotionCampaignUpdateOneWithoutVouchersNestedInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateOneWithoutVouchersNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutVouchersInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => PromotionCampaignCreateOrConnectWithoutVouchersInputSchema).optional(),
+  upsert: z.lazy(() => PromotionCampaignUpsertWithoutVouchersInputSchema).optional(),
+  disconnect: z.union([ z.boolean(),z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional(),
+  delete: z.union([ z.boolean(),z.lazy(() => PromotionCampaignWhereInputSchema) ]).optional(),
+  connect: z.lazy(() => PromotionCampaignWhereUniqueInputSchema).optional(),
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateToOneWithWhereWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUpdateWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutVouchersInputSchema) ]).optional(),
+});
+
 export const VoucherDetailUpdateManyWithoutVoucherNestedInputSchema: z.ZodType<Prisma.VoucherDetailUpdateManyWithoutVoucherNestedInput> = z.strictObject({
   create: z.union([ z.lazy(() => VoucherDetailCreateWithoutVoucherInputSchema), z.lazy(() => VoucherDetailCreateWithoutVoucherInputSchema).array(), z.lazy(() => VoucherDetailUncheckedCreateWithoutVoucherInputSchema), z.lazy(() => VoucherDetailUncheckedCreateWithoutVoucherInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => VoucherDetailCreateOrConnectWithoutVoucherInputSchema), z.lazy(() => VoucherDetailCreateOrConnectWithoutVoucherInputSchema).array() ]).optional(),
@@ -11600,6 +13096,194 @@ export const VoucherDetailUncheckedUpdateManyWithoutVoucherNestedInputSchema: z.
   update: z.union([ z.lazy(() => VoucherDetailUpdateWithWhereUniqueWithoutVoucherInputSchema), z.lazy(() => VoucherDetailUpdateWithWhereUniqueWithoutVoucherInputSchema).array() ]).optional(),
   updateMany: z.union([ z.lazy(() => VoucherDetailUpdateManyWithWhereWithoutVoucherInputSchema), z.lazy(() => VoucherDetailUpdateManyWithWhereWithoutVoucherInputSchema).array() ]).optional(),
   deleteMany: z.union([ z.lazy(() => VoucherDetailScalarWhereInputSchema), z.lazy(() => VoucherDetailScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const AdminCreateNestedOneWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminCreateNestedOneWithoutPromotionCampaignsInput> = z.strictObject({
+  create: z.union([ z.lazy(() => AdminCreateWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUncheckedCreateWithoutPromotionCampaignsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => AdminCreateOrConnectWithoutPromotionCampaignsInputSchema).optional(),
+  connect: z.lazy(() => AdminWhereUniqueInputSchema).optional(),
+});
+
+export const PromotionProductDiscountCreateNestedManyWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateNestedManyWithoutCampaignInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyCampaignInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const PromotionInvoiceTierCreateNestedManyWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateNestedManyWithoutCampaignInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionInvoiceTierCreateManyCampaignInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const VoucherCreateNestedManyWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherCreateNestedManyWithoutCampaignInput> = z.strictObject({
+  create: z.union([ z.lazy(() => VoucherCreateWithoutCampaignInputSchema), z.lazy(() => VoucherCreateWithoutCampaignInputSchema).array(), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => VoucherCreateManyCampaignInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const PromotionProductDiscountUncheckedCreateNestedManyWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedCreateNestedManyWithoutCampaignInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyCampaignInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const PromotionInvoiceTierUncheckedCreateNestedManyWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedCreateNestedManyWithoutCampaignInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionInvoiceTierCreateManyCampaignInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const VoucherUncheckedCreateNestedManyWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUncheckedCreateNestedManyWithoutCampaignInput> = z.strictObject({
+  create: z.union([ z.lazy(() => VoucherCreateWithoutCampaignInputSchema), z.lazy(() => VoucherCreateWithoutCampaignInputSchema).array(), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => VoucherCreateManyCampaignInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const EnumPromotionStatusFieldUpdateOperationsInputSchema: z.ZodType<Prisma.EnumPromotionStatusFieldUpdateOperationsInput> = z.strictObject({
+  set: z.lazy(() => PromotionStatusSchema).optional(),
+});
+
+export const AdminUpdateOneWithoutPromotionCampaignsNestedInputSchema: z.ZodType<Prisma.AdminUpdateOneWithoutPromotionCampaignsNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => AdminCreateWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUncheckedCreateWithoutPromotionCampaignsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => AdminCreateOrConnectWithoutPromotionCampaignsInputSchema).optional(),
+  upsert: z.lazy(() => AdminUpsertWithoutPromotionCampaignsInputSchema).optional(),
+  disconnect: z.union([ z.boolean(),z.lazy(() => AdminWhereInputSchema) ]).optional(),
+  delete: z.union([ z.boolean(),z.lazy(() => AdminWhereInputSchema) ]).optional(),
+  connect: z.lazy(() => AdminWhereUniqueInputSchema).optional(),
+  update: z.union([ z.lazy(() => AdminUpdateToOneWithWhereWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUpdateWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUncheckedUpdateWithoutPromotionCampaignsInputSchema) ]).optional(),
+});
+
+export const PromotionProductDiscountUpdateManyWithoutCampaignNestedInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateManyWithoutCampaignNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyCampaignInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutCampaignInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const PromotionInvoiceTierUpdateManyWithoutCampaignNestedInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateManyWithoutCampaignNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionInvoiceTierUpsertWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUpsertWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionInvoiceTierCreateManyCampaignInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionInvoiceTierUpdateWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUpdateWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionInvoiceTierUpdateManyWithWhereWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUpdateManyWithWhereWithoutCampaignInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema), z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const VoucherUpdateManyWithoutCampaignNestedInputSchema: z.ZodType<Prisma.VoucherUpdateManyWithoutCampaignNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => VoucherCreateWithoutCampaignInputSchema), z.lazy(() => VoucherCreateWithoutCampaignInputSchema).array(), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => VoucherUpsertWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => VoucherUpsertWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => VoucherCreateManyCampaignInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => VoucherUpdateWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => VoucherUpdateWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => VoucherUpdateManyWithWhereWithoutCampaignInputSchema), z.lazy(() => VoucherUpdateManyWithWhereWithoutCampaignInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => VoucherScalarWhereInputSchema), z.lazy(() => VoucherScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateManyWithoutCampaignNestedInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateManyWithoutCampaignNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyCampaignInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutCampaignInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignNestedInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema).array(), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionInvoiceTierUpsertWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUpsertWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionInvoiceTierCreateManyCampaignInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema), z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionInvoiceTierUpdateWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUpdateWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionInvoiceTierUpdateManyWithWhereWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUpdateManyWithWhereWithoutCampaignInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema), z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const VoucherUncheckedUpdateManyWithoutCampaignNestedInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateManyWithoutCampaignNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => VoucherCreateWithoutCampaignInputSchema), z.lazy(() => VoucherCreateWithoutCampaignInputSchema).array(), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema), z.lazy(() => VoucherCreateOrConnectWithoutCampaignInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => VoucherUpsertWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => VoucherUpsertWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => VoucherCreateManyCampaignInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => VoucherWhereUniqueInputSchema), z.lazy(() => VoucherWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => VoucherUpdateWithWhereUniqueWithoutCampaignInputSchema), z.lazy(() => VoucherUpdateWithWhereUniqueWithoutCampaignInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => VoucherUpdateManyWithWhereWithoutCampaignInputSchema), z.lazy(() => VoucherUpdateManyWithWhereWithoutCampaignInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => VoucherScalarWhereInputSchema), z.lazy(() => VoucherScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const PromotionCampaignCreateNestedOneWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignCreateNestedOneWithoutProductDiscountsInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutProductDiscountsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => PromotionCampaignCreateOrConnectWithoutProductDiscountsInputSchema).optional(),
+  connect: z.lazy(() => PromotionCampaignWhereUniqueInputSchema).optional(),
+});
+
+export const ProductCreateNestedOneWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductCreateNestedOneWithoutPromotionDiscountsInput> = z.strictObject({
+  create: z.union([ z.lazy(() => ProductCreateWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUncheckedCreateWithoutPromotionDiscountsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => ProductCreateOrConnectWithoutPromotionDiscountsInputSchema).optional(),
+  connect: z.lazy(() => ProductWhereUniqueInputSchema).optional(),
+});
+
+export const PromotionCampaignUpdateOneRequiredWithoutProductDiscountsNestedInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateOneRequiredWithoutProductDiscountsNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutProductDiscountsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => PromotionCampaignCreateOrConnectWithoutProductDiscountsInputSchema).optional(),
+  upsert: z.lazy(() => PromotionCampaignUpsertWithoutProductDiscountsInputSchema).optional(),
+  connect: z.lazy(() => PromotionCampaignWhereUniqueInputSchema).optional(),
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateToOneWithWhereWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUpdateWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutProductDiscountsInputSchema) ]).optional(),
+});
+
+export const ProductUpdateOneRequiredWithoutPromotionDiscountsNestedInputSchema: z.ZodType<Prisma.ProductUpdateOneRequiredWithoutPromotionDiscountsNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => ProductCreateWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUncheckedCreateWithoutPromotionDiscountsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => ProductCreateOrConnectWithoutPromotionDiscountsInputSchema).optional(),
+  upsert: z.lazy(() => ProductUpsertWithoutPromotionDiscountsInputSchema).optional(),
+  connect: z.lazy(() => ProductWhereUniqueInputSchema).optional(),
+  update: z.union([ z.lazy(() => ProductUpdateToOneWithWhereWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUpdateWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUncheckedUpdateWithoutPromotionDiscountsInputSchema) ]).optional(),
+});
+
+export const PromotionCampaignCreateNestedOneWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignCreateNestedOneWithoutInvoiceTiersInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutInvoiceTiersInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => PromotionCampaignCreateOrConnectWithoutInvoiceTiersInputSchema).optional(),
+  connect: z.lazy(() => PromotionCampaignWhereUniqueInputSchema).optional(),
+});
+
+export const PromotionCampaignUpdateOneRequiredWithoutInvoiceTiersNestedInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateOneRequiredWithoutInvoiceTiersNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutInvoiceTiersInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => PromotionCampaignCreateOrConnectWithoutInvoiceTiersInputSchema).optional(),
+  upsert: z.lazy(() => PromotionCampaignUpsertWithoutInvoiceTiersInputSchema).optional(),
+  connect: z.lazy(() => PromotionCampaignWhereUniqueInputSchema).optional(),
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateToOneWithWhereWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUpdateWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutInvoiceTiersInputSchema) ]).optional(),
 });
 
 export const VoucherCreateNestedOneWithoutDetailsInputSchema: z.ZodType<Prisma.VoucherCreateNestedOneWithoutDetailsInput> = z.strictObject({
@@ -11723,6 +13407,13 @@ export const VoucherDetailCreateNestedManyWithoutProductInputSchema: z.ZodType<P
   connect: z.union([ z.lazy(() => VoucherDetailWhereUniqueInputSchema), z.lazy(() => VoucherDetailWhereUniqueInputSchema).array() ]).optional(),
 });
 
+export const PromotionProductDiscountCreateNestedManyWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateNestedManyWithoutProductInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyProductInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+});
+
 export const ProductFavoriteCreateNestedManyWithoutProductInputSchema: z.ZodType<Prisma.ProductFavoriteCreateNestedManyWithoutProductInput> = z.strictObject({
   create: z.union([ z.lazy(() => ProductFavoriteCreateWithoutProductInputSchema), z.lazy(() => ProductFavoriteCreateWithoutProductInputSchema).array(), z.lazy(() => ProductFavoriteUncheckedCreateWithoutProductInputSchema), z.lazy(() => ProductFavoriteUncheckedCreateWithoutProductInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => ProductFavoriteCreateOrConnectWithoutProductInputSchema), z.lazy(() => ProductFavoriteCreateOrConnectWithoutProductInputSchema).array() ]).optional(),
@@ -11749,6 +13440,13 @@ export const VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema: z.
   connectOrCreate: z.union([ z.lazy(() => VoucherDetailCreateOrConnectWithoutProductInputSchema), z.lazy(() => VoucherDetailCreateOrConnectWithoutProductInputSchema).array() ]).optional(),
   createMany: z.lazy(() => VoucherDetailCreateManyProductInputEnvelopeSchema).optional(),
   connect: z.union([ z.lazy(() => VoucherDetailWhereUniqueInputSchema), z.lazy(() => VoucherDetailWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyProductInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
 });
 
 export const ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema: z.ZodType<Prisma.ProductFavoriteUncheckedCreateNestedManyWithoutProductInput> = z.strictObject({
@@ -11822,6 +13520,20 @@ export const VoucherDetailUpdateManyWithoutProductNestedInputSchema: z.ZodType<P
   deleteMany: z.union([ z.lazy(() => VoucherDetailScalarWhereInputSchema), z.lazy(() => VoucherDetailScalarWhereInputSchema).array() ]).optional(),
 });
 
+export const PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateManyWithoutProductNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutProductInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyProductInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutProductInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutProductInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereInputSchema).array() ]).optional(),
+});
+
 export const ProductFavoriteUpdateManyWithoutProductNestedInputSchema: z.ZodType<Prisma.ProductFavoriteUpdateManyWithoutProductNestedInput> = z.strictObject({
   create: z.union([ z.lazy(() => ProductFavoriteCreateWithoutProductInputSchema), z.lazy(() => ProductFavoriteCreateWithoutProductInputSchema).array(), z.lazy(() => ProductFavoriteUncheckedCreateWithoutProductInputSchema), z.lazy(() => ProductFavoriteUncheckedCreateWithoutProductInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => ProductFavoriteCreateOrConnectWithoutProductInputSchema), z.lazy(() => ProductFavoriteCreateOrConnectWithoutProductInputSchema).array() ]).optional(),
@@ -11876,6 +13588,20 @@ export const VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema: z.
   update: z.union([ z.lazy(() => VoucherDetailUpdateWithWhereUniqueWithoutProductInputSchema), z.lazy(() => VoucherDetailUpdateWithWhereUniqueWithoutProductInputSchema).array() ]).optional(),
   updateMany: z.union([ z.lazy(() => VoucherDetailUpdateManyWithWhereWithoutProductInputSchema), z.lazy(() => VoucherDetailUpdateManyWithWhereWithoutProductInputSchema).array() ]).optional(),
   deleteMany: z.union([ z.lazy(() => VoucherDetailScalarWhereInputSchema), z.lazy(() => VoucherDetailScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema).array(), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountCreateOrConnectWithoutProductInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUpsertWithWhereUniqueWithoutProductInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => PromotionProductDiscountCreateManyProductInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema), z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUpdateWithWhereUniqueWithoutProductInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUpdateManyWithWhereWithoutProductInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereInputSchema).array() ]).optional(),
 });
 
 export const ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema: z.ZodType<Prisma.ProductFavoriteUncheckedUpdateManyWithoutProductNestedInput> = z.strictObject({
@@ -12019,6 +13745,13 @@ export const OrderDetailCreateNestedManyWithoutProductVariantInputSchema: z.ZodT
   connect: z.union([ z.lazy(() => OrderDetailWhereUniqueInputSchema), z.lazy(() => OrderDetailWhereUniqueInputSchema).array() ]).optional(),
 });
 
+export const StockMovementCreateNestedManyWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementCreateNestedManyWithoutProductVariantInput> = z.strictObject({
+  create: z.union([ z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema).array(), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => StockMovementCreateManyProductVariantInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+});
+
 export const CartItemUncheckedCreateNestedManyWithoutProductVariantInputSchema: z.ZodType<Prisma.CartItemUncheckedCreateNestedManyWithoutProductVariantInput> = z.strictObject({
   create: z.union([ z.lazy(() => CartItemCreateWithoutProductVariantInputSchema), z.lazy(() => CartItemCreateWithoutProductVariantInputSchema).array(), z.lazy(() => CartItemUncheckedCreateWithoutProductVariantInputSchema), z.lazy(() => CartItemUncheckedCreateWithoutProductVariantInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => CartItemCreateOrConnectWithoutProductVariantInputSchema), z.lazy(() => CartItemCreateOrConnectWithoutProductVariantInputSchema).array() ]).optional(),
@@ -12031,6 +13764,13 @@ export const OrderDetailUncheckedCreateNestedManyWithoutProductVariantInputSchem
   connectOrCreate: z.union([ z.lazy(() => OrderDetailCreateOrConnectWithoutProductVariantInputSchema), z.lazy(() => OrderDetailCreateOrConnectWithoutProductVariantInputSchema).array() ]).optional(),
   createMany: z.lazy(() => OrderDetailCreateManyProductVariantInputEnvelopeSchema).optional(),
   connect: z.union([ z.lazy(() => OrderDetailWhereUniqueInputSchema), z.lazy(() => OrderDetailWhereUniqueInputSchema).array() ]).optional(),
+});
+
+export const StockMovementUncheckedCreateNestedManyWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUncheckedCreateNestedManyWithoutProductVariantInput> = z.strictObject({
+  create: z.union([ z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema).array(), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => StockMovementCreateManyProductVariantInputEnvelopeSchema).optional(),
+  connect: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
 });
 
 export const ProductColorUpdateOneRequiredWithoutVariantsNestedInputSchema: z.ZodType<Prisma.ProductColorUpdateOneRequiredWithoutVariantsNestedInput> = z.strictObject({
@@ -12069,6 +13809,20 @@ export const OrderDetailUpdateManyWithoutProductVariantNestedInputSchema: z.ZodT
   deleteMany: z.union([ z.lazy(() => OrderDetailScalarWhereInputSchema), z.lazy(() => OrderDetailScalarWhereInputSchema).array() ]).optional(),
 });
 
+export const StockMovementUpdateManyWithoutProductVariantNestedInputSchema: z.ZodType<Prisma.StockMovementUpdateManyWithoutProductVariantNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema).array(), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => StockMovementUpsertWithWhereUniqueWithoutProductVariantInputSchema), z.lazy(() => StockMovementUpsertWithWhereUniqueWithoutProductVariantInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => StockMovementCreateManyProductVariantInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => StockMovementUpdateWithWhereUniqueWithoutProductVariantInputSchema), z.lazy(() => StockMovementUpdateWithWhereUniqueWithoutProductVariantInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => StockMovementUpdateManyWithWhereWithoutProductVariantInputSchema), z.lazy(() => StockMovementUpdateManyWithWhereWithoutProductVariantInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => StockMovementScalarWhereInputSchema), z.lazy(() => StockMovementScalarWhereInputSchema).array() ]).optional(),
+});
+
 export const CartItemUncheckedUpdateManyWithoutProductVariantNestedInputSchema: z.ZodType<Prisma.CartItemUncheckedUpdateManyWithoutProductVariantNestedInput> = z.strictObject({
   create: z.union([ z.lazy(() => CartItemCreateWithoutProductVariantInputSchema), z.lazy(() => CartItemCreateWithoutProductVariantInputSchema).array(), z.lazy(() => CartItemUncheckedCreateWithoutProductVariantInputSchema), z.lazy(() => CartItemUncheckedCreateWithoutProductVariantInputSchema).array() ]).optional(),
   connectOrCreate: z.union([ z.lazy(() => CartItemCreateOrConnectWithoutProductVariantInputSchema), z.lazy(() => CartItemCreateOrConnectWithoutProductVariantInputSchema).array() ]).optional(),
@@ -12095,6 +13849,38 @@ export const OrderDetailUncheckedUpdateManyWithoutProductVariantNestedInputSchem
   update: z.union([ z.lazy(() => OrderDetailUpdateWithWhereUniqueWithoutProductVariantInputSchema), z.lazy(() => OrderDetailUpdateWithWhereUniqueWithoutProductVariantInputSchema).array() ]).optional(),
   updateMany: z.union([ z.lazy(() => OrderDetailUpdateManyWithWhereWithoutProductVariantInputSchema), z.lazy(() => OrderDetailUpdateManyWithWhereWithoutProductVariantInputSchema).array() ]).optional(),
   deleteMany: z.union([ z.lazy(() => OrderDetailScalarWhereInputSchema), z.lazy(() => OrderDetailScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const StockMovementUncheckedUpdateManyWithoutProductVariantNestedInputSchema: z.ZodType<Prisma.StockMovementUncheckedUpdateManyWithoutProductVariantNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema).array(), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema).array() ]).optional(),
+  connectOrCreate: z.union([ z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema), z.lazy(() => StockMovementCreateOrConnectWithoutProductVariantInputSchema).array() ]).optional(),
+  upsert: z.union([ z.lazy(() => StockMovementUpsertWithWhereUniqueWithoutProductVariantInputSchema), z.lazy(() => StockMovementUpsertWithWhereUniqueWithoutProductVariantInputSchema).array() ]).optional(),
+  createMany: z.lazy(() => StockMovementCreateManyProductVariantInputEnvelopeSchema).optional(),
+  set: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  disconnect: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  delete: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  connect: z.union([ z.lazy(() => StockMovementWhereUniqueInputSchema), z.lazy(() => StockMovementWhereUniqueInputSchema).array() ]).optional(),
+  update: z.union([ z.lazy(() => StockMovementUpdateWithWhereUniqueWithoutProductVariantInputSchema), z.lazy(() => StockMovementUpdateWithWhereUniqueWithoutProductVariantInputSchema).array() ]).optional(),
+  updateMany: z.union([ z.lazy(() => StockMovementUpdateManyWithWhereWithoutProductVariantInputSchema), z.lazy(() => StockMovementUpdateManyWithWhereWithoutProductVariantInputSchema).array() ]).optional(),
+  deleteMany: z.union([ z.lazy(() => StockMovementScalarWhereInputSchema), z.lazy(() => StockMovementScalarWhereInputSchema).array() ]).optional(),
+});
+
+export const ProductVariantCreateNestedOneWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantCreateNestedOneWithoutStockMovementsInput> = z.strictObject({
+  create: z.union([ z.lazy(() => ProductVariantCreateWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUncheckedCreateWithoutStockMovementsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => ProductVariantCreateOrConnectWithoutStockMovementsInputSchema).optional(),
+  connect: z.lazy(() => ProductVariantWhereUniqueInputSchema).optional(),
+});
+
+export const EnumStockMovementTypeFieldUpdateOperationsInputSchema: z.ZodType<Prisma.EnumStockMovementTypeFieldUpdateOperationsInput> = z.strictObject({
+  set: z.lazy(() => StockMovementTypeSchema).optional(),
+});
+
+export const ProductVariantUpdateOneRequiredWithoutStockMovementsNestedInputSchema: z.ZodType<Prisma.ProductVariantUpdateOneRequiredWithoutStockMovementsNestedInput> = z.strictObject({
+  create: z.union([ z.lazy(() => ProductVariantCreateWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUncheckedCreateWithoutStockMovementsInputSchema) ]).optional(),
+  connectOrCreate: z.lazy(() => ProductVariantCreateOrConnectWithoutStockMovementsInputSchema).optional(),
+  upsert: z.lazy(() => ProductVariantUpsertWithoutStockMovementsInputSchema).optional(),
+  connect: z.lazy(() => ProductVariantWhereUniqueInputSchema).optional(),
+  update: z.union([ z.lazy(() => ProductVariantUpdateToOneWithWhereWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUpdateWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUncheckedUpdateWithoutStockMovementsInputSchema) ]).optional(),
 });
 
 export const ClientCreateNestedOneWithoutReviewsInputSchema: z.ZodType<Prisma.ClientCreateNestedOneWithoutReviewsInput> = z.strictObject({
@@ -13316,6 +15102,23 @@ export const NestedEnumVoucherStatusWithAggregatesFilterSchema: z.ZodType<Prisma
   _max: z.lazy(() => NestedEnumVoucherStatusFilterSchema).optional(),
 });
 
+export const NestedEnumPromotionStatusFilterSchema: z.ZodType<Prisma.NestedEnumPromotionStatusFilter> = z.strictObject({
+  equals: z.lazy(() => PromotionStatusSchema).optional(),
+  in: z.lazy(() => PromotionStatusSchema).array().optional(),
+  notIn: z.lazy(() => PromotionStatusSchema).array().optional(),
+  not: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => NestedEnumPromotionStatusFilterSchema) ]).optional(),
+});
+
+export const NestedEnumPromotionStatusWithAggregatesFilterSchema: z.ZodType<Prisma.NestedEnumPromotionStatusWithAggregatesFilter> = z.strictObject({
+  equals: z.lazy(() => PromotionStatusSchema).optional(),
+  in: z.lazy(() => PromotionStatusSchema).array().optional(),
+  notIn: z.lazy(() => PromotionStatusSchema).array().optional(),
+  not: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => NestedEnumPromotionStatusWithAggregatesFilterSchema) ]).optional(),
+  _count: z.lazy(() => NestedIntFilterSchema).optional(),
+  _min: z.lazy(() => NestedEnumPromotionStatusFilterSchema).optional(),
+  _max: z.lazy(() => NestedEnumPromotionStatusFilterSchema).optional(),
+});
+
 export const NestedEnumProductStatusFilterSchema: z.ZodType<Prisma.NestedEnumProductStatusFilter> = z.strictObject({
   equals: z.lazy(() => ProductStatusSchema).optional(),
   in: z.lazy(() => ProductStatusSchema).array().optional(),
@@ -13331,6 +15134,23 @@ export const NestedEnumProductStatusWithAggregatesFilterSchema: z.ZodType<Prisma
   _count: z.lazy(() => NestedIntFilterSchema).optional(),
   _min: z.lazy(() => NestedEnumProductStatusFilterSchema).optional(),
   _max: z.lazy(() => NestedEnumProductStatusFilterSchema).optional(),
+});
+
+export const NestedEnumStockMovementTypeFilterSchema: z.ZodType<Prisma.NestedEnumStockMovementTypeFilter> = z.strictObject({
+  equals: z.lazy(() => StockMovementTypeSchema).optional(),
+  in: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  notIn: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  not: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => NestedEnumStockMovementTypeFilterSchema) ]).optional(),
+});
+
+export const NestedEnumStockMovementTypeWithAggregatesFilterSchema: z.ZodType<Prisma.NestedEnumStockMovementTypeWithAggregatesFilter> = z.strictObject({
+  equals: z.lazy(() => StockMovementTypeSchema).optional(),
+  in: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  notIn: z.lazy(() => StockMovementTypeSchema).array().optional(),
+  not: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => NestedEnumStockMovementTypeWithAggregatesFilterSchema) ]).optional(),
+  _count: z.lazy(() => NestedIntFilterSchema).optional(),
+  _min: z.lazy(() => NestedEnumStockMovementTypeFilterSchema).optional(),
+  _max: z.lazy(() => NestedEnumStockMovementTypeFilterSchema).optional(),
 });
 
 export const NestedEnumOrderStatusFilterSchema: z.ZodType<Prisma.NestedEnumOrderStatusFilter> = z.strictObject({
@@ -13548,12 +15368,14 @@ export const VoucherCreateWithoutAdminInputSchema: z.ZodType<Prisma.VoucherCreat
   updatedAt: z.coerce.date().optional(),
   deletedAt: z.coerce.date().optional().nullable(),
   vendor: z.lazy(() => VendorCreateNestedOneWithoutVouchersInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignCreateNestedOneWithoutVouchersInputSchema).optional(),
   details: z.lazy(() => VoucherDetailCreateNestedManyWithoutVoucherInputSchema).optional(),
 });
 
 export const VoucherUncheckedCreateWithoutAdminInputSchema: z.ZodType<Prisma.VoucherUncheckedCreateWithoutAdminInput> = z.strictObject({
   id: z.uuid().optional(),
   vendorId: z.string().optional().nullable(),
+  campaignId: z.string().optional().nullable(),
   code: z.string(),
   name: z.string(),
   scope: z.lazy(() => VoucherScopeSchema),
@@ -13580,6 +15402,54 @@ export const VoucherCreateOrConnectWithoutAdminInputSchema: z.ZodType<Prisma.Vou
 
 export const VoucherCreateManyAdminInputEnvelopeSchema: z.ZodType<Prisma.VoucherCreateManyAdminInputEnvelope> = z.strictObject({
   data: z.union([ z.lazy(() => VoucherCreateManyAdminInputSchema), z.lazy(() => VoucherCreateManyAdminInputSchema).array() ]),
+  skipDuplicates: z.boolean().optional(),
+});
+
+export const PromotionCampaignCreateWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignCreateWithoutAdminInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutCampaignInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedCreateWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedCreateWithoutAdminInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignCreateOrConnectWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignCreateOrConnectWithoutAdminInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema) ]),
+});
+
+export const PromotionCampaignCreateManyAdminInputEnvelopeSchema: z.ZodType<Prisma.PromotionCampaignCreateManyAdminInputEnvelope> = z.strictObject({
+  data: z.union([ z.lazy(() => PromotionCampaignCreateManyAdminInputSchema), z.lazy(() => PromotionCampaignCreateManyAdminInputSchema).array() ]),
   skipDuplicates: z.boolean().optional(),
 });
 
@@ -13780,6 +15650,7 @@ export const VoucherScalarWhereInputSchema: z.ZodType<Prisma.VoucherScalarWhereI
   id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
   adminId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   vendorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  campaignId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   code: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
   name: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
   scope: z.union([ z.lazy(() => EnumVoucherScopeFilterSchema), z.lazy(() => VoucherScopeSchema) ]).optional(),
@@ -13793,6 +15664,42 @@ export const VoucherScalarWhereInputSchema: z.ZodType<Prisma.VoucherScalarWhereI
   startDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
   endDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
   status: z.union([ z.lazy(() => EnumVoucherStatusFilterSchema), z.lazy(() => VoucherStatusSchema) ]).optional(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  updatedAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+});
+
+export const PromotionCampaignUpsertWithWhereUniqueWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUpsertWithWhereUniqueWithoutAdminInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereUniqueInputSchema),
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutAdminInputSchema) ]),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutAdminInputSchema) ]),
+});
+
+export const PromotionCampaignUpdateWithWhereUniqueWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateWithWhereUniqueWithoutAdminInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereUniqueInputSchema),
+  data: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutAdminInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutAdminInputSchema) ]),
+});
+
+export const PromotionCampaignUpdateManyWithWhereWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateManyWithWhereWithoutAdminInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignScalarWhereInputSchema),
+  data: z.union([ z.lazy(() => PromotionCampaignUpdateManyMutationInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateManyWithoutAdminInputSchema) ]),
+});
+
+export const PromotionCampaignScalarWhereInputSchema: z.ZodType<Prisma.PromotionCampaignScalarWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionCampaignScalarWhereInputSchema), z.lazy(() => PromotionCampaignScalarWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionCampaignScalarWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionCampaignScalarWhereInputSchema), z.lazy(() => PromotionCampaignScalarWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  code: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  name: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  description: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  year: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  season: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  startDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  endDate: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  status: z.union([ z.lazy(() => EnumPromotionStatusFilterSchema), z.lazy(() => PromotionStatusSchema) ]).optional(),
+  isActive: z.union([ z.lazy(() => BoolFilterSchema), z.boolean() ]).optional(),
+  adminId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
   updatedAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
   deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
@@ -13889,6 +15796,7 @@ export const AdminCreateWithoutCreatedEmployeesInputSchema: z.ZodType<Prisma.Adm
   surveys: z.lazy(() => SurveyCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryCreateNestedManyWithoutAdminInputSchema).optional(),
 });
 
@@ -13907,6 +15815,7 @@ export const AdminUncheckedCreateWithoutCreatedEmployeesInputSchema: z.ZodType<P
   surveys: z.lazy(() => SurveyUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
 });
 
@@ -13998,9 +15907,13 @@ export const OrderCreateWithoutAssignedEmployeeInputSchema: z.ZodType<Prisma.Ord
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -14028,9 +15941,13 @@ export const OrderUncheckedCreateWithoutAssignedEmployeeInputSchema: z.ZodType<P
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -14129,6 +16046,7 @@ export const AdminUpdateWithoutCreatedEmployeesInputSchema: z.ZodType<Prisma.Adm
   surveys: z.lazy(() => SurveyUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUpdateManyWithoutAdminNestedInputSchema).optional(),
 });
 
@@ -14147,6 +16065,7 @@ export const AdminUncheckedUpdateWithoutCreatedEmployeesInputSchema: z.ZodType<P
   surveys: z.lazy(() => SurveyUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
 });
 
@@ -14228,9 +16147,13 @@ export const OrderScalarWhereInputSchema: z.ZodType<Prisma.OrderScalarWhereInput
   clientId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
   vendorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
   subtotalAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  productPromoDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  invoiceTierDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  voucherDiscount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   discountAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   shippingFee: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
   totalAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  appliedPromotionSummary: z.lazy(() => JsonNullableFilterSchema).optional(),
   status: z.union([ z.lazy(() => EnumOrderStatusFilterSchema), z.lazy(() => OrderStatusSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => EnumVendorOrderStatusFilterSchema), z.lazy(() => VendorOrderStatusSchema) ]).optional(),
   notes: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
@@ -14468,9 +16391,13 @@ export const OrderCreateWithoutClientInputSchema: z.ZodType<Prisma.OrderCreateWi
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -14497,9 +16424,13 @@ export const OrderUncheckedCreateWithoutClientInputSchema: z.ZodType<Prisma.Orde
   batchCode: z.string().optional().nullable(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -14871,6 +16802,7 @@ export const ProductCreateWithoutVendorInputSchema: z.ZodType<Prisma.ProductCrea
   colors: z.lazy(() => ProductColorCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -14887,6 +16819,7 @@ export const ProductUncheckedCreateWithoutVendorInputSchema: z.ZodType<Prisma.Pr
   colors: z.lazy(() => ProductColorUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -14919,12 +16852,14 @@ export const VoucherCreateWithoutVendorInputSchema: z.ZodType<Prisma.VoucherCrea
   updatedAt: z.coerce.date().optional(),
   deletedAt: z.coerce.date().optional().nullable(),
   admin: z.lazy(() => AdminCreateNestedOneWithoutVouchersInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignCreateNestedOneWithoutVouchersInputSchema).optional(),
   details: z.lazy(() => VoucherDetailCreateNestedManyWithoutVoucherInputSchema).optional(),
 });
 
 export const VoucherUncheckedCreateWithoutVendorInputSchema: z.ZodType<Prisma.VoucherUncheckedCreateWithoutVendorInput> = z.strictObject({
   id: z.uuid().optional(),
   adminId: z.string().optional().nullable(),
+  campaignId: z.string().optional().nullable(),
   code: z.string(),
   name: z.string(),
   scope: z.lazy(() => VoucherScopeSchema),
@@ -14993,9 +16928,13 @@ export const OrderCreateWithoutVendorInputSchema: z.ZodType<Prisma.OrderCreateWi
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -15022,9 +16961,13 @@ export const OrderUncheckedCreateWithoutVendorInputSchema: z.ZodType<Prisma.Orde
   batchCode: z.string().optional().nullable(),
   clientId: z.string(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -15180,6 +17123,7 @@ export const AdminCreateWithoutSurveysInputSchema: z.ZodType<Prisma.AdminCreateW
   deletedAt: z.coerce.date().optional().nullable(),
   notifications: z.lazy(() => NotificationCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -15198,6 +17142,7 @@ export const AdminUncheckedCreateWithoutSurveysInputSchema: z.ZodType<Prisma.Adm
   deletedAt: z.coerce.date().optional().nullable(),
   notifications: z.lazy(() => NotificationUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -15423,6 +17368,7 @@ export const AdminUpdateWithoutSurveysInputSchema: z.ZodType<Prisma.AdminUpdateW
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   notifications: z.lazy(() => NotificationUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -15441,6 +17387,7 @@ export const AdminUncheckedUpdateWithoutSurveysInputSchema: z.ZodType<Prisma.Adm
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   notifications: z.lazy(() => NotificationUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -16001,9 +17948,13 @@ export const OrderCreateWithoutSurveyResponsesInputSchema: z.ZodType<Prisma.Orde
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -16031,9 +17982,13 @@ export const OrderUncheckedCreateWithoutSurveyResponsesInputSchema: z.ZodType<Pr
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -16246,9 +18201,13 @@ export const OrderUpdateWithoutSurveyResponsesInputSchema: z.ZodType<Prisma.Orde
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -16276,9 +18235,13 @@ export const OrderUncheckedUpdateWithoutSurveyResponsesInputSchema: z.ZodType<Pr
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -16372,6 +18335,7 @@ export const AdminCreateWithoutNotificationsInputSchema: z.ZodType<Prisma.AdminC
   deletedAt: z.coerce.date().optional().nullable(),
   surveys: z.lazy(() => SurveyCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -16390,6 +18354,7 @@ export const AdminUncheckedCreateWithoutNotificationsInputSchema: z.ZodType<Pris
   deletedAt: z.coerce.date().optional().nullable(),
   surveys: z.lazy(() => SurveyUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -16685,6 +18650,7 @@ export const AdminUpdateWithoutNotificationsInputSchema: z.ZodType<Prisma.AdminU
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   surveys: z.lazy(() => SurveyUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -16703,6 +18669,7 @@ export const AdminUncheckedUpdateWithoutNotificationsInputSchema: z.ZodType<Pris
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   surveys: z.lazy(() => SurveyUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -17216,6 +19183,7 @@ export const AdminCreateWithoutVouchersInputSchema: z.ZodType<Prisma.AdminCreate
   deletedAt: z.coerce.date().optional().nullable(),
   surveys: z.lazy(() => SurveyCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -17234,6 +19202,7 @@ export const AdminUncheckedCreateWithoutVouchersInputSchema: z.ZodType<Prisma.Ad
   deletedAt: z.coerce.date().optional().nullable(),
   surveys: z.lazy(() => SurveyUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
@@ -17310,6 +19279,49 @@ export const VendorCreateOrConnectWithoutVouchersInputSchema: z.ZodType<Prisma.V
   create: z.union([ z.lazy(() => VendorCreateWithoutVouchersInputSchema), z.lazy(() => VendorUncheckedCreateWithoutVouchersInputSchema) ]),
 });
 
+export const PromotionCampaignCreateWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignCreateWithoutVouchersInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  admin: z.lazy(() => AdminCreateNestedOneWithoutPromotionCampaignsInputSchema).optional(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutCampaignInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedCreateWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedCreateWithoutVouchersInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  adminId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignCreateOrConnectWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignCreateOrConnectWithoutVouchersInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutVouchersInputSchema) ]),
+});
+
 export const VoucherDetailCreateWithoutVoucherInputSchema: z.ZodType<Prisma.VoucherDetailCreateWithoutVoucherInput> = z.strictObject({
   id: z.uuid().optional(),
   eligibleAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
@@ -17367,6 +19379,7 @@ export const AdminUpdateWithoutVouchersInputSchema: z.ZodType<Prisma.AdminUpdate
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   surveys: z.lazy(() => SurveyUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -17385,6 +19398,7 @@ export const AdminUncheckedUpdateWithoutVouchersInputSchema: z.ZodType<Prisma.Ad
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   surveys: z.lazy(() => SurveyUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
@@ -17462,6 +19476,55 @@ export const VendorUncheckedUpdateWithoutVouchersInputSchema: z.ZodType<Prisma.V
   orders: z.lazy(() => OrderUncheckedUpdateManyWithoutVendorNestedInputSchema).optional(),
 });
 
+export const PromotionCampaignUpsertWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignUpsertWithoutVouchersInput> = z.strictObject({
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutVouchersInputSchema) ]),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutVouchersInputSchema) ]),
+  where: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+});
+
+export const PromotionCampaignUpdateToOneWithWhereWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateToOneWithWhereWithoutVouchersInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+  data: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutVouchersInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutVouchersInputSchema) ]),
+});
+
+export const PromotionCampaignUpdateWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateWithoutVouchersInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  admin: z.lazy(() => AdminUpdateOneWithoutPromotionCampaignsNestedInputSchema).optional(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedUpdateWithoutVouchersInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateWithoutVouchersInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
 export const VoucherDetailUpsertWithWhereUniqueWithoutVoucherInputSchema: z.ZodType<Prisma.VoucherDetailUpsertWithWhereUniqueWithoutVoucherInput> = z.strictObject({
   where: z.lazy(() => VoucherDetailWhereUniqueInputSchema),
   update: z.union([ z.lazy(() => VoucherDetailUpdateWithoutVoucherInputSchema), z.lazy(() => VoucherDetailUncheckedUpdateWithoutVoucherInputSchema) ]),
@@ -17493,6 +19556,567 @@ export const VoucherDetailScalarWhereInputSchema: z.ZodType<Prisma.VoucherDetail
   reversedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
 });
 
+export const AdminCreateWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminCreateWithoutPromotionCampaignsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  fullName: z.string(),
+  email: z.string(),
+  password: z.string(),
+  phone: z.string().optional().nullable(),
+  avatarUrl: z.string().optional().nullable(),
+  department: z.string().optional().nullable(),
+  status: z.lazy(() => UserStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  surveys: z.lazy(() => SurveyCreateNestedManyWithoutAdminInputSchema).optional(),
+  notifications: z.lazy(() => NotificationCreateNestedManyWithoutAdminInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherCreateNestedManyWithoutAdminInputSchema).optional(),
+  orderStatusHistories: z.lazy(() => OrderStatusHistoryCreateNestedManyWithoutAdminInputSchema).optional(),
+  createdEmployees: z.lazy(() => EmployeeCreateNestedManyWithoutCreatedByInputSchema).optional(),
+});
+
+export const AdminUncheckedCreateWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminUncheckedCreateWithoutPromotionCampaignsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  fullName: z.string(),
+  email: z.string(),
+  password: z.string(),
+  phone: z.string().optional().nullable(),
+  avatarUrl: z.string().optional().nullable(),
+  department: z.string().optional().nullable(),
+  status: z.lazy(() => UserStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  surveys: z.lazy(() => SurveyUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  notifications: z.lazy(() => NotificationUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  createdEmployees: z.lazy(() => EmployeeUncheckedCreateNestedManyWithoutCreatedByInputSchema).optional(),
+});
+
+export const AdminCreateOrConnectWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminCreateOrConnectWithoutPromotionCampaignsInput> = z.strictObject({
+  where: z.lazy(() => AdminWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => AdminCreateWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUncheckedCreateWithoutPromotionCampaignsInputSchema) ]),
+});
+
+export const PromotionProductDiscountCreateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateWithoutCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  product: z.lazy(() => ProductCreateNestedOneWithoutPromotionDiscountsInputSchema),
+});
+
+export const PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedCreateWithoutCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  productId: z.string(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionProductDiscountCreateOrConnectWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateOrConnectWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionProductDiscountCreateManyCampaignInputEnvelopeSchema: z.ZodType<Prisma.PromotionProductDiscountCreateManyCampaignInputEnvelope> = z.strictObject({
+  data: z.union([ z.lazy(() => PromotionProductDiscountCreateManyCampaignInputSchema), z.lazy(() => PromotionProductDiscountCreateManyCampaignInputSchema).array() ]),
+  skipDuplicates: z.boolean().optional(),
+});
+
+export const PromotionInvoiceTierCreateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateWithoutCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  tierName: z.string(),
+  invoiceType: z.string().optional(),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedCreateWithoutCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  tierName: z.string(),
+  invoiceType: z.string().optional(),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionInvoiceTierCreateOrConnectWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateOrConnectWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionInvoiceTierCreateManyCampaignInputEnvelopeSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateManyCampaignInputEnvelope> = z.strictObject({
+  data: z.union([ z.lazy(() => PromotionInvoiceTierCreateManyCampaignInputSchema), z.lazy(() => PromotionInvoiceTierCreateManyCampaignInputSchema).array() ]),
+  skipDuplicates: z.boolean().optional(),
+});
+
+export const VoucherCreateWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherCreateWithoutCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  scope: z.lazy(() => VoucherScopeSchema),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  quantity: z.number().int(),
+  usedQuantity: z.number().int().optional(),
+  perUserLimit: z.number().int().optional(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => VoucherStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  admin: z.lazy(() => AdminCreateNestedOneWithoutVouchersInputSchema).optional(),
+  vendor: z.lazy(() => VendorCreateNestedOneWithoutVouchersInputSchema).optional(),
+  details: z.lazy(() => VoucherDetailCreateNestedManyWithoutVoucherInputSchema).optional(),
+});
+
+export const VoucherUncheckedCreateWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUncheckedCreateWithoutCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  adminId: z.string().optional().nullable(),
+  vendorId: z.string().optional().nullable(),
+  code: z.string(),
+  name: z.string(),
+  scope: z.lazy(() => VoucherScopeSchema),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  quantity: z.number().int(),
+  usedQuantity: z.number().int().optional(),
+  perUserLimit: z.number().int().optional(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => VoucherStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  details: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutVoucherInputSchema).optional(),
+});
+
+export const VoucherCreateOrConnectWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherCreateOrConnectWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => VoucherWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => VoucherCreateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema) ]),
+});
+
+export const VoucherCreateManyCampaignInputEnvelopeSchema: z.ZodType<Prisma.VoucherCreateManyCampaignInputEnvelope> = z.strictObject({
+  data: z.union([ z.lazy(() => VoucherCreateManyCampaignInputSchema), z.lazy(() => VoucherCreateManyCampaignInputSchema).array() ]),
+  skipDuplicates: z.boolean().optional(),
+});
+
+export const AdminUpsertWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminUpsertWithoutPromotionCampaignsInput> = z.strictObject({
+  update: z.union([ z.lazy(() => AdminUpdateWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUncheckedUpdateWithoutPromotionCampaignsInputSchema) ]),
+  create: z.union([ z.lazy(() => AdminCreateWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUncheckedCreateWithoutPromotionCampaignsInputSchema) ]),
+  where: z.lazy(() => AdminWhereInputSchema).optional(),
+});
+
+export const AdminUpdateToOneWithWhereWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminUpdateToOneWithWhereWithoutPromotionCampaignsInput> = z.strictObject({
+  where: z.lazy(() => AdminWhereInputSchema).optional(),
+  data: z.union([ z.lazy(() => AdminUpdateWithoutPromotionCampaignsInputSchema), z.lazy(() => AdminUncheckedUpdateWithoutPromotionCampaignsInputSchema) ]),
+});
+
+export const AdminUpdateWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminUpdateWithoutPromotionCampaignsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  fullName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  email: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  password: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  phone: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  avatarUrl: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  department: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  status: z.union([ z.lazy(() => UserStatusSchema), z.lazy(() => EnumUserStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  surveys: z.lazy(() => SurveyUpdateManyWithoutAdminNestedInputSchema).optional(),
+  notifications: z.lazy(() => NotificationUpdateManyWithoutAdminNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUpdateManyWithoutAdminNestedInputSchema).optional(),
+  orderStatusHistories: z.lazy(() => OrderStatusHistoryUpdateManyWithoutAdminNestedInputSchema).optional(),
+  createdEmployees: z.lazy(() => EmployeeUpdateManyWithoutCreatedByNestedInputSchema).optional(),
+});
+
+export const AdminUncheckedUpdateWithoutPromotionCampaignsInputSchema: z.ZodType<Prisma.AdminUncheckedUpdateWithoutPromotionCampaignsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  fullName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  email: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  password: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  phone: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  avatarUrl: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  department: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  status: z.union([ z.lazy(() => UserStatusSchema), z.lazy(() => EnumUserStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  surveys: z.lazy(() => SurveyUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  notifications: z.lazy(() => NotificationUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  orderStatusHistories: z.lazy(() => OrderStatusHistoryUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  createdEmployees: z.lazy(() => EmployeeUncheckedUpdateManyWithoutCreatedByNestedInputSchema).optional(),
+});
+
+export const PromotionProductDiscountUpsertWithWhereUniqueWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpsertWithWhereUniqueWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema),
+  update: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedUpdateWithoutCampaignInputSchema) ]),
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionProductDiscountUpdateWithWhereUniqueWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateWithWhereUniqueWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema),
+  data: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithoutCampaignInputSchema), z.lazy(() => PromotionProductDiscountUncheckedUpdateWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionProductDiscountUpdateManyWithWhereWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateManyWithWhereWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountScalarWhereInputSchema),
+  data: z.union([ z.lazy(() => PromotionProductDiscountUpdateManyMutationInputSchema), z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionProductDiscountScalarWhereInputSchema: z.ZodType<Prisma.PromotionProductDiscountScalarWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionProductDiscountScalarWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionProductDiscountScalarWhereInputSchema), z.lazy(() => PromotionProductDiscountScalarWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  productId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierUpsertWithWhereUniqueWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUpsertWithWhereUniqueWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema),
+  update: z.union([ z.lazy(() => PromotionInvoiceTierUpdateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedUpdateWithoutCampaignInputSchema) ]),
+  create: z.union([ z.lazy(() => PromotionInvoiceTierCreateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedCreateWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionInvoiceTierUpdateWithWhereUniqueWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateWithWhereUniqueWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionInvoiceTierWhereUniqueInputSchema),
+  data: z.union([ z.lazy(() => PromotionInvoiceTierUpdateWithoutCampaignInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedUpdateWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionInvoiceTierUpdateManyWithWhereWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateManyWithWhereWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema),
+  data: z.union([ z.lazy(() => PromotionInvoiceTierUpdateManyMutationInputSchema), z.lazy(() => PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionInvoiceTierScalarWhereInputSchema: z.ZodType<Prisma.PromotionInvoiceTierScalarWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema), z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema), z.lazy(() => PromotionInvoiceTierScalarWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  campaignId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  tierName: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  invoiceType: z.union([ z.lazy(() => StringFilterSchema), z.string() ]).optional(),
+  minOrderAmount: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxOrderAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => EnumDiscountTypeFilterSchema), z.lazy(() => DiscountTypeSchema) ]).optional(),
+  discountValue: z.union([ z.lazy(() => DecimalFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional(),
+  maxDiscountAmount: z.union([ z.lazy(() => DecimalNullableFilterSchema), z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }) ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+  deletedAt: z.union([ z.lazy(() => DateTimeNullableFilterSchema), z.coerce.date() ]).optional().nullable(),
+});
+
+export const VoucherUpsertWithWhereUniqueWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUpsertWithWhereUniqueWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => VoucherWhereUniqueInputSchema),
+  update: z.union([ z.lazy(() => VoucherUpdateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedUpdateWithoutCampaignInputSchema) ]),
+  create: z.union([ z.lazy(() => VoucherCreateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedCreateWithoutCampaignInputSchema) ]),
+});
+
+export const VoucherUpdateWithWhereUniqueWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUpdateWithWhereUniqueWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => VoucherWhereUniqueInputSchema),
+  data: z.union([ z.lazy(() => VoucherUpdateWithoutCampaignInputSchema), z.lazy(() => VoucherUncheckedUpdateWithoutCampaignInputSchema) ]),
+});
+
+export const VoucherUpdateManyWithWhereWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUpdateManyWithWhereWithoutCampaignInput> = z.strictObject({
+  where: z.lazy(() => VoucherScalarWhereInputSchema),
+  data: z.union([ z.lazy(() => VoucherUpdateManyMutationInputSchema), z.lazy(() => VoucherUncheckedUpdateManyWithoutCampaignInputSchema) ]),
+});
+
+export const PromotionCampaignCreateWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignCreateWithoutProductDiscountsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  admin: z.lazy(() => AdminCreateNestedOneWithoutPromotionCampaignsInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedCreateWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedCreateWithoutProductDiscountsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  adminId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignCreateOrConnectWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignCreateOrConnectWithoutProductDiscountsInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutProductDiscountsInputSchema) ]),
+});
+
+export const ProductCreateWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductCreateWithoutPromotionDiscountsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  name: z.string(),
+  slug: z.string(),
+  description: z.string().optional().nullable(),
+  status: z.lazy(() => ProductStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  category: z.lazy(() => CategoryCreateNestedOneWithoutProductsInputSchema),
+  vendor: z.lazy(() => VendorCreateNestedOneWithoutProductsInputSchema).optional(),
+  colors: z.lazy(() => ProductColorCreateNestedManyWithoutProductInputSchema).optional(),
+  reviews: z.lazy(() => ReviewCreateNestedManyWithoutProductInputSchema).optional(),
+  voucherDetails: z.lazy(() => VoucherDetailCreateNestedManyWithoutProductInputSchema).optional(),
+  favorites: z.lazy(() => ProductFavoriteCreateNestedManyWithoutProductInputSchema).optional(),
+});
+
+export const ProductUncheckedCreateWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductUncheckedCreateWithoutPromotionDiscountsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  categoryId: z.string(),
+  vendorId: z.string().optional().nullable(),
+  name: z.string(),
+  slug: z.string(),
+  description: z.string().optional().nullable(),
+  status: z.lazy(() => ProductStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  colors: z.lazy(() => ProductColorUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  reviews: z.lazy(() => ReviewUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  voucherDetails: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  favorites: z.lazy(() => ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+});
+
+export const ProductCreateOrConnectWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductCreateOrConnectWithoutPromotionDiscountsInput> = z.strictObject({
+  where: z.lazy(() => ProductWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => ProductCreateWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUncheckedCreateWithoutPromotionDiscountsInputSchema) ]),
+});
+
+export const PromotionCampaignUpsertWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignUpsertWithoutProductDiscountsInput> = z.strictObject({
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutProductDiscountsInputSchema) ]),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutProductDiscountsInputSchema) ]),
+  where: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+});
+
+export const PromotionCampaignUpdateToOneWithWhereWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateToOneWithWhereWithoutProductDiscountsInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+  data: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutProductDiscountsInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutProductDiscountsInputSchema) ]),
+});
+
+export const PromotionCampaignUpdateWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateWithoutProductDiscountsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  admin: z.lazy(() => AdminUpdateOneWithoutPromotionCampaignsNestedInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedUpdateWithoutProductDiscountsInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateWithoutProductDiscountsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const ProductUpsertWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductUpsertWithoutPromotionDiscountsInput> = z.strictObject({
+  update: z.union([ z.lazy(() => ProductUpdateWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUncheckedUpdateWithoutPromotionDiscountsInputSchema) ]),
+  create: z.union([ z.lazy(() => ProductCreateWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUncheckedCreateWithoutPromotionDiscountsInputSchema) ]),
+  where: z.lazy(() => ProductWhereInputSchema).optional(),
+});
+
+export const ProductUpdateToOneWithWhereWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductUpdateToOneWithWhereWithoutPromotionDiscountsInput> = z.strictObject({
+  where: z.lazy(() => ProductWhereInputSchema).optional(),
+  data: z.union([ z.lazy(() => ProductUpdateWithoutPromotionDiscountsInputSchema), z.lazy(() => ProductUncheckedUpdateWithoutPromotionDiscountsInputSchema) ]),
+});
+
+export const ProductUpdateWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductUpdateWithoutPromotionDiscountsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  slug: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  status: z.union([ z.lazy(() => ProductStatusSchema), z.lazy(() => EnumProductStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  category: z.lazy(() => CategoryUpdateOneRequiredWithoutProductsNestedInputSchema).optional(),
+  vendor: z.lazy(() => VendorUpdateOneWithoutProductsNestedInputSchema).optional(),
+  colors: z.lazy(() => ProductColorUpdateManyWithoutProductNestedInputSchema).optional(),
+  reviews: z.lazy(() => ReviewUpdateManyWithoutProductNestedInputSchema).optional(),
+  voucherDetails: z.lazy(() => VoucherDetailUpdateManyWithoutProductNestedInputSchema).optional(),
+  favorites: z.lazy(() => ProductFavoriteUpdateManyWithoutProductNestedInputSchema).optional(),
+});
+
+export const ProductUncheckedUpdateWithoutPromotionDiscountsInputSchema: z.ZodType<Prisma.ProductUncheckedUpdateWithoutPromotionDiscountsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  categoryId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  slug: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  status: z.union([ z.lazy(() => ProductStatusSchema), z.lazy(() => EnumProductStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  colors: z.lazy(() => ProductColorUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  reviews: z.lazy(() => ReviewUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  voucherDetails: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  favorites: z.lazy(() => ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignCreateWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignCreateWithoutInvoiceTiersInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  admin: z.lazy(() => AdminCreateNestedOneWithoutPromotionCampaignsInputSchema).optional(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedCreateWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedCreateWithoutInvoiceTiersInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
+  adminId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutCampaignInputSchema).optional(),
+});
+
+export const PromotionCampaignCreateOrConnectWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignCreateOrConnectWithoutInvoiceTiersInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutInvoiceTiersInputSchema) ]),
+});
+
+export const PromotionCampaignUpsertWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignUpsertWithoutInvoiceTiersInput> = z.strictObject({
+  update: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutInvoiceTiersInputSchema) ]),
+  create: z.union([ z.lazy(() => PromotionCampaignCreateWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUncheckedCreateWithoutInvoiceTiersInputSchema) ]),
+  where: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+});
+
+export const PromotionCampaignUpdateToOneWithWhereWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateToOneWithWhereWithoutInvoiceTiersInput> = z.strictObject({
+  where: z.lazy(() => PromotionCampaignWhereInputSchema).optional(),
+  data: z.union([ z.lazy(() => PromotionCampaignUpdateWithoutInvoiceTiersInputSchema), z.lazy(() => PromotionCampaignUncheckedUpdateWithoutInvoiceTiersInputSchema) ]),
+});
+
+export const PromotionCampaignUpdateWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateWithoutInvoiceTiersInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  admin: z.lazy(() => AdminUpdateOneWithoutPromotionCampaignsNestedInputSchema).optional(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedUpdateWithoutInvoiceTiersInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateWithoutInvoiceTiersInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
 export const VoucherCreateWithoutDetailsInputSchema: z.ZodType<Prisma.VoucherCreateWithoutDetailsInput> = z.strictObject({
   id: z.uuid().optional(),
   code: z.string(),
@@ -17513,12 +20137,14 @@ export const VoucherCreateWithoutDetailsInputSchema: z.ZodType<Prisma.VoucherCre
   deletedAt: z.coerce.date().optional().nullable(),
   admin: z.lazy(() => AdminCreateNestedOneWithoutVouchersInputSchema).optional(),
   vendor: z.lazy(() => VendorCreateNestedOneWithoutVouchersInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignCreateNestedOneWithoutVouchersInputSchema).optional(),
 });
 
 export const VoucherUncheckedCreateWithoutDetailsInputSchema: z.ZodType<Prisma.VoucherUncheckedCreateWithoutDetailsInput> = z.strictObject({
   id: z.uuid().optional(),
   adminId: z.string().optional().nullable(),
   vendorId: z.string().optional().nullable(),
+  campaignId: z.string().optional().nullable(),
   code: z.string(),
   name: z.string(),
   scope: z.lazy(() => VoucherScopeSchema),
@@ -17555,6 +20181,7 @@ export const ProductCreateWithoutVoucherDetailsInputSchema: z.ZodType<Prisma.Pro
   vendor: z.lazy(() => VendorCreateNestedOneWithoutProductsInputSchema).optional(),
   colors: z.lazy(() => ProductColorCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -17571,6 +20198,7 @@ export const ProductUncheckedCreateWithoutVoucherDetailsInputSchema: z.ZodType<P
   deletedAt: z.coerce.date().optional().nullable(),
   colors: z.lazy(() => ProductColorUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -17584,9 +20212,13 @@ export const OrderCreateWithoutVoucherDetailsInputSchema: z.ZodType<Prisma.Order
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -17614,9 +20246,13 @@ export const OrderUncheckedCreateWithoutVoucherDetailsInputSchema: z.ZodType<Pri
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -17671,12 +20307,14 @@ export const VoucherUpdateWithoutDetailsInputSchema: z.ZodType<Prisma.VoucherUpd
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   admin: z.lazy(() => AdminUpdateOneWithoutVouchersNestedInputSchema).optional(),
   vendor: z.lazy(() => VendorUpdateOneWithoutVouchersNestedInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignUpdateOneWithoutVouchersNestedInputSchema).optional(),
 });
 
 export const VoucherUncheckedUpdateWithoutDetailsInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateWithoutDetailsInput> = z.strictObject({
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaignId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -17719,6 +20357,7 @@ export const ProductUpdateWithoutVoucherDetailsInputSchema: z.ZodType<Prisma.Pro
   vendor: z.lazy(() => VendorUpdateOneWithoutProductsNestedInputSchema).optional(),
   colors: z.lazy(() => ProductColorUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -17735,6 +20374,7 @@ export const ProductUncheckedUpdateWithoutVoucherDetailsInputSchema: z.ZodType<P
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   colors: z.lazy(() => ProductColorUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -17754,9 +20394,13 @@ export const OrderUpdateWithoutVoucherDetailsInputSchema: z.ZodType<Prisma.Order
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -17784,9 +20428,13 @@ export const OrderUncheckedUpdateWithoutVoucherDetailsInputSchema: z.ZodType<Pri
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -17818,6 +20466,7 @@ export const ProductCreateWithoutCategoryInputSchema: z.ZodType<Prisma.ProductCr
   colors: z.lazy(() => ProductColorCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -17834,6 +20483,7 @@ export const ProductUncheckedCreateWithoutCategoryInputSchema: z.ZodType<Prisma.
   colors: z.lazy(() => ProductColorUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -18047,6 +20697,36 @@ export const VoucherDetailCreateManyProductInputEnvelopeSchema: z.ZodType<Prisma
   skipDuplicates: z.boolean().optional(),
 });
 
+export const PromotionProductDiscountCreateWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateWithoutProductInput> = z.strictObject({
+  id: z.uuid().optional(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  campaign: z.lazy(() => PromotionCampaignCreateNestedOneWithoutProductDiscountsInputSchema),
+});
+
+export const PromotionProductDiscountUncheckedCreateWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedCreateWithoutProductInput> = z.strictObject({
+  id: z.uuid().optional(),
+  campaignId: z.string(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionProductDiscountCreateOrConnectWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateOrConnectWithoutProductInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema) ]),
+});
+
+export const PromotionProductDiscountCreateManyProductInputEnvelopeSchema: z.ZodType<Prisma.PromotionProductDiscountCreateManyProductInputEnvelope> = z.strictObject({
+  data: z.union([ z.lazy(() => PromotionProductDiscountCreateManyProductInputSchema), z.lazy(() => PromotionProductDiscountCreateManyProductInputSchema).array() ]),
+  skipDuplicates: z.boolean().optional(),
+});
+
 export const ProductFavoriteCreateWithoutProductInputSchema: z.ZodType<Prisma.ProductFavoriteCreateWithoutProductInput> = z.strictObject({
   id: z.uuid().optional(),
   createdAt: z.coerce.date().optional(),
@@ -18234,6 +20914,22 @@ export const VoucherDetailUpdateManyWithWhereWithoutProductInputSchema: z.ZodTyp
   data: z.union([ z.lazy(() => VoucherDetailUpdateManyMutationInputSchema), z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductInputSchema) ]),
 });
 
+export const PromotionProductDiscountUpsertWithWhereUniqueWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpsertWithWhereUniqueWithoutProductInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema),
+  update: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedUpdateWithoutProductInputSchema) ]),
+  create: z.union([ z.lazy(() => PromotionProductDiscountCreateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedCreateWithoutProductInputSchema) ]),
+});
+
+export const PromotionProductDiscountUpdateWithWhereUniqueWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateWithWhereUniqueWithoutProductInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountWhereUniqueInputSchema),
+  data: z.union([ z.lazy(() => PromotionProductDiscountUpdateWithoutProductInputSchema), z.lazy(() => PromotionProductDiscountUncheckedUpdateWithoutProductInputSchema) ]),
+});
+
+export const PromotionProductDiscountUpdateManyWithWhereWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateManyWithWhereWithoutProductInput> = z.strictObject({
+  where: z.lazy(() => PromotionProductDiscountScalarWhereInputSchema),
+  data: z.union([ z.lazy(() => PromotionProductDiscountUpdateManyMutationInputSchema), z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductInputSchema) ]),
+});
+
 export const ProductFavoriteUpsertWithWhereUniqueWithoutProductInputSchema: z.ZodType<Prisma.ProductFavoriteUpsertWithWhereUniqueWithoutProductInput> = z.strictObject({
   where: z.lazy(() => ProductFavoriteWhereUniqueInputSchema),
   update: z.union([ z.lazy(() => ProductFavoriteUpdateWithoutProductInputSchema), z.lazy(() => ProductFavoriteUncheckedUpdateWithoutProductInputSchema) ]),
@@ -18313,6 +21009,7 @@ export const ProductCreateWithoutFavoritesInputSchema: z.ZodType<Prisma.ProductC
   colors: z.lazy(() => ProductColorCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
 export const ProductUncheckedCreateWithoutFavoritesInputSchema: z.ZodType<Prisma.ProductUncheckedCreateWithoutFavoritesInput> = z.strictObject({
@@ -18329,6 +21026,7 @@ export const ProductUncheckedCreateWithoutFavoritesInputSchema: z.ZodType<Prisma
   colors: z.lazy(() => ProductColorUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
 export const ProductCreateOrConnectWithoutFavoritesInputSchema: z.ZodType<Prisma.ProductCreateOrConnectWithoutFavoritesInput> = z.strictObject({
@@ -18416,6 +21114,7 @@ export const ProductUpdateWithoutFavoritesInputSchema: z.ZodType<Prisma.ProductU
   colors: z.lazy(() => ProductColorUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
 export const ProductUncheckedUpdateWithoutFavoritesInputSchema: z.ZodType<Prisma.ProductUncheckedUpdateWithoutFavoritesInput> = z.strictObject({
@@ -18432,6 +21131,7 @@ export const ProductUncheckedUpdateWithoutFavoritesInputSchema: z.ZodType<Prisma
   colors: z.lazy(() => ProductColorUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
 export const ClientCreateWithoutAddressesInputSchema: z.ZodType<Prisma.ClientCreateWithoutAddressesInput> = z.strictObject({
@@ -18551,6 +21251,7 @@ export const ProductCreateWithoutColorsInputSchema: z.ZodType<Prisma.ProductCrea
   vendor: z.lazy(() => VendorCreateNestedOneWithoutProductsInputSchema).optional(),
   reviews: z.lazy(() => ReviewCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -18567,6 +21268,7 @@ export const ProductUncheckedCreateWithoutColorsInputSchema: z.ZodType<Prisma.Pr
   deletedAt: z.coerce.date().optional().nullable(),
   reviews: z.lazy(() => ReviewUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -18585,6 +21287,7 @@ export const ProductVariantCreateWithoutProductColorInputSchema: z.ZodType<Prism
   deletedAt: z.coerce.date().optional().nullable(),
   cartItems: z.lazy(() => CartItemCreateNestedManyWithoutProductVariantInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedCreateWithoutProductColorInputSchema: z.ZodType<Prisma.ProductVariantUncheckedCreateWithoutProductColorInput> = z.strictObject({
@@ -18597,6 +21300,7 @@ export const ProductVariantUncheckedCreateWithoutProductColorInputSchema: z.ZodT
   deletedAt: z.coerce.date().optional().nullable(),
   cartItems: z.lazy(() => CartItemUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantCreateOrConnectWithoutProductColorInputSchema: z.ZodType<Prisma.ProductVariantCreateOrConnectWithoutProductColorInput> = z.strictObject({
@@ -18633,6 +21337,7 @@ export const ProductUpdateWithoutColorsInputSchema: z.ZodType<Prisma.ProductUpda
   vendor: z.lazy(() => VendorUpdateOneWithoutProductsNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -18649,6 +21354,7 @@ export const ProductUncheckedUpdateWithoutColorsInputSchema: z.ZodType<Prisma.Pr
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   reviews: z.lazy(() => ReviewUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -18769,6 +21475,42 @@ export const OrderDetailCreateManyProductVariantInputEnvelopeSchema: z.ZodType<P
   skipDuplicates: z.boolean().optional(),
 });
 
+export const StockMovementCreateWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementCreateWithoutProductVariantInput> = z.strictObject({
+  id: z.uuid().optional(),
+  type: z.lazy(() => StockMovementTypeSchema),
+  quantityChange: z.number().int(),
+  previousStock: z.number().int(),
+  newStock: z.number().int(),
+  note: z.string().optional().nullable(),
+  referenceOrderId: z.string().optional().nullable(),
+  actorRole: z.string().optional().nullable(),
+  actorId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+});
+
+export const StockMovementUncheckedCreateWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUncheckedCreateWithoutProductVariantInput> = z.strictObject({
+  id: z.uuid().optional(),
+  type: z.lazy(() => StockMovementTypeSchema),
+  quantityChange: z.number().int(),
+  previousStock: z.number().int(),
+  newStock: z.number().int(),
+  note: z.string().optional().nullable(),
+  referenceOrderId: z.string().optional().nullable(),
+  actorRole: z.string().optional().nullable(),
+  actorId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+});
+
+export const StockMovementCreateOrConnectWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementCreateOrConnectWithoutProductVariantInput> = z.strictObject({
+  where: z.lazy(() => StockMovementWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema) ]),
+});
+
+export const StockMovementCreateManyProductVariantInputEnvelopeSchema: z.ZodType<Prisma.StockMovementCreateManyProductVariantInputEnvelope> = z.strictObject({
+  data: z.union([ z.lazy(() => StockMovementCreateManyProductVariantInputSchema), z.lazy(() => StockMovementCreateManyProductVariantInputSchema).array() ]),
+  skipDuplicates: z.boolean().optional(),
+});
+
 export const ProductColorUpsertWithoutVariantsInputSchema: z.ZodType<Prisma.ProductColorUpsertWithoutVariantsInput> = z.strictObject({
   update: z.union([ z.lazy(() => ProductColorUpdateWithoutVariantsInputSchema), z.lazy(() => ProductColorUncheckedUpdateWithoutVariantsInputSchema) ]),
   create: z.union([ z.lazy(() => ProductColorCreateWithoutVariantsInputSchema), z.lazy(() => ProductColorUncheckedCreateWithoutVariantsInputSchema) ]),
@@ -18860,6 +21602,107 @@ export const OrderDetailScalarWhereInputSchema: z.ZodType<Prisma.OrderDetailScal
   imageUrl: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
 });
 
+export const StockMovementUpsertWithWhereUniqueWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUpsertWithWhereUniqueWithoutProductVariantInput> = z.strictObject({
+  where: z.lazy(() => StockMovementWhereUniqueInputSchema),
+  update: z.union([ z.lazy(() => StockMovementUpdateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedUpdateWithoutProductVariantInputSchema) ]),
+  create: z.union([ z.lazy(() => StockMovementCreateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedCreateWithoutProductVariantInputSchema) ]),
+});
+
+export const StockMovementUpdateWithWhereUniqueWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUpdateWithWhereUniqueWithoutProductVariantInput> = z.strictObject({
+  where: z.lazy(() => StockMovementWhereUniqueInputSchema),
+  data: z.union([ z.lazy(() => StockMovementUpdateWithoutProductVariantInputSchema), z.lazy(() => StockMovementUncheckedUpdateWithoutProductVariantInputSchema) ]),
+});
+
+export const StockMovementUpdateManyWithWhereWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUpdateManyWithWhereWithoutProductVariantInput> = z.strictObject({
+  where: z.lazy(() => StockMovementScalarWhereInputSchema),
+  data: z.union([ z.lazy(() => StockMovementUpdateManyMutationInputSchema), z.lazy(() => StockMovementUncheckedUpdateManyWithoutProductVariantInputSchema) ]),
+});
+
+export const StockMovementScalarWhereInputSchema: z.ZodType<Prisma.StockMovementScalarWhereInput> = z.strictObject({
+  AND: z.union([ z.lazy(() => StockMovementScalarWhereInputSchema), z.lazy(() => StockMovementScalarWhereInputSchema).array() ]).optional(),
+  OR: z.lazy(() => StockMovementScalarWhereInputSchema).array().optional(),
+  NOT: z.union([ z.lazy(() => StockMovementScalarWhereInputSchema), z.lazy(() => StockMovementScalarWhereInputSchema).array() ]).optional(),
+  id: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  productVariantId: z.union([ z.lazy(() => UuidFilterSchema), z.string() ]).optional(),
+  type: z.union([ z.lazy(() => EnumStockMovementTypeFilterSchema), z.lazy(() => StockMovementTypeSchema) ]).optional(),
+  quantityChange: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  previousStock: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  newStock: z.union([ z.lazy(() => IntFilterSchema), z.number() ]).optional(),
+  note: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  referenceOrderId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  actorRole: z.union([ z.lazy(() => StringNullableFilterSchema), z.string() ]).optional().nullable(),
+  actorId: z.union([ z.lazy(() => UuidNullableFilterSchema), z.string() ]).optional().nullable(),
+  createdAt: z.union([ z.lazy(() => DateTimeFilterSchema), z.coerce.date() ]).optional(),
+});
+
+export const ProductVariantCreateWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantCreateWithoutStockMovementsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  size: z.string(),
+  stock: z.number().int().optional(),
+  price: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  productColor: z.lazy(() => ProductColorCreateNestedOneWithoutVariantsInputSchema),
+  cartItems: z.lazy(() => CartItemCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  orderDetails: z.lazy(() => OrderDetailCreateNestedManyWithoutProductVariantInputSchema).optional(),
+});
+
+export const ProductVariantUncheckedCreateWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantUncheckedCreateWithoutStockMovementsInput> = z.strictObject({
+  id: z.uuid().optional(),
+  productColorId: z.string(),
+  size: z.string(),
+  stock: z.number().int().optional(),
+  price: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+  cartItems: z.lazy(() => CartItemUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  orderDetails: z.lazy(() => OrderDetailUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
+});
+
+export const ProductVariantCreateOrConnectWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantCreateOrConnectWithoutStockMovementsInput> = z.strictObject({
+  where: z.lazy(() => ProductVariantWhereUniqueInputSchema),
+  create: z.union([ z.lazy(() => ProductVariantCreateWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUncheckedCreateWithoutStockMovementsInputSchema) ]),
+});
+
+export const ProductVariantUpsertWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantUpsertWithoutStockMovementsInput> = z.strictObject({
+  update: z.union([ z.lazy(() => ProductVariantUpdateWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUncheckedUpdateWithoutStockMovementsInputSchema) ]),
+  create: z.union([ z.lazy(() => ProductVariantCreateWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUncheckedCreateWithoutStockMovementsInputSchema) ]),
+  where: z.lazy(() => ProductVariantWhereInputSchema).optional(),
+});
+
+export const ProductVariantUpdateToOneWithWhereWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantUpdateToOneWithWhereWithoutStockMovementsInput> = z.strictObject({
+  where: z.lazy(() => ProductVariantWhereInputSchema).optional(),
+  data: z.union([ z.lazy(() => ProductVariantUpdateWithoutStockMovementsInputSchema), z.lazy(() => ProductVariantUncheckedUpdateWithoutStockMovementsInputSchema) ]),
+});
+
+export const ProductVariantUpdateWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantUpdateWithoutStockMovementsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  size: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  stock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  price: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  productColor: z.lazy(() => ProductColorUpdateOneRequiredWithoutVariantsNestedInputSchema).optional(),
+  cartItems: z.lazy(() => CartItemUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  orderDetails: z.lazy(() => OrderDetailUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+});
+
+export const ProductVariantUncheckedUpdateWithoutStockMovementsInputSchema: z.ZodType<Prisma.ProductVariantUncheckedUpdateWithoutStockMovementsInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  productColorId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  size: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  stock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  price: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  cartItems: z.lazy(() => CartItemUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  orderDetails: z.lazy(() => OrderDetailUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+});
+
 export const ClientCreateWithoutReviewsInputSchema: z.ZodType<Prisma.ClientCreateWithoutReviewsInput> = z.strictObject({
   id: z.uuid().optional(),
   fullName: z.string(),
@@ -18922,6 +21765,7 @@ export const ProductCreateWithoutReviewsInputSchema: z.ZodType<Prisma.ProductCre
   vendor: z.lazy(() => VendorCreateNestedOneWithoutProductsInputSchema).optional(),
   colors: z.lazy(() => ProductColorCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -18938,6 +21782,7 @@ export const ProductUncheckedCreateWithoutReviewsInputSchema: z.ZodType<Prisma.P
   deletedAt: z.coerce.date().optional().nullable(),
   colors: z.lazy(() => ProductColorUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedCreateNestedManyWithoutProductInputSchema).optional(),
 });
 
@@ -19054,6 +21899,7 @@ export const ProductUpdateWithoutReviewsInputSchema: z.ZodType<Prisma.ProductUpd
   vendor: z.lazy(() => VendorUpdateOneWithoutProductsNestedInputSchema).optional(),
   colors: z.lazy(() => ProductColorUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -19070,6 +21916,7 @@ export const ProductUncheckedUpdateWithoutReviewsInputSchema: z.ZodType<Prisma.P
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   colors: z.lazy(() => ProductColorUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -19266,6 +22113,7 @@ export const ProductVariantCreateWithoutCartItemsInputSchema: z.ZodType<Prisma.P
   deletedAt: z.coerce.date().optional().nullable(),
   productColor: z.lazy(() => ProductColorCreateNestedOneWithoutVariantsInputSchema),
   orderDetails: z.lazy(() => OrderDetailCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedCreateWithoutCartItemsInputSchema: z.ZodType<Prisma.ProductVariantUncheckedCreateWithoutCartItemsInput> = z.strictObject({
@@ -19278,6 +22126,7 @@ export const ProductVariantUncheckedCreateWithoutCartItemsInputSchema: z.ZodType
   updatedAt: z.coerce.date().optional(),
   deletedAt: z.coerce.date().optional().nullable(),
   orderDetails: z.lazy(() => OrderDetailUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantCreateOrConnectWithoutCartItemsInputSchema: z.ZodType<Prisma.ProductVariantCreateOrConnectWithoutCartItemsInput> = z.strictObject({
@@ -19325,6 +22174,7 @@ export const ProductVariantUpdateWithoutCartItemsInputSchema: z.ZodType<Prisma.P
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   productColor: z.lazy(() => ProductColorUpdateOneRequiredWithoutVariantsNestedInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedUpdateWithoutCartItemsInputSchema: z.ZodType<Prisma.ProductVariantUncheckedUpdateWithoutCartItemsInput> = z.strictObject({
@@ -19337,6 +22187,7 @@ export const ProductVariantUncheckedUpdateWithoutCartItemsInputSchema: z.ZodType
   updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   orderDetails: z.lazy(() => OrderDetailUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const CartUpsertWithoutItemsInputSchema: z.ZodType<Prisma.CartUpsertWithoutItemsInput> = z.strictObject({
@@ -20069,9 +22920,13 @@ export const OrderCreateWithoutDetailsInputSchema: z.ZodType<Prisma.OrderCreateW
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -20099,9 +22954,13 @@ export const OrderUncheckedCreateWithoutDetailsInputSchema: z.ZodType<Prisma.Ord
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -20135,6 +22994,7 @@ export const ProductVariantCreateWithoutOrderDetailsInputSchema: z.ZodType<Prism
   deletedAt: z.coerce.date().optional().nullable(),
   productColor: z.lazy(() => ProductColorCreateNestedOneWithoutVariantsInputSchema),
   cartItems: z.lazy(() => CartItemCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedCreateWithoutOrderDetailsInputSchema: z.ZodType<Prisma.ProductVariantUncheckedCreateWithoutOrderDetailsInput> = z.strictObject({
@@ -20147,6 +23007,7 @@ export const ProductVariantUncheckedCreateWithoutOrderDetailsInputSchema: z.ZodT
   updatedAt: z.coerce.date().optional(),
   deletedAt: z.coerce.date().optional().nullable(),
   cartItems: z.lazy(() => CartItemUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedCreateNestedManyWithoutProductVariantInputSchema).optional(),
 });
 
 export const ProductVariantCreateOrConnectWithoutOrderDetailsInputSchema: z.ZodType<Prisma.ProductVariantCreateOrConnectWithoutOrderDetailsInput> = z.strictObject({
@@ -20197,9 +23058,13 @@ export const OrderUpdateWithoutDetailsInputSchema: z.ZodType<Prisma.OrderUpdateW
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -20227,9 +23092,13 @@ export const OrderUncheckedUpdateWithoutDetailsInputSchema: z.ZodType<Prisma.Ord
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -20269,6 +23138,7 @@ export const ProductVariantUpdateWithoutOrderDetailsInputSchema: z.ZodType<Prism
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   productColor: z.lazy(() => ProductColorUpdateOneRequiredWithoutVariantsNestedInputSchema).optional(),
   cartItems: z.lazy(() => CartItemUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedUpdateWithoutOrderDetailsInputSchema: z.ZodType<Prisma.ProductVariantUncheckedUpdateWithoutOrderDetailsInput> = z.strictObject({
@@ -20281,6 +23151,7 @@ export const ProductVariantUncheckedUpdateWithoutOrderDetailsInputSchema: z.ZodT
   updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   cartItems: z.lazy(() => CartItemUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const ReviewUpsertWithoutOrderDetailInputSchema: z.ZodType<Prisma.ReviewUpsertWithoutOrderDetailInput> = z.strictObject({
@@ -20321,9 +23192,13 @@ export const OrderCreateWithoutPaymentInputSchema: z.ZodType<Prisma.OrderCreateW
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -20351,9 +23226,13 @@ export const OrderUncheckedCreateWithoutPaymentInputSchema: z.ZodType<Prisma.Ord
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -20393,9 +23272,13 @@ export const OrderUpdateWithoutPaymentInputSchema: z.ZodType<Prisma.OrderUpdateW
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -20423,9 +23306,13 @@ export const OrderUncheckedUpdateWithoutPaymentInputSchema: z.ZodType<Prisma.Ord
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -20449,9 +23336,13 @@ export const OrderCreateWithoutStatusHistoryInputSchema: z.ZodType<Prisma.OrderC
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -20479,9 +23370,13 @@ export const OrderUncheckedCreateWithoutStatusHistoryInputSchema: z.ZodType<Pris
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -20520,6 +23415,7 @@ export const AdminCreateWithoutOrderStatusHistoriesInputSchema: z.ZodType<Prisma
   surveys: z.lazy(() => SurveyCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
 
@@ -20538,6 +23434,7 @@ export const AdminUncheckedCreateWithoutOrderStatusHistoriesInputSchema: z.ZodTy
   surveys: z.lazy(() => SurveyUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedCreateNestedManyWithoutAdminInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedCreateNestedManyWithoutCreatedByInputSchema).optional(),
 });
 
@@ -20739,9 +23636,13 @@ export const OrderUpdateWithoutStatusHistoryInputSchema: z.ZodType<Prisma.OrderU
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -20769,9 +23670,13 @@ export const OrderUncheckedUpdateWithoutStatusHistoryInputSchema: z.ZodType<Pris
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -20816,6 +23721,7 @@ export const AdminUpdateWithoutOrderStatusHistoriesInputSchema: z.ZodType<Prisma
   surveys: z.lazy(() => SurveyUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
 
@@ -20834,6 +23740,7 @@ export const AdminUncheckedUpdateWithoutOrderStatusHistoriesInputSchema: z.ZodTy
   surveys: z.lazy(() => SurveyUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   notifications: z.lazy(() => NotificationUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
+  promotionCampaigns: z.lazy(() => PromotionCampaignUncheckedUpdateManyWithoutAdminNestedInputSchema).optional(),
   createdEmployees: z.lazy(() => EmployeeUncheckedUpdateManyWithoutCreatedByNestedInputSchema).optional(),
 });
 
@@ -21037,9 +23944,13 @@ export const OrderCreateWithoutShipmentsInputSchema: z.ZodType<Prisma.OrderCreat
   orderCode: z.cuid().optional(),
   batchCode: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -21067,9 +23978,13 @@ export const OrderUncheckedCreateWithoutShipmentsInputSchema: z.ZodType<Prisma.O
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -21200,9 +24115,13 @@ export const OrderUpdateWithoutShipmentsInputSchema: z.ZodType<Prisma.OrderUpdat
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -21230,9 +24149,13 @@ export const OrderUncheckedUpdateWithoutShipmentsInputSchema: z.ZodType<Prisma.O
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -21469,6 +24392,7 @@ export const NotificationCreateManyAdminInputSchema: z.ZodType<Prisma.Notificati
 export const VoucherCreateManyAdminInputSchema: z.ZodType<Prisma.VoucherCreateManyAdminInput> = z.strictObject({
   id: z.uuid().optional(),
   vendorId: z.string().optional().nullable(),
+  campaignId: z.string().optional().nullable(),
   code: z.string(),
   name: z.string(),
   scope: z.lazy(() => VoucherScopeSchema),
@@ -21482,6 +24406,22 @@ export const VoucherCreateManyAdminInputSchema: z.ZodType<Prisma.VoucherCreateMa
   startDate: z.coerce.date(),
   endDate: z.coerce.date(),
   status: z.lazy(() => VoucherStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionCampaignCreateManyAdminInputSchema: z.ZodType<Prisma.PromotionCampaignCreateManyAdminInput> = z.strictObject({
+  id: z.uuid().optional(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string().optional().nullable(),
+  year: z.number().int(),
+  season: z.string().optional().nullable(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => PromotionStatusSchema).optional(),
+  isActive: z.boolean().optional(),
   createdAt: z.coerce.date().optional(),
   updatedAt: z.coerce.date().optional(),
   deletedAt: z.coerce.date().optional().nullable(),
@@ -21650,12 +24590,14 @@ export const VoucherUpdateWithoutAdminInputSchema: z.ZodType<Prisma.VoucherUpdat
   updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   vendor: z.lazy(() => VendorUpdateOneWithoutVouchersNestedInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignUpdateOneWithoutVouchersNestedInputSchema).optional(),
   details: z.lazy(() => VoucherDetailUpdateManyWithoutVoucherNestedInputSchema).optional(),
 });
 
 export const VoucherUncheckedUpdateWithoutAdminInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateWithoutAdminInput> = z.strictObject({
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaignId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -21678,6 +24620,7 @@ export const VoucherUncheckedUpdateWithoutAdminInputSchema: z.ZodType<Prisma.Vou
 export const VoucherUncheckedUpdateManyWithoutAdminInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateManyWithoutAdminInput> = z.strictObject({
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaignId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -21691,6 +24634,60 @@ export const VoucherUncheckedUpdateManyWithoutAdminInputSchema: z.ZodType<Prisma
   startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   status: z.union([ z.lazy(() => VoucherStatusSchema), z.lazy(() => EnumVoucherStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionCampaignUpdateWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUpdateWithoutAdminInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedUpdateWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateWithoutAdminInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  productDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  invoiceTiers: z.lazy(() => PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+  vouchers: z.lazy(() => VoucherUncheckedUpdateManyWithoutCampaignNestedInputSchema).optional(),
+});
+
+export const PromotionCampaignUncheckedUpdateManyWithoutAdminInputSchema: z.ZodType<Prisma.PromotionCampaignUncheckedUpdateManyWithoutAdminInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  description: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  year: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  season: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => PromotionStatusSchema), z.lazy(() => EnumPromotionStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  isActive: z.union([ z.boolean(),z.lazy(() => BoolFieldUpdateOperationsInputSchema) ]).optional(),
   createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -21847,9 +24844,13 @@ export const OrderCreateManyAssignedEmployeeInputSchema: z.ZodType<Prisma.OrderC
   clientId: z.string(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -21970,9 +24971,13 @@ export const OrderUpdateWithoutAssignedEmployeeInputSchema: z.ZodType<Prisma.Ord
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22000,9 +25005,13 @@ export const OrderUncheckedUpdateWithoutAssignedEmployeeInputSchema: z.ZodType<P
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22028,9 +25037,13 @@ export const OrderUncheckedUpdateManyWithoutAssignedEmployeeInputSchema: z.ZodTy
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22165,9 +25178,13 @@ export const OrderCreateManyClientInputSchema: z.ZodType<Prisma.OrderCreateManyC
   batchCode: z.string().optional().nullable(),
   vendorId: z.string().optional().nullable(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -22397,9 +25414,13 @@ export const OrderUpdateWithoutClientInputSchema: z.ZodType<Prisma.OrderUpdateWi
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22426,9 +25447,13 @@ export const OrderUncheckedUpdateWithoutClientInputSchema: z.ZodType<Prisma.Orde
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22454,9 +25479,13 @@ export const OrderUncheckedUpdateManyWithoutClientInputSchema: z.ZodType<Prisma.
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22555,6 +25584,7 @@ export const ProductCreateManyVendorInputSchema: z.ZodType<Prisma.ProductCreateM
 export const VoucherCreateManyVendorInputSchema: z.ZodType<Prisma.VoucherCreateManyVendorInput> = z.strictObject({
   id: z.uuid().optional(),
   adminId: z.string().optional().nullable(),
+  campaignId: z.string().optional().nullable(),
   code: z.string(),
   name: z.string(),
   scope: z.lazy(() => VoucherScopeSchema),
@@ -22591,9 +25621,13 @@ export const OrderCreateManyVendorInputSchema: z.ZodType<Prisma.OrderCreateManyV
   batchCode: z.string().optional().nullable(),
   clientId: z.string(),
   subtotalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  productPromoDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  invoiceTierDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
+  voucherDiscount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   discountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   shippingFee: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional(),
   totalAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.lazy(() => OrderStatusSchema).optional(),
   fulfillmentStatus: z.lazy(() => VendorOrderStatusSchema).optional(),
   notes: z.string().optional().nullable(),
@@ -22728,6 +25762,7 @@ export const ProductUpdateWithoutVendorInputSchema: z.ZodType<Prisma.ProductUpda
   colors: z.lazy(() => ProductColorUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -22744,6 +25779,7 @@ export const ProductUncheckedUpdateWithoutVendorInputSchema: z.ZodType<Prisma.Pr
   colors: z.lazy(() => ProductColorUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -22778,12 +25814,14 @@ export const VoucherUpdateWithoutVendorInputSchema: z.ZodType<Prisma.VoucherUpda
   updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   admin: z.lazy(() => AdminUpdateOneWithoutVouchersNestedInputSchema).optional(),
+  campaign: z.lazy(() => PromotionCampaignUpdateOneWithoutVouchersNestedInputSchema).optional(),
   details: z.lazy(() => VoucherDetailUpdateManyWithoutVoucherNestedInputSchema).optional(),
 });
 
 export const VoucherUncheckedUpdateWithoutVendorInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateWithoutVendorInput> = z.strictObject({
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaignId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -22806,6 +25844,7 @@ export const VoucherUncheckedUpdateWithoutVendorInputSchema: z.ZodType<Prisma.Vo
 export const VoucherUncheckedUpdateManyWithoutVendorInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateManyWithoutVendorInput> = z.strictObject({
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaignId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -22865,9 +25904,13 @@ export const OrderUpdateWithoutVendorInputSchema: z.ZodType<Prisma.OrderUpdateWi
   orderCode: z.union([ z.cuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22894,9 +25937,13 @@ export const OrderUncheckedUpdateWithoutVendorInputSchema: z.ZodType<Prisma.Orde
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -22922,9 +25969,13 @@ export const OrderUncheckedUpdateManyWithoutVendorInputSchema: z.ZodType<Prisma.
   batchCode: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   clientId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   subtotalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  productPromoDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceTierDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  voucherDiscount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   discountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   shippingFee: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
   totalAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  appliedPromotionSummary: z.union([ z.lazy(() => NullableJsonNullValueInputSchema), InputJsonValueSchema ]).optional(),
   status: z.union([ z.lazy(() => OrderStatusSchema), z.lazy(() => EnumOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   fulfillmentStatus: z.union([ z.lazy(() => VendorOrderStatusSchema), z.lazy(() => EnumVendorOrderStatusFieldUpdateOperationsInputSchema) ]).optional(),
   notes: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
@@ -23304,6 +26355,188 @@ export const VoucherDetailUncheckedUpdateManyWithoutVoucherInputSchema: z.ZodTyp
   reversedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
 });
 
+export const PromotionProductDiscountCreateManyCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateManyCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  productId: z.string(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionInvoiceTierCreateManyCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateManyCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  tierName: z.string(),
+  invoiceType: z.string().optional(),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const VoucherCreateManyCampaignInputSchema: z.ZodType<Prisma.VoucherCreateManyCampaignInput> = z.strictObject({
+  id: z.uuid().optional(),
+  adminId: z.string().optional().nullable(),
+  vendorId: z.string().optional().nullable(),
+  code: z.string(),
+  name: z.string(),
+  scope: z.lazy(() => VoucherScopeSchema),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  minOrderAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  quantity: z.number().int(),
+  usedQuantity: z.number().int().optional(),
+  perUserLimit: z.number().int().optional(),
+  startDate: z.coerce.date(),
+  endDate: z.coerce.date(),
+  status: z.lazy(() => VoucherStatusSchema).optional(),
+  createdAt: z.coerce.date().optional(),
+  updatedAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionProductDiscountUpdateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  product: z.lazy(() => ProductUpdateOneRequiredWithoutPromotionDiscountsNestedInputSchema).optional(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  productId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateManyWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateManyWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  productId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierUpdateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  tierName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceType: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierUncheckedUpdateWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedUpdateWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  tierName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceType: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignInputSchema: z.ZodType<Prisma.PromotionInvoiceTierUncheckedUpdateManyWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  tierName: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  invoiceType: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const VoucherUpdateWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUpdateWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  quantity: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  usedQuantity: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  perUserLimit: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => VoucherStatusSchema), z.lazy(() => EnumVoucherStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  admin: z.lazy(() => AdminUpdateOneWithoutVouchersNestedInputSchema).optional(),
+  vendor: z.lazy(() => VendorUpdateOneWithoutVouchersNestedInputSchema).optional(),
+  details: z.lazy(() => VoucherDetailUpdateManyWithoutVoucherNestedInputSchema).optional(),
+});
+
+export const VoucherUncheckedUpdateWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  quantity: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  usedQuantity: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  perUserLimit: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => VoucherStatusSchema), z.lazy(() => EnumVoucherStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  details: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutVoucherNestedInputSchema).optional(),
+});
+
+export const VoucherUncheckedUpdateManyWithoutCampaignInputSchema: z.ZodType<Prisma.VoucherUncheckedUpdateManyWithoutCampaignInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  adminId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  vendorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  code: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  name: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  scope: z.union([ z.lazy(() => VoucherScopeSchema), z.lazy(() => EnumVoucherScopeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  minOrderAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  quantity: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  usedQuantity: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  perUserLimit: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  startDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  endDate: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  status: z.union([ z.lazy(() => VoucherStatusSchema), z.lazy(() => EnumVoucherStatusFieldUpdateOperationsInputSchema) ]).optional(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  updatedAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
 export const ProductCreateManyCategoryInputSchema: z.ZodType<Prisma.ProductCreateManyCategoryInput> = z.strictObject({
   id: z.uuid().optional(),
   vendorId: z.string().optional().nullable(),
@@ -23329,6 +26562,7 @@ export const ProductUpdateWithoutCategoryInputSchema: z.ZodType<Prisma.ProductUp
   colors: z.lazy(() => ProductColorUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -23345,6 +26579,7 @@ export const ProductUncheckedUpdateWithoutCategoryInputSchema: z.ZodType<Prisma.
   colors: z.lazy(() => ProductColorUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   reviews: z.lazy(() => ReviewUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   voucherDetails: z.lazy(() => VoucherDetailUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
+  promotionDiscounts: z.lazy(() => PromotionProductDiscountUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
   favorites: z.lazy(() => ProductFavoriteUncheckedUpdateManyWithoutProductNestedInputSchema).optional(),
 });
 
@@ -23389,6 +26624,16 @@ export const VoucherDetailCreateManyProductInputSchema: z.ZodType<Prisma.Voucher
   sequence: z.number().int().optional().nullable(),
   createdAt: z.coerce.date().optional(),
   reversedAt: z.coerce.date().optional().nullable(),
+});
+
+export const PromotionProductDiscountCreateManyProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountCreateManyProductInput> = z.strictObject({
+  id: z.uuid().optional(),
+  campaignId: z.string(),
+  discountType: z.lazy(() => DiscountTypeSchema),
+  discountValue: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),
+  maxDiscountAmount: z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }).optional().nullable(),
+  createdAt: z.coerce.date().optional(),
+  deletedAt: z.coerce.date().optional().nullable(),
 });
 
 export const ProductFavoriteCreateManyProductInputSchema: z.ZodType<Prisma.ProductFavoriteCreateManyProductInput> = z.strictObject({
@@ -23493,6 +26738,36 @@ export const VoucherDetailUncheckedUpdateManyWithoutProductInputSchema: z.ZodTyp
   reversedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
 });
 
+export const PromotionProductDiscountUpdateWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateWithoutProductInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  campaign: z.lazy(() => PromotionCampaignUpdateOneRequiredWithoutProductDiscountsNestedInputSchema).optional(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateWithoutProductInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  campaignId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const PromotionProductDiscountUncheckedUpdateManyWithoutProductInputSchema: z.ZodType<Prisma.PromotionProductDiscountUncheckedUpdateManyWithoutProductInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  campaignId: z.union([ z.string(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  discountType: z.union([ z.lazy(() => DiscountTypeSchema), z.lazy(() => EnumDiscountTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  discountValue: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => DecimalFieldUpdateOperationsInputSchema) ]).optional(),
+  maxDiscountAmount: z.union([ z.union([z.number(),z.string(),z.instanceof(Prisma.Decimal),DecimalJsLikeSchema,]).refine((v) => isValidDecimalInput(v), { message: 'Must be a Decimal' }),z.lazy(() => NullableDecimalFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+  deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
 export const ProductFavoriteUpdateWithoutProductInputSchema: z.ZodType<Prisma.ProductFavoriteUpdateWithoutProductInput> = z.strictObject({
   id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
   createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
@@ -23534,6 +26809,7 @@ export const ProductVariantUpdateWithoutProductColorInputSchema: z.ZodType<Prism
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   cartItems: z.lazy(() => CartItemUpdateManyWithoutProductVariantNestedInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedUpdateWithoutProductColorInputSchema: z.ZodType<Prisma.ProductVariantUncheckedUpdateWithoutProductColorInput> = z.strictObject({
@@ -23546,6 +26822,7 @@ export const ProductVariantUncheckedUpdateWithoutProductColorInputSchema: z.ZodT
   deletedAt: z.union([ z.coerce.date(),z.lazy(() => NullableDateTimeFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   cartItems: z.lazy(() => CartItemUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
   orderDetails: z.lazy(() => OrderDetailUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
+  stockMovements: z.lazy(() => StockMovementUncheckedUpdateManyWithoutProductVariantNestedInputSchema).optional(),
 });
 
 export const ProductVariantUncheckedUpdateManyWithoutProductColorInputSchema: z.ZodType<Prisma.ProductVariantUncheckedUpdateManyWithoutProductColorInput> = z.strictObject({
@@ -23576,6 +26853,19 @@ export const OrderDetailCreateManyProductVariantInputSchema: z.ZodType<Prisma.Or
   colorName: z.string().optional().nullable(),
   sizeName: z.string().optional().nullable(),
   imageUrl: z.string().optional().nullable(),
+});
+
+export const StockMovementCreateManyProductVariantInputSchema: z.ZodType<Prisma.StockMovementCreateManyProductVariantInput> = z.strictObject({
+  id: z.uuid().optional(),
+  type: z.lazy(() => StockMovementTypeSchema),
+  quantityChange: z.number().int(),
+  previousStock: z.number().int(),
+  newStock: z.number().int(),
+  note: z.string().optional().nullable(),
+  referenceOrderId: z.string().optional().nullable(),
+  actorRole: z.string().optional().nullable(),
+  actorId: z.string().optional().nullable(),
+  createdAt: z.coerce.date().optional(),
 });
 
 export const CartItemUpdateWithoutProductVariantInputSchema: z.ZodType<Prisma.CartItemUpdateWithoutProductVariantInput> = z.strictObject({
@@ -23638,6 +26928,45 @@ export const OrderDetailUncheckedUpdateManyWithoutProductVariantInputSchema: z.Z
   colorName: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   sizeName: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
   imageUrl: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+});
+
+export const StockMovementUpdateWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUpdateWithoutProductVariantInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  type: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => EnumStockMovementTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  quantityChange: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  previousStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  newStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  note: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  referenceOrderId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorRole: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+});
+
+export const StockMovementUncheckedUpdateWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUncheckedUpdateWithoutProductVariantInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  type: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => EnumStockMovementTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  quantityChange: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  previousStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  newStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  note: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  referenceOrderId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorRole: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
+});
+
+export const StockMovementUncheckedUpdateManyWithoutProductVariantInputSchema: z.ZodType<Prisma.StockMovementUncheckedUpdateManyWithoutProductVariantInput> = z.strictObject({
+  id: z.union([ z.uuid(),z.lazy(() => StringFieldUpdateOperationsInputSchema) ]).optional(),
+  type: z.union([ z.lazy(() => StockMovementTypeSchema), z.lazy(() => EnumStockMovementTypeFieldUpdateOperationsInputSchema) ]).optional(),
+  quantityChange: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  previousStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  newStock: z.union([ z.number().int(),z.lazy(() => IntFieldUpdateOperationsInputSchema) ]).optional(),
+  note: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  referenceOrderId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorRole: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  actorId: z.union([ z.string(),z.lazy(() => NullableStringFieldUpdateOperationsInputSchema) ]).optional().nullable(),
+  createdAt: z.union([ z.coerce.date(),z.lazy(() => DateTimeFieldUpdateOperationsInputSchema) ]).optional(),
 });
 
 export const CartItemCreateManyCartInputSchema: z.ZodType<Prisma.CartItemCreateManyCartInput> = z.strictObject({
@@ -24670,6 +27999,192 @@ export const VoucherFindUniqueOrThrowArgsSchema: z.ZodType<Prisma.VoucherFindUni
   where: VoucherWhereUniqueInputSchema, 
 }).strict();
 
+export const PromotionCampaignFindFirstArgsSchema: z.ZodType<Prisma.PromotionCampaignFindFirstArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionCampaignOrderByWithRelationInputSchema.array(), PromotionCampaignOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionCampaignWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionCampaignScalarFieldEnumSchema, PromotionCampaignScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionCampaignFindFirstOrThrowArgsSchema: z.ZodType<Prisma.PromotionCampaignFindFirstOrThrowArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionCampaignOrderByWithRelationInputSchema.array(), PromotionCampaignOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionCampaignWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionCampaignScalarFieldEnumSchema, PromotionCampaignScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionCampaignFindManyArgsSchema: z.ZodType<Prisma.PromotionCampaignFindManyArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionCampaignOrderByWithRelationInputSchema.array(), PromotionCampaignOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionCampaignWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionCampaignScalarFieldEnumSchema, PromotionCampaignScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionCampaignAggregateArgsSchema: z.ZodType<Prisma.PromotionCampaignAggregateArgs> = z.object({
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionCampaignOrderByWithRelationInputSchema.array(), PromotionCampaignOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionCampaignWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const PromotionCampaignGroupByArgsSchema: z.ZodType<Prisma.PromotionCampaignGroupByArgs> = z.object({
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionCampaignOrderByWithAggregationInputSchema.array(), PromotionCampaignOrderByWithAggregationInputSchema ]).optional(),
+  by: PromotionCampaignScalarFieldEnumSchema.array(), 
+  having: PromotionCampaignScalarWhereWithAggregatesInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const PromotionCampaignFindUniqueArgsSchema: z.ZodType<Prisma.PromotionCampaignFindUniqueArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  where: PromotionCampaignWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionCampaignFindUniqueOrThrowArgsSchema: z.ZodType<Prisma.PromotionCampaignFindUniqueOrThrowArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  where: PromotionCampaignWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionProductDiscountFindFirstArgsSchema: z.ZodType<Prisma.PromotionProductDiscountFindFirstArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionProductDiscountOrderByWithRelationInputSchema.array(), PromotionProductDiscountOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionProductDiscountWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionProductDiscountScalarFieldEnumSchema, PromotionProductDiscountScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionProductDiscountFindFirstOrThrowArgsSchema: z.ZodType<Prisma.PromotionProductDiscountFindFirstOrThrowArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionProductDiscountOrderByWithRelationInputSchema.array(), PromotionProductDiscountOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionProductDiscountWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionProductDiscountScalarFieldEnumSchema, PromotionProductDiscountScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionProductDiscountFindManyArgsSchema: z.ZodType<Prisma.PromotionProductDiscountFindManyArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionProductDiscountOrderByWithRelationInputSchema.array(), PromotionProductDiscountOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionProductDiscountWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionProductDiscountScalarFieldEnumSchema, PromotionProductDiscountScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionProductDiscountAggregateArgsSchema: z.ZodType<Prisma.PromotionProductDiscountAggregateArgs> = z.object({
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionProductDiscountOrderByWithRelationInputSchema.array(), PromotionProductDiscountOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionProductDiscountWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const PromotionProductDiscountGroupByArgsSchema: z.ZodType<Prisma.PromotionProductDiscountGroupByArgs> = z.object({
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionProductDiscountOrderByWithAggregationInputSchema.array(), PromotionProductDiscountOrderByWithAggregationInputSchema ]).optional(),
+  by: PromotionProductDiscountScalarFieldEnumSchema.array(), 
+  having: PromotionProductDiscountScalarWhereWithAggregatesInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const PromotionProductDiscountFindUniqueArgsSchema: z.ZodType<Prisma.PromotionProductDiscountFindUniqueArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  where: PromotionProductDiscountWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionProductDiscountFindUniqueOrThrowArgsSchema: z.ZodType<Prisma.PromotionProductDiscountFindUniqueOrThrowArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  where: PromotionProductDiscountWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionInvoiceTierFindFirstArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierFindFirstArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionInvoiceTierOrderByWithRelationInputSchema.array(), PromotionInvoiceTierOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionInvoiceTierWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionInvoiceTierScalarFieldEnumSchema, PromotionInvoiceTierScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionInvoiceTierFindFirstOrThrowArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierFindFirstOrThrowArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionInvoiceTierOrderByWithRelationInputSchema.array(), PromotionInvoiceTierOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionInvoiceTierWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionInvoiceTierScalarFieldEnumSchema, PromotionInvoiceTierScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionInvoiceTierFindManyArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierFindManyArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionInvoiceTierOrderByWithRelationInputSchema.array(), PromotionInvoiceTierOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionInvoiceTierWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ PromotionInvoiceTierScalarFieldEnumSchema, PromotionInvoiceTierScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const PromotionInvoiceTierAggregateArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierAggregateArgs> = z.object({
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionInvoiceTierOrderByWithRelationInputSchema.array(), PromotionInvoiceTierOrderByWithRelationInputSchema ]).optional(),
+  cursor: PromotionInvoiceTierWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const PromotionInvoiceTierGroupByArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierGroupByArgs> = z.object({
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  orderBy: z.union([ PromotionInvoiceTierOrderByWithAggregationInputSchema.array(), PromotionInvoiceTierOrderByWithAggregationInputSchema ]).optional(),
+  by: PromotionInvoiceTierScalarFieldEnumSchema.array(), 
+  having: PromotionInvoiceTierScalarWhereWithAggregatesInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const PromotionInvoiceTierFindUniqueArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierFindUniqueArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  where: PromotionInvoiceTierWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionInvoiceTierFindUniqueOrThrowArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierFindUniqueOrThrowArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  where: PromotionInvoiceTierWhereUniqueInputSchema, 
+}).strict();
+
 export const VoucherDetailFindFirstArgsSchema: z.ZodType<Prisma.VoucherDetailFindFirstArgs> = z.object({
   select: VoucherDetailSelectSchema.optional(),
   include: VoucherDetailIncludeSchema.optional(),
@@ -25102,6 +28617,68 @@ export const ProductVariantFindUniqueOrThrowArgsSchema: z.ZodType<Prisma.Product
   select: ProductVariantSelectSchema.optional(),
   include: ProductVariantIncludeSchema.optional(),
   where: ProductVariantWhereUniqueInputSchema, 
+}).strict();
+
+export const StockMovementFindFirstArgsSchema: z.ZodType<Prisma.StockMovementFindFirstArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  where: StockMovementWhereInputSchema.optional(), 
+  orderBy: z.union([ StockMovementOrderByWithRelationInputSchema.array(), StockMovementOrderByWithRelationInputSchema ]).optional(),
+  cursor: StockMovementWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ StockMovementScalarFieldEnumSchema, StockMovementScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const StockMovementFindFirstOrThrowArgsSchema: z.ZodType<Prisma.StockMovementFindFirstOrThrowArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  where: StockMovementWhereInputSchema.optional(), 
+  orderBy: z.union([ StockMovementOrderByWithRelationInputSchema.array(), StockMovementOrderByWithRelationInputSchema ]).optional(),
+  cursor: StockMovementWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ StockMovementScalarFieldEnumSchema, StockMovementScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const StockMovementFindManyArgsSchema: z.ZodType<Prisma.StockMovementFindManyArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  where: StockMovementWhereInputSchema.optional(), 
+  orderBy: z.union([ StockMovementOrderByWithRelationInputSchema.array(), StockMovementOrderByWithRelationInputSchema ]).optional(),
+  cursor: StockMovementWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+  distinct: z.union([ StockMovementScalarFieldEnumSchema, StockMovementScalarFieldEnumSchema.array() ]).optional(),
+}).strict();
+
+export const StockMovementAggregateArgsSchema: z.ZodType<Prisma.StockMovementAggregateArgs> = z.object({
+  where: StockMovementWhereInputSchema.optional(), 
+  orderBy: z.union([ StockMovementOrderByWithRelationInputSchema.array(), StockMovementOrderByWithRelationInputSchema ]).optional(),
+  cursor: StockMovementWhereUniqueInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const StockMovementGroupByArgsSchema: z.ZodType<Prisma.StockMovementGroupByArgs> = z.object({
+  where: StockMovementWhereInputSchema.optional(), 
+  orderBy: z.union([ StockMovementOrderByWithAggregationInputSchema.array(), StockMovementOrderByWithAggregationInputSchema ]).optional(),
+  by: StockMovementScalarFieldEnumSchema.array(), 
+  having: StockMovementScalarWhereWithAggregatesInputSchema.optional(), 
+  take: z.number().optional(),
+  skip: z.number().optional(),
+}).strict();
+
+export const StockMovementFindUniqueArgsSchema: z.ZodType<Prisma.StockMovementFindUniqueArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  where: StockMovementWhereUniqueInputSchema, 
+}).strict();
+
+export const StockMovementFindUniqueOrThrowArgsSchema: z.ZodType<Prisma.StockMovementFindUniqueOrThrowArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  where: StockMovementWhereUniqueInputSchema, 
 }).strict();
 
 export const ReviewFindFirstArgsSchema: z.ZodType<Prisma.ReviewFindFirstArgs> = z.object({
@@ -26256,6 +29833,168 @@ export const VoucherDeleteManyArgsSchema: z.ZodType<Prisma.VoucherDeleteManyArgs
   limit: z.number().optional(),
 }).strict();
 
+export const PromotionCampaignCreateArgsSchema: z.ZodType<Prisma.PromotionCampaignCreateArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  data: z.union([ PromotionCampaignCreateInputSchema, PromotionCampaignUncheckedCreateInputSchema ]),
+}).strict();
+
+export const PromotionCampaignUpsertArgsSchema: z.ZodType<Prisma.PromotionCampaignUpsertArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  where: PromotionCampaignWhereUniqueInputSchema, 
+  create: z.union([ PromotionCampaignCreateInputSchema, PromotionCampaignUncheckedCreateInputSchema ]),
+  update: z.union([ PromotionCampaignUpdateInputSchema, PromotionCampaignUncheckedUpdateInputSchema ]),
+}).strict();
+
+export const PromotionCampaignCreateManyArgsSchema: z.ZodType<Prisma.PromotionCampaignCreateManyArgs> = z.object({
+  data: z.union([ PromotionCampaignCreateManyInputSchema, PromotionCampaignCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const PromotionCampaignCreateManyAndReturnArgsSchema: z.ZodType<Prisma.PromotionCampaignCreateManyAndReturnArgs> = z.object({
+  data: z.union([ PromotionCampaignCreateManyInputSchema, PromotionCampaignCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const PromotionCampaignDeleteArgsSchema: z.ZodType<Prisma.PromotionCampaignDeleteArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  where: PromotionCampaignWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionCampaignUpdateArgsSchema: z.ZodType<Prisma.PromotionCampaignUpdateArgs> = z.object({
+  select: PromotionCampaignSelectSchema.optional(),
+  include: PromotionCampaignIncludeSchema.optional(),
+  data: z.union([ PromotionCampaignUpdateInputSchema, PromotionCampaignUncheckedUpdateInputSchema ]),
+  where: PromotionCampaignWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionCampaignUpdateManyArgsSchema: z.ZodType<Prisma.PromotionCampaignUpdateManyArgs> = z.object({
+  data: z.union([ PromotionCampaignUpdateManyMutationInputSchema, PromotionCampaignUncheckedUpdateManyInputSchema ]),
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionCampaignUpdateManyAndReturnArgsSchema: z.ZodType<Prisma.PromotionCampaignUpdateManyAndReturnArgs> = z.object({
+  data: z.union([ PromotionCampaignUpdateManyMutationInputSchema, PromotionCampaignUncheckedUpdateManyInputSchema ]),
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionCampaignDeleteManyArgsSchema: z.ZodType<Prisma.PromotionCampaignDeleteManyArgs> = z.object({
+  where: PromotionCampaignWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionProductDiscountCreateArgsSchema: z.ZodType<Prisma.PromotionProductDiscountCreateArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  data: z.union([ PromotionProductDiscountCreateInputSchema, PromotionProductDiscountUncheckedCreateInputSchema ]),
+}).strict();
+
+export const PromotionProductDiscountUpsertArgsSchema: z.ZodType<Prisma.PromotionProductDiscountUpsertArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  where: PromotionProductDiscountWhereUniqueInputSchema, 
+  create: z.union([ PromotionProductDiscountCreateInputSchema, PromotionProductDiscountUncheckedCreateInputSchema ]),
+  update: z.union([ PromotionProductDiscountUpdateInputSchema, PromotionProductDiscountUncheckedUpdateInputSchema ]),
+}).strict();
+
+export const PromotionProductDiscountCreateManyArgsSchema: z.ZodType<Prisma.PromotionProductDiscountCreateManyArgs> = z.object({
+  data: z.union([ PromotionProductDiscountCreateManyInputSchema, PromotionProductDiscountCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const PromotionProductDiscountCreateManyAndReturnArgsSchema: z.ZodType<Prisma.PromotionProductDiscountCreateManyAndReturnArgs> = z.object({
+  data: z.union([ PromotionProductDiscountCreateManyInputSchema, PromotionProductDiscountCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const PromotionProductDiscountDeleteArgsSchema: z.ZodType<Prisma.PromotionProductDiscountDeleteArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  where: PromotionProductDiscountWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionProductDiscountUpdateArgsSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateArgs> = z.object({
+  select: PromotionProductDiscountSelectSchema.optional(),
+  include: PromotionProductDiscountIncludeSchema.optional(),
+  data: z.union([ PromotionProductDiscountUpdateInputSchema, PromotionProductDiscountUncheckedUpdateInputSchema ]),
+  where: PromotionProductDiscountWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionProductDiscountUpdateManyArgsSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateManyArgs> = z.object({
+  data: z.union([ PromotionProductDiscountUpdateManyMutationInputSchema, PromotionProductDiscountUncheckedUpdateManyInputSchema ]),
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionProductDiscountUpdateManyAndReturnArgsSchema: z.ZodType<Prisma.PromotionProductDiscountUpdateManyAndReturnArgs> = z.object({
+  data: z.union([ PromotionProductDiscountUpdateManyMutationInputSchema, PromotionProductDiscountUncheckedUpdateManyInputSchema ]),
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionProductDiscountDeleteManyArgsSchema: z.ZodType<Prisma.PromotionProductDiscountDeleteManyArgs> = z.object({
+  where: PromotionProductDiscountWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionInvoiceTierCreateArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  data: z.union([ PromotionInvoiceTierCreateInputSchema, PromotionInvoiceTierUncheckedCreateInputSchema ]),
+}).strict();
+
+export const PromotionInvoiceTierUpsertArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierUpsertArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  where: PromotionInvoiceTierWhereUniqueInputSchema, 
+  create: z.union([ PromotionInvoiceTierCreateInputSchema, PromotionInvoiceTierUncheckedCreateInputSchema ]),
+  update: z.union([ PromotionInvoiceTierUpdateInputSchema, PromotionInvoiceTierUncheckedUpdateInputSchema ]),
+}).strict();
+
+export const PromotionInvoiceTierCreateManyArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateManyArgs> = z.object({
+  data: z.union([ PromotionInvoiceTierCreateManyInputSchema, PromotionInvoiceTierCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const PromotionInvoiceTierCreateManyAndReturnArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierCreateManyAndReturnArgs> = z.object({
+  data: z.union([ PromotionInvoiceTierCreateManyInputSchema, PromotionInvoiceTierCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const PromotionInvoiceTierDeleteArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierDeleteArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  where: PromotionInvoiceTierWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionInvoiceTierUpdateArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateArgs> = z.object({
+  select: PromotionInvoiceTierSelectSchema.optional(),
+  include: PromotionInvoiceTierIncludeSchema.optional(),
+  data: z.union([ PromotionInvoiceTierUpdateInputSchema, PromotionInvoiceTierUncheckedUpdateInputSchema ]),
+  where: PromotionInvoiceTierWhereUniqueInputSchema, 
+}).strict();
+
+export const PromotionInvoiceTierUpdateManyArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateManyArgs> = z.object({
+  data: z.union([ PromotionInvoiceTierUpdateManyMutationInputSchema, PromotionInvoiceTierUncheckedUpdateManyInputSchema ]),
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionInvoiceTierUpdateManyAndReturnArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierUpdateManyAndReturnArgs> = z.object({
+  data: z.union([ PromotionInvoiceTierUpdateManyMutationInputSchema, PromotionInvoiceTierUncheckedUpdateManyInputSchema ]),
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const PromotionInvoiceTierDeleteManyArgsSchema: z.ZodType<Prisma.PromotionInvoiceTierDeleteManyArgs> = z.object({
+  where: PromotionInvoiceTierWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
 export const VoucherDetailCreateArgsSchema: z.ZodType<Prisma.VoucherDetailCreateArgs> = z.object({
   select: VoucherDetailSelectSchema.optional(),
   include: VoucherDetailIncludeSchema.optional(),
@@ -26631,6 +30370,60 @@ export const ProductVariantUpdateManyAndReturnArgsSchema: z.ZodType<Prisma.Produ
 
 export const ProductVariantDeleteManyArgsSchema: z.ZodType<Prisma.ProductVariantDeleteManyArgs> = z.object({
   where: ProductVariantWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const StockMovementCreateArgsSchema: z.ZodType<Prisma.StockMovementCreateArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  data: z.union([ StockMovementCreateInputSchema, StockMovementUncheckedCreateInputSchema ]),
+}).strict();
+
+export const StockMovementUpsertArgsSchema: z.ZodType<Prisma.StockMovementUpsertArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  where: StockMovementWhereUniqueInputSchema, 
+  create: z.union([ StockMovementCreateInputSchema, StockMovementUncheckedCreateInputSchema ]),
+  update: z.union([ StockMovementUpdateInputSchema, StockMovementUncheckedUpdateInputSchema ]),
+}).strict();
+
+export const StockMovementCreateManyArgsSchema: z.ZodType<Prisma.StockMovementCreateManyArgs> = z.object({
+  data: z.union([ StockMovementCreateManyInputSchema, StockMovementCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const StockMovementCreateManyAndReturnArgsSchema: z.ZodType<Prisma.StockMovementCreateManyAndReturnArgs> = z.object({
+  data: z.union([ StockMovementCreateManyInputSchema, StockMovementCreateManyInputSchema.array() ]),
+  skipDuplicates: z.boolean().optional(),
+}).strict();
+
+export const StockMovementDeleteArgsSchema: z.ZodType<Prisma.StockMovementDeleteArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  where: StockMovementWhereUniqueInputSchema, 
+}).strict();
+
+export const StockMovementUpdateArgsSchema: z.ZodType<Prisma.StockMovementUpdateArgs> = z.object({
+  select: StockMovementSelectSchema.optional(),
+  include: StockMovementIncludeSchema.optional(),
+  data: z.union([ StockMovementUpdateInputSchema, StockMovementUncheckedUpdateInputSchema ]),
+  where: StockMovementWhereUniqueInputSchema, 
+}).strict();
+
+export const StockMovementUpdateManyArgsSchema: z.ZodType<Prisma.StockMovementUpdateManyArgs> = z.object({
+  data: z.union([ StockMovementUpdateManyMutationInputSchema, StockMovementUncheckedUpdateManyInputSchema ]),
+  where: StockMovementWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const StockMovementUpdateManyAndReturnArgsSchema: z.ZodType<Prisma.StockMovementUpdateManyAndReturnArgs> = z.object({
+  data: z.union([ StockMovementUpdateManyMutationInputSchema, StockMovementUncheckedUpdateManyInputSchema ]),
+  where: StockMovementWhereInputSchema.optional(), 
+  limit: z.number().optional(),
+}).strict();
+
+export const StockMovementDeleteManyArgsSchema: z.ZodType<Prisma.StockMovementDeleteManyArgs> = z.object({
+  where: StockMovementWhereInputSchema.optional(), 
   limit: z.number().optional(),
 }).strict();
 

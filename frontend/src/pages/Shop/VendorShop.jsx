@@ -43,9 +43,8 @@ export default function VendorShop() {
           setIsLoadingVendor(false);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (isMounted) {
-          console.error('Error fetching vendor profile:', err);
           setVendorError('Không tìm thấy thông tin cửa hàng');
           setIsLoadingVendor(false);
         }

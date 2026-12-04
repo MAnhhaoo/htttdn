@@ -326,13 +326,14 @@ async function main() {
 
     const order = await prisma.order.findFirstOrThrow({
       where: { clientId: client.id },
-      include: { payment: true, vendorOrders: true, voucherDetails: true },
+      include: { payment: true, voucherDetails: true },
     });
+    assert.equal(order.vendorId, vendor.id);
+    assert.equal(order.fulfillmentStatus, 'pending');
     assert.equal(Number(order.subtotalAmount), 200000);
     assert.equal(Number(order.discountAmount), 56000);
     assert.equal(Number(order.totalAmount), 144000);
     assert.equal(Number(order.payment.amount), 144000);
-    assert.equal(Number(order.vendorOrders[0].totalAmount), 144000);
     assert.equal(order.voucherDetails.length, 2);
     assert.equal((await prisma.voucher.findUniqueOrThrow({ where: { id: platformVoucher.id } })).usedQuantity, 1);
     assert.deepEqual(errors, []);

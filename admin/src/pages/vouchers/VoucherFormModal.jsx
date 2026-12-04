@@ -1,5 +1,5 @@
 import { BaseVoucherFormModal } from '@shared/components/common/BaseVoucherFormModal';
-import { categoriesApi } from '../../api';
+import { categoriesApi, productsApi, promotionsApi } from '../../api';
 
 export default function VoucherFormModal({ isOpen, onClose, voucherToEdit, onSave }) {
   return (
@@ -10,6 +10,8 @@ export default function VoucherFormModal({ isOpen, onClose, voucherToEdit, onSav
       voucherToEdit={voucherToEdit}
       onSave={onSave}
       fetchCategoriesFn={categoriesApi.getCategories}
+      fetchAdminProductsFn={productsApi.getProducts}
+      fetchCampaignsFn={promotionsApi.list}
     />
   );
 }

@@ -5,7 +5,6 @@ export const axiosClient = createApiClient({
   timeout: 15000,
   unwrapData: true,
   onUnauthorized: () => {
-    localStorage.removeItem('employee_token');
     localStorage.removeItem('employee_user');
     window.dispatchEvent(new CustomEvent('miva:employee-unauthorized'));
   },

@@ -20,4 +20,8 @@ export const orderService = {
   updateVendorOrderStatus: async (id, status, note = '') => {
     return apiClient.patch(`/orders/vendor-orders/${id}/status`, { status, note });
   },
+
+  exportOrdersExcel: async (params = {}) => {
+    return apiClient.get('/excel/export/orders', { params, responseType: 'blob' });
+  },
 };

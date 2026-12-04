@@ -4,6 +4,7 @@ import {
   PaymentStatus,
   Prisma,
   ShipmentStatus,
+  StockMovementType,
   VendorOrderStatus,
 } from '@prisma/client';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
@@ -117,11 +118,12 @@ export function assertUpdateStatusAuthorization(
     );
     if (
       dto.status !== OrderStatus.cancelled ||
+      current.status === OrderStatus.shipping ||
       orderVendorIds.size !== 1 ||
       !orderVendorIds.has(user.userID)
     ) {
       throw new ForbiddenException(
-        'Vendor xử lý đóng gói và bàn giao qua kiện hàng của shop',
+        'Vendor chỉ được hủy đơn của shop khi chưa bàn giao vận chuyển',
       );
     }
     return 'ok';
@@ -177,13 +179,37 @@ export async function applyCancelledOrderSideEffects(
   );
   const reversedAt = new Date();
 
-  await Promise.all([
-    ...detailsToRestock.map((detail) =>
+  const restockedVariants = await Promise.all(
+    detailsToRestock.map((detail) =>
       tx.productVariant.update({
         where: { id: detail.productVariantId },
         data: { stock: { increment: detail.quantity } },
       }),
     ),
+  );
+
+  await Promise.all([
+    ...(restockedVariants.length > 0 && tx.stockMovement?.createMany
+      ? [
+          tx.stockMovement.createMany({
+            data: detailsToRestock.map((detail, idx) => {
+              const afterStock =
+                restockedVariants[idx]?.stock ?? detail.quantity;
+              return {
+                productVariantId: detail.productVariantId,
+                type: StockMovementType.return_restock,
+                quantityChange: detail.quantity,
+                previousStock: Math.max(0, afterStock - detail.quantity),
+                newStock: afterStock,
+                referenceOrderId: current.id,
+                actorRole: user.role,
+                actorId: user.userID,
+                note: `Hoàn tồn kho do hủy đơn #${current.orderCode}`,
+              };
+            }),
+          }),
+        ]
+      : []),
     ...(usages.length > 0
       ? [
           tx.voucherDetail.updateMany({

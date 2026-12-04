@@ -2,11 +2,15 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../services/apiClient';
 import Button from '../../components/common/Button/Button';
+import Loading from '../../components/common/Loading/Loading';
+import EmptyState from '../../components/common/EmptyState/EmptyState';
+import { useToast } from '../../components/common/Toast/Toast';
 import { formatPrice } from '../../utils/formatPrice';
 
 export default function PaymentDemo() {
   const { orderId } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const [searchParams] = useSearchParams();
   const [order, setOrder] = useState(null);
   const [payment, setPayment] = useState(null);
@@ -40,7 +44,12 @@ export default function PaymentDemo() {
         const paymentData = Array.isArray(paymentResult) ? paymentResult[0] : paymentResult;
         setPayment(paymentData);
       } catch (err) {
-        alert(err.response?.data?.errors?.[0]?.message || err.response?.data?.message || err.message || 'Không tìm thấy đơn hàng hoặc phiên thanh toán');
+        toast.error(
+          err.response?.data?.errors?.[0]?.message ||
+            err.response?.data?.message ||
+            err.message ||
+            'Không tìm thấy đơn hàng hoặc phiên thanh toán',
+        );
         navigate('/orders');
       } finally {
         setLoading(false);
@@ -50,27 +59,49 @@ export default function PaymentDemo() {
     if (orderId) {
       fetchOrderAndPayment();
     }
-  }, [orderId, navigate]);
+  }, [orderId, navigate, toast]);
 
   const handlePayment = async (success) => {
-    if (!payment) return;
+    if (!payment || processing) return;
     setProcessing(true);
     try {
       await apiClient.post(`/payments/demo/${payment.id}`, { success });
       if (success) {
-        alert('Thanh toán thành công! Trạng thái đơn hàng chờ xác nhận từ người bán.');
+        toast.success('Thanh toán thành công! Đơn hàng đang chờ người bán xác nhận.');
       } else {
-        alert('Thanh toán thất bại! Bạn có thể thử lại từ trang Đơn hàng.');
+        toast.warning('Thanh toán thất bại! Bạn có thể thử lại từ trang Đơn hàng.');
       }
       continueToNextOrder();
     } catch (err) {
-      alert(err.response?.data?.errors?.[0]?.message || err.response?.data?.message || err.message || 'Có lỗi xảy ra khi giả lập thanh toán');
+      toast.error(
+        err.response?.data?.errors?.[0]?.message ||
+          err.response?.data?.message ||
+          err.message ||
+          'Có lỗi xảy ra khi giả lập thanh toán',
+      );
       setProcessing(false);
     }
   };
 
-  if (loading) return <div className="text-center py-20">Đang tải...</div>;
-  if (!order || !payment) return <div className="text-center py-20">Lỗi dữ liệu</div>;
+  if (loading) {
+    return (
+      <div className="max-w-2xl mx-auto py-16 px-4">
+        <Loading text="Đang tải phiên thanh toán..." />
+      </div>
+    );
+  }
+  if (!order || !payment) {
+    return (
+      <div className="max-w-2xl mx-auto py-16 px-4">
+        <EmptyState
+          title="Không tìm thấy phiên thanh toán"
+          description="Vui lòng kiểm tra lại trong trang Đơn hàng của bạn."
+          actionText="Về trang Đơn hàng"
+          onAction={() => navigate('/orders')}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-2xl mx-auto py-12 px-4">

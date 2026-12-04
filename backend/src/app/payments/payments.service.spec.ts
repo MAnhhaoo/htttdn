@@ -146,11 +146,15 @@ describe('PaymentsService', () => {
 
   it('updates payment status to paid and broadcasts realtime notifications to client, admins, employees, and vendors', async () => {
     const { service, extended, realtime } = createDeps();
-    extended.payment.findUnique.mockResolvedValue(samplePayment);
-    extended.payment.update.mockResolvedValue({
-      ...samplePayment,
-      status: PaymentStatus.paid,
-    });
+    extended.payment.findUnique
+      .mockResolvedValueOnce(samplePayment)
+      .mockResolvedValueOnce({
+        ...samplePayment,
+        status: PaymentStatus.paid,
+      });
+    (extended.payment as Record<string, unknown>).updateMany = jest
+      .fn()
+      .mockResolvedValue({ count: 1 });
 
     const updated = await service.updateStatus('pay-1', {
       status: PaymentStatus.paid,

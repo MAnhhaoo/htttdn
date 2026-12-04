@@ -1,48 +1,58 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Star, Loader2, Trash2 } from 'lucide-react';
 import { reviewsApi } from '../../api';
 import { formatDate } from '../../utils/formatHelpers';
-import { PaginationFooter } from '../../components/ui';
+import { PaginationFooter, useToast, useConfirm } from '../../components/ui';
 
 export default function ReviewManagement() {
+  const { toast } = useToast();
+  const confirm = useConfirm();
   const [reviews, setReviews] = useState([]);
-  const [loading, setLoading] = useState(true);
-  
+  const [reloadKey, setReloadKey] = useState(0);
+
   // Server-side pagination
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
-  const fetchReviews = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await reviewsApi.getReviews({ 
-        page, 
-        itemPerPage: itemsPerPage
-      });
-      const data = res.data;
-      setReviews(data.list || []);
-      setTotalPages(data.totalPages || 1);
-      setTotalItems(data.totalItems || 0);
-    } catch (err) {
-      console.error('Error fetching reviews:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, itemsPerPage]);
+  const requestKey = `${page}:${reloadKey}`;
+  const [loadedKey, setLoadedKey] = useState('');
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
-    fetchReviews();
-  }, [fetchReviews]);
+    let active = true;
+    reviewsApi
+      .getReviews({ page, itemPerPage: itemsPerPage })
+      .then((res) => {
+        if (!active) return;
+        const data = res.data;
+        setReviews(data.list || []);
+        setTotalPages(data.totalPages || 1);
+        setTotalItems(data.totalItems || 0);
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải danh sách đánh giá');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [page, itemsPerPage, requestKey, toast]);
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa đánh giá này? Hành động này không thể hoàn tác.')) return;
+    const ok = await confirm('Bạn có chắc chắn muốn xóa đánh giá này? Hành động này không thể hoàn tác.');
+    if (!ok) return;
     try {
       await reviewsApi.deleteReview(id);
-      fetchReviews();
+      toast.success('Đã xóa đánh giá thành công');
+      setReloadKey((k) => k + 1);
     } catch (err) {
-      alert(err.response?.data?.message || 'Xóa đánh giá thất bại');
+      toast.error(err.response?.data?.message || 'Xóa đánh giá thất bại');
     }
   };
 

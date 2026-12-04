@@ -20,6 +20,25 @@ import {
   UpdateVendorOrderStatusDto,
 } from './dto/update-order-status.dto';
 import { AssignOrderDto } from './dto/assign-order.dto';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+
+class RefundRequestDto extends createZodDto(
+  z
+    .object({
+      reason: z.string().trim().max(500).optional(),
+    })
+    .strict(),
+) {}
+
+class DecideRefundDto extends createZodDto(
+  z
+    .object({
+      action: z.enum(['approve', 'reject']),
+      note: z.string().trim().max(500).optional(),
+    })
+    .strict(),
+) {}
 import { GetOrdersPaginationDto } from './dto/get-order.dto';
 import { OrdersService } from './orders.service';
 
@@ -129,7 +148,7 @@ export class OrdersController {
   @Roles('client')
   requestRefund(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { reason?: string },
+    @Body() body: RefundRequestDto,
     @User() user: UserInfo,
   ) {
     return this.ordersService.requestRefund(id, body?.reason, user);
@@ -139,7 +158,7 @@ export class OrdersController {
   @Roles('employee', 'admin')
   decideRefund(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { action: 'approve' | 'reject'; note?: string },
+    @Body() body: DecideRefundDto,
     @User() user: UserInfo,
   ) {
     return this.ordersService.decideRefundRequest(id, body, user);

@@ -1,23 +1,24 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
-import { 
+import {
   Users, UserPlus, Search,
   Lock, Unlock, Edit, CheckCircle,
   Clock, Briefcase, RefreshCw, Loader2,
-  ShieldCheck, Bell
+  ShieldCheck, Bell,
 } from 'lucide-react';
 import { employeesApi } from '../../api';
-import { Button, Input, Badge, PaginationFooter } from '../../components/ui';
+import { Button, Input, Badge, PaginationFooter, useToast } from '../../components/ui';
 import EmployeeFormModal from './EmployeeFormModal';
 import AssignScheduleModal from './AssignScheduleModal';
 import SendNotificationModal from './SendNotificationModal';
 
 export default function EmployeeManagement() {
+  const { toast } = useToast();
   const [employees, setEmployees] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -26,7 +27,17 @@ export default function EmployeeManagement() {
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [departments, setDepartments] = useState([]);
-  const prevFilterRef = useRef(`${debouncedSearch}|${departmentFilter}|${typeFilter}|${statusFilter}`);
+
+  const filterKey = `${debouncedSearch}|${departmentFilter}|${typeFilter}|${statusFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    if (page !== 1) setPage(1);
+  }
+
+  const requestKey = `${page}|${filterKey}|${reloadKey}`;
+  const [loadedKey, setLoadedKey] = useState('');
+  const loading = loadedKey !== requestKey;
 
   // Modals
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -36,63 +47,68 @@ export default function EmployeeManagement() {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [employeeForNotif, setEmployeeForNotif] = useState(null);
 
-  const fetchEmployees = useCallback(async () => {
-    try {
-      setLoading(true);
-      const params = {
-        page,
-        itemPerPage: 10,
-        ...(debouncedSearch ? { q: debouncedSearch } : {}),
-        ...(departmentFilter ? { department: departmentFilter } : {}),
-        ...(typeFilter ? { employmentType: typeFilter } : {}),
-        ...(statusFilter ? { status: statusFilter } : {}),
-      };
-
-      const res = await employeesApi.getEmployees(params);
-      if (res.data) {
-        setEmployees(res.data.list || []);
-        setTotalItems(res.data.totalItems || 0);
-        setTotalPages(res.data.totalPages || 1);
-      }
-    } catch (err) {
-      console.error('Error fetching employees:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, debouncedSearch, departmentFilter, typeFilter, statusFilter]);
+  const fetchEmployees = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
-    const filterKey = `${debouncedSearch}|${departmentFilter}|${typeFilter}|${statusFilter}`;
-    if (prevFilterRef.current !== filterKey) {
-      prevFilterRef.current = filterKey;
-      if (page !== 1) {
-        setPage(1);
-        return;
-      }
-    }
-    fetchEmployees();
-  }, [fetchEmployees, debouncedSearch, departmentFilter, typeFilter, statusFilter, page]);
+    let active = true;
+    const params = {
+      page,
+      itemPerPage: 10,
+      ...(debouncedSearch ? { q: debouncedSearch } : {}),
+      ...(departmentFilter ? { department: departmentFilter } : {}),
+      ...(typeFilter ? { employmentType: typeFilter } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
+    };
 
-  useEffect(() => {
-    const fetchDepartments = async () => {
-      try {
-        const res = await employeesApi.getDepartments();
+    employeesApi
+      .getEmployees(params)
+      .then((res) => {
+        if (!active) return;
         if (res.data) {
+          setEmployees(res.data.list || []);
+          setTotalItems(res.data.totalItems || 0);
+          setTotalPages(res.data.totalPages || 1);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải danh sách nhân viên');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page, debouncedSearch, departmentFilter, typeFilter, statusFilter, requestKey, toast]);
+
+  useEffect(() => {
+    let active = true;
+    employeesApi
+      .getDepartments()
+      .then((res) => {
+        if (active && res.data) {
           setDepartments(res.data);
         }
-      } catch (err) {
-        console.error('Error fetching departments:', err);
-      }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
     };
-    fetchDepartments();
   }, []);
 
   // Handle Save (Create or Update)
   const handleSaveEmployee = async (formData) => {
     if (employeeToEdit) {
       await employeesApi.updateEmployee(employeeToEdit.id, formData);
+      toast.success('Đã cập nhật thông tin nhân viên');
     } else {
       await employeesApi.createEmployee(formData);
+      toast.success('Đã tạo tài khoản nhân viên mới');
     }
     fetchEmployees();
   };
@@ -102,10 +118,10 @@ export default function EmployeeManagement() {
     const newStatus = emp.status === 'active' ? 'inactive' : 'active';
     try {
       await employeesApi.updateStatus(emp.id, newStatus);
+      toast.success(newStatus === 'active' ? 'Đã mở khóa nhân viên' : 'Đã khóa tài khoản nhân viên');
       fetchEmployees();
     } catch (err) {
-      console.error('Error updating status:', err);
-      alert('Không thể cập nhật trạng thái nhân viên');
+      toast.error(err.response?.data?.message || 'Không thể cập nhật trạng thái nhân viên');
     }
   };
 

@@ -18,6 +18,9 @@ export const useProducts = (params = {}) => {
       if (params.minPrice) apiParams.minPrice = params.minPrice;
       if (params.maxPrice) apiParams.maxPrice = params.maxPrice;
       if (params.vendorId) apiParams.vendorId = params.vendorId;
+      if (params.inStockOnly) apiParams.inStockOnly = true;
+      if (params.onSaleOnly) apiParams.onSaleOnly = true;
+      if (params.sortBy && params.sortBy !== 'newest') apiParams.sortBy = params.sortBy;
       
       // Backend uses strict validation (PaginationQuerySchema.strict()),
       // so only send: page, itemPerPage, search, vendorId.

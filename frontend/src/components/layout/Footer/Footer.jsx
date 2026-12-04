@@ -1,7 +1,23 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Truck, ShieldCheck, RefreshCw, Sparkles, ArrowRight } from 'lucide-react';
+import { useToast } from '../../common/Toast/Toast';
 
 export default function Footer() {
+  const toast = useToast();
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+
+  const handleNewsletterSubmit = (e) => {
+    e.preventDefault();
+    const email = newsletterEmail.trim();
+    if (!email || !email.includes('@')) {
+      toast.warning('Vui lòng nhập địa chỉ email hợp lệ.');
+      return;
+    }
+    setNewsletterEmail('');
+    toast.success('Đăng ký nhận tin ưu đãi MIVA thành công!');
+  };
+
   return (
     <footer className="w-full transition-colors duration-500">
       
@@ -78,7 +94,7 @@ export default function Footer() {
               <h3 className="font-bold mb-6 text-sm">Khám phá</h3>
               <ul className="space-y-4 text-sm text-white/70 font-light">
                 <li><Link to="/products?createdAfter=lastmonth" className="hover:text-white transition-colors">Sản phẩm mới</Link></li>
-                <li><Link to="/products" className="hover:text-white transition-colors">Yêu thích</Link></li>
+                <li><Link to="/favorites" className="hover:text-white transition-colors">Yêu thích</Link></li>
                 <li><Link to="/about" className="hover:text-white transition-colors">Về MIVA</Link></li>
               </ul>
             </div>
@@ -97,13 +113,20 @@ export default function Footer() {
               <p className="text-sm text-white/70 font-light mb-4">
                 Nhận tin về sản phẩm mới và ưu đãi riêng.
               </p>
-              <form className="relative border-b border-white/30 pb-2">
+              <form onSubmit={handleNewsletterSubmit} className="relative border-b border-white/30 pb-2">
                 <input 
                   type="email" 
+                  aria-label="Email nhận bản tin ưu đãi"
                   placeholder="Email của bạn" 
-                  className="w-full bg-transparent outline-none text-sm placeholder:text-white/40"
+                  value={newsletterEmail}
+                  onChange={(e) => setNewsletterEmail(e.target.value)}
+                  className="w-full bg-transparent outline-none text-sm placeholder:text-white/40 pr-8"
                 />
-                <button type="submit" className="absolute right-0 top-0 bottom-2 text-white hover:text-gray-300">
+                <button
+                  type="submit"
+                  aria-label="Đăng ký nhận bản tin"
+                  className="absolute right-0 top-0 bottom-2 text-white hover:text-gray-300 cursor-pointer"
+                >
                   <ArrowRight className="w-5 h-5" />
                 </button>
               </form>

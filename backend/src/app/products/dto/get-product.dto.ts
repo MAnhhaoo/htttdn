@@ -32,6 +32,15 @@ const CreatedAfterSchema = z
   })
   .optional();
 
+const BoolParamSchema = z
+  .union([z.boolean(), z.enum(['true', 'false'])])
+  .transform((val) => val === true || val === 'true')
+  .optional();
+
+const SortBySchema = z
+  .enum(['newest', 'price_asc', 'price_desc', 'best_selling'])
+  .optional();
+
 const GetProductsPaginationSchema = PaginationQuerySchema.extend({
   createdAfter: CreatedAfterSchema,
   minPrice: z.coerce.number().min(0).optional(),
@@ -40,6 +49,9 @@ const GetProductsPaginationSchema = PaginationQuerySchema.extend({
   q: z.string().optional(),
   search: z.string().optional(),
   vendorId: z.string().optional(),
+  inStockOnly: BoolParamSchema,
+  onSaleOnly: BoolParamSchema,
+  sortBy: SortBySchema,
 }).strict();
 
 const GetAdminProductsPaginationSchema = GetProductsPaginationSchema.extend({
@@ -49,6 +61,12 @@ const GetAdminProductsPaginationSchema = GetProductsPaginationSchema.extend({
 const GetVendorProductsPaginationSchema = PaginationQuerySchema.extend({
   status: z.union([z.enum(ProductStatus), z.literal('all')]).optional(),
   createdAfter: CreatedAfterSchema,
+  minPrice: z.coerce.number().min(0).optional(),
+  maxPrice: z.coerce.number().min(0).optional(),
+  category: z.string().optional(),
+  inStockOnly: BoolParamSchema,
+  onSaleOnly: BoolParamSchema,
+  sortBy: SortBySchema,
 }).strict();
 
 class GetProductsPaginationDto extends createZodDto(

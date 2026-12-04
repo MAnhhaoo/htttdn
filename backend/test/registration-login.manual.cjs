@@ -132,7 +132,7 @@ async function main() {
       const scope =
         role === 'client'
           ? { orders: { none: {} } }
-          : { products: { none: {} }, vendorOrders: { none: {} } };
+          : { products: { none: {} }, orders: { none: {} } };
       await prisma[role].deleteMany({ where: { id, email, ...scope } });
     }
     await prisma.$disconnect();

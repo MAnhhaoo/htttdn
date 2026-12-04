@@ -13,6 +13,7 @@ import {
   VENDOR_SUMMARY_SELECT,
 } from 'src/common/prisma/prisma-selects.const';
 import type { NotificationsService } from 'src/app/notifications/notifications.service';
+import type { PromotionsService } from 'src/app/promotions/promotions.service';
 import type { RealtimeService } from 'src/app/realtime/realtime.service';
 import type { SurveysService } from 'src/app/surveys/surveys.service';
 import type { VouchersService } from 'src/app/vouchers/vouchers.service';
@@ -173,6 +174,7 @@ export interface OrdersDeps {
   realtime: RealtimeService;
   surveysService: SurveysService;
   notifications?: NotificationsService;
+  promotionsService?: PromotionsService;
 }
 
 export interface OrderPermissionFlags {

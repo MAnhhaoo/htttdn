@@ -24,4 +24,8 @@ export const orderService = {
   reorder: async (orderIds) => {
     return await apiClient.post('/orders/reorder', { orderIds });
   },
+
+  getMySpending: async () => {
+    return await apiClient.get('/client/reports/my-spending');
+  },
 };

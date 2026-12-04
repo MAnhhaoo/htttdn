@@ -85,7 +85,6 @@ export function useSurveyResponseForm({
         setAnswers({});
       }
     } catch (err) {
-      console.error('Failed to load survey detail:', err);
       const msg = err.response?.data?.message || err.message || 'Không thể tải nội dung khảo sát';
       setError(typeof msg === 'string' ? msg : JSON.stringify(msg));
     } finally {
@@ -228,7 +227,6 @@ export function useSurveyResponseForm({
         }
         onSubmittedRef.current?.(responseId);
       } catch (err) {
-        console.error('Submit survey error:', err);
         const msg =
           err.response?.data?.message || err.message || 'Không thể gửi câu trả lời. Vui lòng thử lại.';
         setError(typeof msg === 'string' ? msg : JSON.stringify(msg));

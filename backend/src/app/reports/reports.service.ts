@@ -8,6 +8,7 @@ import {
   buildCustomerDemographicsAndPreferences,
   buildCustomerReport,
 } from './reports-customer.helper';
+import { buildClientPersonalSpending } from './reports-rankings.helper';
 import {
   getFinanceTierForDate,
   loadFinanceConfigHistory,
@@ -75,5 +76,9 @@ export class ReportsService {
     ageGroup?: string;
   }) {
     return buildCustomerDemographicsAndPreferences(this.prisma, query);
+  }
+
+  clientPersonalSpending(clientId: string) {
+    return buildClientPersonalSpending(this.prisma, clientId);
   }
 }

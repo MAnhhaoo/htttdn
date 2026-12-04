@@ -5,4 +5,10 @@ export class GetOrdersPaginationDto extends Pagination {
   sortOrder?: 'asc' | 'desc';
   groupByBatch?: boolean | string;
   employeeId?: string;
+  paymentMethod?: string;
+  fromDate?: string;
+  toDate?: string;
+  minTotal?: number | string;
+  maxTotal?: number | string;
+  hasDiscount?: boolean | string;
 }

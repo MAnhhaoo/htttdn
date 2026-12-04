@@ -81,8 +81,7 @@ const ProductCard = memo(function ProductCard({ product }) {
       } else {
         toast.info('Đã bỏ khỏi danh sách yêu thích');
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
       toast.error('Lỗi khi cập nhật trạng thái yêu thích');
     }
   };

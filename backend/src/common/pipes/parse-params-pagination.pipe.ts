@@ -11,10 +11,9 @@ export class ParseParamsPaginationPipe implements PipeTransform {
   transform(value: Record<string, unknown>, _metadata: ArgumentMetadata) {
     value.page = this.parsePositiveInteger(value.page, 1, 'page');
 
-    value.itemPerPage = this.parsePositiveInteger(
-      value.itemPerPage,
-      10,
-      'itemPerPage',
+    value.itemPerPage = Math.min(
+      this.parsePositiveInteger(value.itemPerPage, 10, 'itemPerPage'),
+      100,
     );
 
     // Validate enum role

@@ -45,6 +45,7 @@ export function Modal({
           <h2 className="text-lg font-semibold text-slate-800 dark:text-white">{title}</h2>
           <button
             type="button"
+            aria-label="Đóng hộp thoại"
             onClick={onClose}
             className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
           >

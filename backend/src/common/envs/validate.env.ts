@@ -1,14 +1,4 @@
-import { Logger } from '@nestjs/common';
-import { z, ZodTypeAny } from 'zod';
-
-const zodWarnOptional = <T extends ZodTypeAny>(schema: T, envName: string) =>
-  schema.optional().transform((val) => {
-    if (val === undefined || val === null || val === '') {
-      Logger.warn(`ENV [${envName}] is not set. Some features may not work.`);
-      return undefined;
-    }
-    return val;
-  });
+import { z } from 'zod';
 
 const baseEnvSchema = z.object({
   NODE_ENV: z
@@ -22,19 +12,9 @@ const baseEnvSchema = z.object({
 
   FE_URL: z.string().optional(),
 
-  THROTTLE_TTL: z.coerce.number().default(600000),
-  THROTTLE_LIMIT: z.coerce.number().default(100),
-
   JWT_SECRET: z.string().optional(),
 
   MULTER_DESTINATION_FILE: z.string().default('./uploads'),
-
-  CACHE_INTERNAL_TTL: z.coerce.number().default(30000),
-
-  MAIL_INCOMING_USER: zodWarnOptional(z.string(), 'MAIL_INCOMING_USER'),
-  MAIL_INCOMING_PASS: zodWarnOptional(z.string(), 'MAIL_INCOMING_PASS'),
-  MAIL_HOST: zodWarnOptional(z.string(), 'MAIL_HOST'),
-  MAIL_PORT: zodWarnOptional(z.string(), 'MAIL_PORT'),
 
   DATABASE_URL: z.string().url(),
 });

@@ -1,25 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Modal, Button, Input } from '../../components/ui';
+import { Modal, Button, Input, useToast } from '../../components/ui';
 
 export default function CategoryFormModal({ isOpen, onClose, categoryToEdit, onSave }) {
-  const [formData, setFormData] = useState({ name: '' });
+  const { toast } = useToast();
+  const resetKey = isOpen ? (categoryToEdit?.id ?? 'new') : 'closed';
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  const [formData, setFormData] = useState({ name: categoryToEdit?.name || '' });
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (categoryToEdit) {
-      setFormData({
-        name: categoryToEdit.name || '',
-      });
-    } else {
-      setFormData({ name: '' });
-    }
-  }, [categoryToEdit, isOpen]);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setFormData({ name: categoryToEdit?.name || '' });
+  }
 
   const handleSubmit = async () => {
     const name = formData.name.trim();
     if (!name) {
-      alert('Tên danh mục là bắt buộc');
+      toast.warning('Tên danh mục là bắt buộc');
       return;
     }
     setSaving(true);
@@ -36,7 +34,7 @@ export default function CategoryFormModal({ isOpen, onClose, categoryToEdit, onS
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={categoryToEdit ? "Chỉnh sửa danh mục" : "Thêm danh mục mới"}
+      title={categoryToEdit ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>Hủy</Button>
@@ -51,9 +49,9 @@ export default function CategoryFormModal({ isOpen, onClose, categoryToEdit, onS
       }
     >
       <div className="space-y-4">
-        <Input 
-          label="Tên danh mục *" 
-          placeholder="VD: Sneakers" 
+        <Input
+          label="Tên danh mục *"
+          placeholder="VD: Sneakers"
           value={formData.name}
           maxLength={255}
           onChange={e => setFormData({ ...formData, name: e.target.value })}

@@ -3,6 +3,7 @@ import { Prisma, SurveyTriggerType } from '@prisma/client';
 import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
 import { NotificationsService } from 'src/app/notifications/notifications.service';
+import { PromotionsService } from 'src/app/promotions/promotions.service';
 import { RealtimeService } from 'src/app/realtime/realtime.service';
 import { SurveysService } from 'src/app/surveys/surveys.service';
 import { VouchersService } from 'src/app/vouchers/vouchers.service';
@@ -54,6 +55,7 @@ export class OrdersService {
     private readonly realtime: RealtimeService,
     private readonly surveysService: SurveysService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly promotionsService?: PromotionsService,
   ) {}
 
   private get deps(): OrdersDeps {
@@ -63,6 +65,7 @@ export class OrdersService {
       realtime: this.realtime,
       surveysService: this.surveysService,
       notifications: this.notifications,
+      promotionsService: this.promotionsService,
     };
   }
 

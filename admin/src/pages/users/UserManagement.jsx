@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { Search, Eye, Edit, Lock, Unlock, Loader2, Plus, RotateCcw } from 'lucide-react';
 import { usersApi } from '../../api';
 import { formatDate } from '../../utils/formatHelpers';
-import { Button, Input, Select, PaginationFooter } from '../../components/ui';
+import { Button, Input, Select, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
 import UserFormModal from './UserFormModal';
 import UserDetailModal from './UserDetailModal';
@@ -15,6 +15,8 @@ const ROLE_LABELS = {
 };
 
 export default function UserManagement() {
+  const { toast } = useToast();
+  const confirm = useConfirm();
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
@@ -82,13 +84,14 @@ export default function UserManagement() {
   const handleToggleStatus = async (user) => {
     const nextStatus = user.status === 'active' ? 'inactive' : 'active';
     const actionLabel = nextStatus === 'inactive' ? 'khóa' : 'mở khóa';
-    if (window.confirm(`Bạn có chắc chắn muốn ${actionLabel} tài khoản ${user.fullName || user.email}?`)) {
-      try {
-        await usersApi.updateUserStatus(user.id, nextStatus);
-        fetchUsers(true);
-      } catch (err) {
-        alert(err.response?.data?.message || `Không thể ${actionLabel} tài khoản`);
-      }
+    const ok = await confirm(`Bạn có chắc chắn muốn ${actionLabel} tài khoản ${user.fullName || user.email}?`);
+    if (!ok) return;
+    try {
+      await usersApi.updateUserStatus(user.id, nextStatus);
+      toast.success(`Đã ${actionLabel} tài khoản ${user.fullName || user.email}`);
+      fetchUsers(true);
+    } catch (err) {
+      toast.error(err.response?.data?.message || `Không thể ${actionLabel} tài khoản`);
     }
   };
 
@@ -96,13 +99,15 @@ export default function UserManagement() {
     try {
       if (userToEdit) {
         await usersApi.updateUser(userToEdit.id, savedData);
+        toast.success('Đã cập nhật tài khoản thành công');
       } else {
         await usersApi.createUser(savedData);
+        toast.success('Đã tạo tài khoản khách hàng thành công');
       }
       setIsModalOpen(false);
       fetchUsers(true);
     } catch (err) {
-      alert(err.response?.data?.errors?.[0]?.message || err.response?.data?.message || 'Lưu thất bại');
+      toast.error(err.response?.data?.errors?.[0]?.message || err.response?.data?.message || 'Lưu thất bại');
     }
   };
 

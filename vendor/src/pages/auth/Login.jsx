@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Store, Eye, EyeOff, Loader2, Sparkles, TrendingUp, ShieldCheck } from 'lucide-react';
 import { Button, Input } from '../../components/ui';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/useAuth';
 
 export default function VendorLogin() {
   const navigate = useNavigate();

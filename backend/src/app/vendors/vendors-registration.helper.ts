@@ -29,9 +29,11 @@ export async function assertCanReviewVendorRegistration(
     vendors?: { canApproveVendor?: boolean };
   };
   const explicitlyAllowed = permissions.vendors?.canApproveVendor === true;
+  const explicitlyRestricted =
+    permissions.restrictions?.canManageVendors === false;
   const departmentAllowed =
-    employee?.department.includes('Liên kết Vendor') &&
-    permissions.restrictions?.canManageVendors !== true;
+    Boolean(employee?.department?.includes('Liên kết Vendor')) &&
+    !explicitlyRestricted;
   if (!explicitlyAllowed && !departmentAllowed) {
     throw new ForbiddenException(
       'Nhân viên không có quyền phê duyệt hồ sơ đối tác',
@@ -47,7 +49,11 @@ export async function getVendorRegistrations(
     tab?: string;
     search?: string;
   },
+  user?: { role: string; userID: string },
 ) {
+  if (user) {
+    await assertCanReviewVendorRegistration(prismaService, user);
+  }
   const { page, itemPerPage, skip } = normalizePagination(query);
   const tab = query.tab || 'pending';
   const search = query.search?.trim();

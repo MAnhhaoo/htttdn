@@ -81,6 +81,15 @@ export class VouchersController {
     return this.vouchersService.getAvailable();
   }
 
+  @Get(':id/usage')
+  @Roles('admin', 'vendor')
+  getUsage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: UserInfo,
+  ) {
+    return this.vouchersService.getUsageDetail(id, user);
+  }
+
   @Get(':id')
   @Roles('admin', 'vendor')
   getById(

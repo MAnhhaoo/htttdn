@@ -17,6 +17,9 @@ export const PRODUCT_RELATIONS = {
       fullName: true,
       avatarUrl: true,
       address: true,
+      status: true,
+      approvalStatus: true,
+      deletedAt: true,
       createdAt: true,
     },
   },
@@ -47,6 +50,53 @@ export interface ProductQueryFilter {
   createdAfter?: string;
   minPrice?: number;
   maxPrice?: number;
+  inStockOnly?: boolean;
+  onSaleOnly?: boolean;
+  sortBy?: 'newest' | 'price_asc' | 'price_desc' | 'best_selling';
+}
+
+export function buildVariantFilterCondition(
+  minPrice?: number,
+  maxPrice?: number,
+  inStockOnly?: boolean,
+): Prisma.ProductColorListRelationFilter | undefined {
+  const hasMinPrice =
+    minPrice !== undefined && minPrice !== null && !isNaN(Number(minPrice));
+  const hasMaxPrice =
+    maxPrice !== undefined && maxPrice !== null && !isNaN(Number(maxPrice));
+  if (!hasMinPrice && !hasMaxPrice && !inStockOnly) return undefined;
+
+  return {
+    some: {
+      deletedAt: null,
+      variants: {
+        some: {
+          deletedAt: null,
+          ...(hasMinPrice ? { price: { gte: Number(minPrice) } } : {}),
+          ...(hasMaxPrice ? { price: { lte: Number(maxPrice) } } : {}),
+          ...(inStockOnly ? { stock: { gt: 0 } } : {}),
+        },
+      },
+    },
+  };
+}
+
+export function sortCatalogProducts<
+  T extends { minPrice: string | null; soldQuantity: number },
+>(items: T[], sortBy?: ProductQueryFilter['sortBy']): T[] {
+  if (!sortBy || sortBy === 'newest') return items;
+  return [...items].sort((a, b) => {
+    if (sortBy === 'price_asc') {
+      return Number(a.minPrice ?? 0) - Number(b.minPrice ?? 0);
+    }
+    if (sortBy === 'price_desc') {
+      return Number(b.minPrice ?? 0) - Number(a.minPrice ?? 0);
+    }
+    if (sortBy === 'best_selling') {
+      return (b.soldQuantity ?? 0) - (a.soldQuantity ?? 0);
+    }
+    return 0;
+  });
 }
 
 export function buildCategoryCondition(

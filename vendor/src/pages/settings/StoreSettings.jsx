@@ -13,7 +13,7 @@ import {
   Percent,
   Check,
 } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/useAuth';
 import { userService } from '../../services/userService';
 import { formatPrice, formatDateOnly } from '../../utils/formatHelpers';
 import { AvatarUploadField, Button, Modal, useToast } from '../../components/ui';
@@ -24,14 +24,16 @@ export default function StoreSettings() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [subscription, setSubscription] = useState(null);
 
-  const [form, setForm] = useState({
-    storeName: '',
-    fullName: '',
-    phone: '',
-    taxId: '',
-    address: '',
-    avatarUrl: '',
-  });
+  const [draft, setDraft] = useState(null);
+  const baseForm = {
+    storeName: user?.storeName || '',
+    fullName: user?.fullName || '',
+    phone: user?.phone || '',
+    taxId: user?.taxId || '',
+    address: user?.address || '',
+    avatarUrl: user?.avatarUrl || '',
+  };
+  const form = draft ?? baseForm;
 
   const [showRenewModal, setShowRenewModal] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState('1_year');
@@ -42,27 +44,28 @@ export default function StoreSettings() {
     try {
       const data = await userService.getSubscription();
       setSubscription(data);
-    } catch (error) {
-      console.error('Failed to load subscription info', error);
+    } catch {
+      // keep silent fallback if subscription endpoint fails
     }
   }, []);
 
   useEffect(() => {
-    if (user) {
-      setForm({
-        storeName: user.storeName || '',
-        fullName: user.fullName || '',
-        phone: user.phone || '',
-        taxId: user.taxId || '',
-        address: user.address || '',
-        avatarUrl: user.avatarUrl || '',
+    let active = true;
+    userService
+      .getSubscription()
+      .then((data) => {
+        if (active) setSubscription(data);
+      })
+      .catch(() => {
+        // keep silent fallback
       });
-    }
-    loadSubscription();
-  }, [user, loadSubscription]);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleChange = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setDraft((prev) => ({ ...(prev ?? baseForm), [field]: value }));
   };
 
   const handleSave = async () => {
@@ -77,10 +80,10 @@ export default function StoreSettings() {
         avatarUrl: form.avatarUrl?.trim() || null,
       });
       await checkAuth();
+      setDraft(null);
       await loadSubscription();
       toast.success('Đã cập nhật thông tin hồ sơ gian hàng thành công!');
     } catch (error) {
-      console.error('Failed to update profile', error);
       toast.error('Có lỗi xảy ra: ' + (error.response?.data?.message || error.message));
     } finally {
       setIsSubmitting(false);
@@ -97,7 +100,6 @@ export default function StoreSettings() {
         'Đã gửi yêu cầu gia hạn gói kinh doanh thành công! Ban Quản Trị sàn sẽ xem xét phê duyệt.',
       );
     } catch (error) {
-      console.error('Failed to renew subscription', error);
       toast.error(
         'Không thể gửi yêu cầu gia hạn: ' + (error.response?.data?.message || error.message),
       );

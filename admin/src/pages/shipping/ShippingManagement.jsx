@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import {
   Truck,
@@ -19,14 +19,16 @@ import {
   getShipmentBadgeVariant,
   getShipmentStatusText,
 } from '../../utils/orderHelpers';
-import { Button, Input, Modal, Badge, PaginationFooter } from '../../components/ui';
+import { Button, Input, Modal, Badge, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 
 export default function ShippingManagement() {
+  const { toast } = useToast();
+  const confirm = useConfirm();
   const [shipments, setShipments] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
   const [shipmentCounts, setShipmentCounts] = useState({
     total: 0,
     pending: 0,
@@ -38,7 +40,17 @@ export default function ShippingManagement() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
   const [statusFilter, setStatusFilter] = useState('');
-  const prevFilterRef = useRef(`${debouncedSearch}|${statusFilter}`);
+
+  const filterKey = `${debouncedSearch}|${statusFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    if (page !== 1) setPage(1);
+  }
+
+  const requestKey = `${page}|${filterKey}|${reloadKey}`;
+  const [loadedKey, setLoadedKey] = useState('');
+  const loading = loadedKey !== requestKey;
 
   // Modals state
   const [selectedShipment, setSelectedShipment] = useState(null);
@@ -63,61 +75,72 @@ export default function ShippingManagement() {
 
   // Fetch employees for assignment dropdown
   useEffect(() => {
-    employeesApi.getEmployees({ itemPerPage: 100, status: 'active' })
-      .then(res => {
-        setEmployees(res.data?.list || []);
+    let active = true;
+    employeesApi
+      .getEmployees({ itemPerPage: 100, status: 'active' })
+      .then((res) => {
+        if (active) setEmployees(res.data?.list || []);
       })
-      .catch(err => console.error('Error fetching employees:', err));
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const fetchShipments = useCallback(async () => {
-    try {
-      setLoading(true);
-      const params = {
-        page,
-        itemPerPage: 10,
-        ...(debouncedSearch ? { q: debouncedSearch } : {}),
-        ...(statusFilter ? { status: statusFilter } : {}),
-      };
-
-      const res = await shippingApi.getShipments(params);
-      const data = res.data?.data ?? res.data ?? res;
-      const list = data.list || [];
-      setShipments(list);
-      setTotalItems(data.totalItems || 0);
-      setTotalPages(data.totalPages || 1);
-
-      const srvSummary = data.summary || res.summary || data.counts || {};
-      const fallbackPending = list.filter((s) => s.status === 'pending').length;
-      const fallbackInTransit = list.filter(
-        (s) => s.status === 'in_transit' || s.status === 'out_for_delivery' || s.status === 'picking_up' || s.status === 'assigned',
-      ).length;
-      const fallbackDelivered = list.filter((s) => s.status === 'delivered').length;
-
-      setShipmentCounts({
-        total: data.countTotal ?? srvSummary.total ?? data.totalItems ?? list.length,
-        pending: data.countPending ?? srvSummary.pending ?? fallbackPending,
-        inTransit: data.countInTransit ?? srvSummary.inTransit ?? fallbackInTransit,
-        delivered: data.countDelivered ?? srvSummary.delivered ?? fallbackDelivered,
-      });
-    } catch (err) {
-      console.error('Error fetching shipments:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, debouncedSearch, statusFilter]);
+  const fetchShipments = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
-    const filterKey = `${debouncedSearch}|${statusFilter}`;
-    if (prevFilterRef.current !== filterKey) {
-      prevFilterRef.current = filterKey;
-      if (page !== 1) {
-        setPage(1);
-        return;
-      }
-    }
-    fetchShipments();
-  }, [fetchShipments, debouncedSearch, statusFilter, page]);
+    let active = true;
+    const params = {
+      page,
+      itemPerPage: 10,
+      ...(debouncedSearch ? { q: debouncedSearch } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
+    };
+
+    shippingApi
+      .getShipments(params)
+      .then((res) => {
+        if (!active) return;
+        const data = res.data?.data ?? res.data ?? res;
+        const list = data.list || [];
+        setShipments(list);
+        setTotalItems(data.totalItems || 0);
+        setTotalPages(data.totalPages || 1);
+
+        const srvSummary = data.summary || res.summary || data.counts || {};
+        const fallbackPending = list.filter((s) => s.status === 'pending').length;
+        const fallbackInTransit = list.filter(
+          (s) =>
+            s.status === 'in_transit' ||
+            s.status === 'out_for_delivery' ||
+            s.status === 'picking_up' ||
+            s.status === 'assigned',
+        ).length;
+        const fallbackDelivered = list.filter((s) => s.status === 'delivered').length;
+
+        setShipmentCounts({
+          total: data.countTotal ?? srvSummary.total ?? data.totalItems ?? list.length,
+          pending: data.countPending ?? srvSummary.pending ?? fallbackPending,
+          inTransit: data.countInTransit ?? srvSummary.inTransit ?? fallbackInTransit,
+          delivered: data.countDelivered ?? srvSummary.delivered ?? fallbackDelivered,
+        });
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải danh sách vận đơn');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page, debouncedSearch, statusFilter, requestKey, toast]);
 
   useEffect(() => {
     window.addEventListener('miva:shipping', fetchShipments);
@@ -136,7 +159,7 @@ export default function ShippingManagement() {
   const handleAssignSubmit = async (e) => {
     e.preventDefault();
     if (!selectedCarrierId) {
-      alert('Vui lòng chọn nhân viên điều phối');
+      toast.warning('Vui lòng chọn nhân viên điều phối');
       return;
     }
     try {
@@ -146,10 +169,11 @@ export default function ShippingManagement() {
         carrierType,
         notes: assignNotes,
       });
+      toast.success('Đã phân công nhân viên điều phối thành công');
       setIsAssignOpen(false);
       fetchShipments();
     } catch (err) {
-      alert(`Lỗi phân công: ${err.response?.data?.message || err.message}`);
+      toast.error(`Lỗi phân công: ${err.response?.data?.message || err.message}`);
     } finally {
       setAssigning(false);
     }
@@ -160,11 +184,11 @@ export default function ShippingManagement() {
     try {
       setRandomAssigning(true);
       const res = await shippingApi.randomAssignCarrier(shipmentId);
-      alert(res.data?.message || 'Đã phân công ngẫu nhiên nhân viên vận chuyển thành công!');
+      toast.success(res.data?.message || 'Đã phân công ngẫu nhiên nhân viên vận chuyển thành công!');
       if (isAssignOpen) setIsAssignOpen(false);
       fetchShipments();
     } catch (err) {
-      alert(`Lỗi phân công ngẫu nhiên: ${err.response?.data?.message || err.message}`);
+      toast.error(`Lỗi phân công ngẫu nhiên: ${err.response?.data?.message || err.message}`);
     } finally {
       setRandomAssigning(false);
     }
@@ -172,16 +196,17 @@ export default function ShippingManagement() {
 
   // Random Assign All
   const handleRandomAssignAll = async () => {
-    if (!window.confirm('Hệ thống sẽ chọn ngẫu nhiên các nhân sự thuộc Phòng Vận chuyển & Giao nhận để phân công cho tất cả vận đơn chưa có người phụ trách. Bạn có chắc chắn muốn thực hiện?')) {
-      return;
-    }
+    const ok = await confirm(
+      'Hệ thống sẽ chọn ngẫu nhiên các nhân sự thuộc Phòng Vận chuyển & Giao nhận để phân công cho tất cả vận đơn chưa có người phụ trách. Bạn có chắc chắn muốn thực hiện?',
+    );
+    if (!ok) return;
     try {
       setRandomAssigning(true);
       const res = await shippingApi.randomAssignAll();
-      alert(res.data?.message || 'Đã phân công ngẫu nhiên thành công cho tất cả vận đơn!');
+      toast.success(res.data?.message || 'Đã phân công ngẫu nhiên thành công cho tất cả vận đơn!');
       fetchShipments();
     } catch (err) {
-      alert(`Lỗi phân công ngẫu nhiên: ${err.response?.data?.message || err.message}`);
+      toast.error(`Lỗi phân công ngẫu nhiên: ${err.response?.data?.message || err.message}`);
     } finally {
       setRandomAssigning(false);
     }
@@ -207,10 +232,11 @@ export default function ShippingManagement() {
         description: updateDescription,
         failedReason: updateStatusVal === 'failed' ? failedReason : undefined,
       });
+      toast.success('Đã cập nhật trạng thái vận đơn');
       setIsUpdateOpen(false);
       fetchShipments();
     } catch (err) {
-      alert(`Lỗi cập nhật trạng thái: ${err.response?.data?.message || err.message}`);
+      toast.error(`Lỗi cập nhật trạng thái: ${err.response?.data?.message || err.message}`);
     } finally {
       setUpdating(false);
     }
@@ -223,7 +249,7 @@ export default function ShippingManagement() {
       setSelectedShipment(res.data || res);
       setIsTimelineOpen(true);
     } catch (err) {
-      alert(`Lỗi tải chi tiết: ${err.message}`);
+      toast.error(`Lỗi tải chi tiết: ${err.message}`);
     }
   };
 

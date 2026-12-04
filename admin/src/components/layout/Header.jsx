@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Moon, Sun, Search, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useTheme } from '../../contexts/ThemeContext';
+import { useTheme } from '../../contexts/useTheme';
 import NotificationDropdown from './NotificationDropdown';
 import { getWorkspaceByPathname, WORKSPACE_GROUPS } from './workspaceConfig';
 

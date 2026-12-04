@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Layers, Globe, CheckSquare, Square, Loader2 } from 'lucide-react';
+import { Layers, Globe, Package, CheckSquare, Square, Loader2 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -17,7 +17,11 @@ const emptyForm = () => ({
   name: '',
   discountType: 'percentage',
   discountValue: '',
+  minOrderAmount: '',
+  maxDiscountAmount: '',
   quantity: '',
+  perUserLimit: 1,
+  campaignId: '',
   startDate: '',
   endDate: '',
   status: 'active',
@@ -37,14 +41,17 @@ export function BaseVoucherFormModal({
   onSave,
   fetchCategoriesFn,
   fetchVendorProductsFn,
+  fetchAdminProductsFn,
+  fetchCampaignsFn,
 }) {
   const [formData, setFormData] = useState(emptyForm);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Admin category state
+  // Admin category & campaign state
   const [categories, setCategories] = useState([]);
   const [loadingCategories, setLoadingCategories] = useState(false);
+  const [campaigns, setCampaigns] = useState([]);
 
   // Vendor product state
   const [products, setProducts] = useState([]);
@@ -73,18 +80,29 @@ export function BaseVoucherFormModal({
           name: d.product?.name || 'Sản phẩm đã ngừng bán',
         })),
       );
+      const existingProductIds = [...new Set(existingProductDetails.map((d) => d.productId))];
+      const inferredTargetMode =
+        existingCategoryIds.length > 0
+          ? 'categories'
+          : existingProductIds.length > 0
+            ? 'products'
+            : 'all';
       setFormData({
         code: voucherToEdit.code || '',
         name: voucherToEdit.name || '',
         discountType: voucherToEdit.discountType || 'percentage',
         discountValue: voucherToEdit.discountValue ?? '',
+        minOrderAmount: voucherToEdit.minOrderAmount ?? '',
+        maxDiscountAmount: voucherToEdit.maxDiscountAmount ?? '',
         quantity: voucherToEdit.quantity ?? '',
+        perUserLimit: voucherToEdit.perUserLimit ?? 1,
+        campaignId: voucherToEdit.campaignId || '',
         startDate: dateInputValue(voucherToEdit.startDate),
         endDate: dateInputValue(voucherToEdit.endDate),
         status: voucherToEdit.status || 'active',
-        targetMode: existingCategoryIds.length > 0 ? 'categories' : 'all',
+        targetMode: inferredTargetMode,
         categoryIds: existingCategoryIds,
-        productIds: [...new Set(existingProductDetails.map((d) => d.productId))],
+        productIds: existingProductIds,
       });
     } else {
       setKnownProducts([]);
@@ -93,29 +111,45 @@ export function BaseVoucherFormModal({
   }, [voucherToEdit, isOpen]);
 
   useEffect(() => {
-    if (!isOpen || isVendorMode || !fetchCategoriesFn) return;
+    if (!isOpen || isVendorMode) return;
     let mounted = true;
-    const loadCategories = async () => {
-      setLoadingCategories(true);
-      try {
-        const res = await fetchCategoriesFn({ itemPerPage: 100 });
-        const raw = res?.data ?? res;
-        const list = raw?.list ? raw.list : Array.isArray(raw) ? raw : [];
-        if (mounted) setCategories(list);
-      } catch (err) {
-        console.error('Error fetching categories for voucher modal:', err);
-      } finally {
-        if (mounted) setLoadingCategories(false);
+    const loadMeta = async () => {
+      if (fetchCategoriesFn) {
+        setLoadingCategories(true);
+        try {
+          const res = await fetchCategoriesFn({ itemPerPage: 100 });
+          const raw = res?.data ?? res;
+          const list = raw?.list ? raw.list : Array.isArray(raw) ? raw : [];
+          if (mounted) setCategories(list);
+        } catch {
+          if (mounted) setCategories([]);
+        } finally {
+          if (mounted) setLoadingCategories(false);
+        }
+      }
+      if (fetchCampaignsFn) {
+        try {
+          const res = await fetchCampaignsFn({});
+          const raw = res?.data ?? res;
+          const list = raw?.list ? raw.list : Array.isArray(raw) ? raw : [];
+          if (mounted) setCampaigns(list);
+        } catch {
+          if (mounted) setCampaigns([]);
+        }
       }
     };
-    loadCategories();
+    loadMeta();
     return () => {
       mounted = false;
     };
-  }, [isOpen, isVendorMode, fetchCategoriesFn]);
+  }, [isOpen, isVendorMode, fetchCategoriesFn, fetchCampaignsFn]);
+
+  const productFetcher = isVendorMode ? fetchVendorProductsFn : fetchAdminProductsFn;
+  const shouldLoadProducts =
+    isOpen && Boolean(productFetcher) && (isVendorMode || formData.targetMode === 'products');
 
   useEffect(() => {
-    if (!isOpen || !isVendorMode || !fetchVendorProductsFn) return;
+    if (!shouldLoadProducts) return;
     let disposed = false;
     let request = 0;
     const load = async () => {
@@ -127,11 +161,11 @@ export function BaseVoucherFormModal({
         let page = 1;
         let totalPages = 1;
         do {
-          const res = await fetchVendorProductsFn({ page, itemPerPage: 100 });
+          const res = await productFetcher({ page, itemPerPage: 100 });
           const data = res?.data ?? res;
           if (disposed || current !== request) return;
           allProducts.push(...(Array.isArray(data) ? data : data?.list || []));
-          totalPages = data?.totalPages || 1;
+          totalPages = Math.min(data?.totalPages || 1, 5);
           page++;
         } while (page <= totalPages);
         setProducts([...new Map(allProducts.map((p) => [p.id, p])).values()]);
@@ -140,7 +174,7 @@ export function BaseVoucherFormModal({
         ]);
       } catch {
         if (!disposed && current === request) {
-          setProductsError('Không tải được sản phẩm của shop. Vui lòng thử lại.');
+          setProductsError('Không tải được danh sách sản phẩm. Vui lòng thử lại.');
         }
       } finally {
         if (!disposed && current === request) setProductsLoading(false);
@@ -152,7 +186,7 @@ export function BaseVoucherFormModal({
       disposed = true;
       window.removeEventListener('miva:products', load);
     };
-  }, [isOpen, isVendorMode, fetchVendorProductsFn, reloadProducts]);
+  }, [shouldLoadProducts, productFetcher, reloadProducts]);
 
   const toggleCategory = (categoryId) => {
     setFormData((prev) => {
@@ -235,8 +269,13 @@ export function BaseVoucherFormModal({
             throw new Error('Vui lòng chọn ít nhất một danh mục áp dụng.');
           }
           payload.categoryIds = formData.categoryIds;
-        } else if (voucherToEdit?.categoryIds?.length > 0) {
-          payload.categoryIds = [];
+        } else if (formData.targetMode === 'products') {
+          if (!formData.productIds.length) {
+            throw new Error('Vui lòng chọn ít nhất một sản phẩm áp dụng.');
+          }
+          payload.productIds = formData.productIds;
+        } else if (voucherToEdit?.categoryIds?.length > 0 || voucherToEdit?.details?.length > 0) {
+          payload.productIds = [];
         }
       }
 
@@ -360,6 +399,37 @@ export function BaseVoucherFormModal({
             value={formData.quantity}
             onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
           />
+          <Input
+            label="Giới hạn / Khách hàng *"
+            aria-label="Per User Limit"
+            type="number"
+            required
+            min="1"
+            step="1"
+            placeholder="VD: 1"
+            value={formData.perUserLimit}
+            onChange={(e) => setFormData({ ...formData, perUserLimit: e.target.value })}
+          />
+          <Input
+            label="Đơn tối thiểu (VNĐ)"
+            aria-label="Min Order Amount"
+            type="number"
+            min="0"
+            step="1000"
+            placeholder="VD: 200000 (bỏ trống = không giới hạn)"
+            value={formData.minOrderAmount}
+            onChange={(e) => setFormData({ ...formData, minOrderAmount: e.target.value })}
+          />
+          <Input
+            label="Giảm tối đa (VNĐ)"
+            aria-label="Max Discount Amount"
+            type="number"
+            min="1"
+            step="1000"
+            placeholder="VD: 100000 (áp dụng cho giảm %)"
+            value={formData.maxDiscountAmount}
+            onChange={(e) => setFormData({ ...formData, maxDiscountAmount: e.target.value })}
+          />
           <Select
             label="Trạng thái"
             aria-label="Status"
@@ -372,6 +442,21 @@ export function BaseVoucherFormModal({
             value={formData.status}
             onChange={(e) => setFormData({ ...formData, status: e.target.value })}
           />
+          {!isVendorMode && campaigns.length > 0 && (
+            <Select
+              label="Thuộc chương trình KM năm (tuỳ chọn)"
+              aria-label="Promotion Campaign"
+              options={[
+                { value: '', label: '— Độc lập (không gắn chương trình) —' },
+                ...campaigns.map((c) => ({
+                  value: c.id,
+                  label: `[${c.year}] ${c.code} — ${c.name}`,
+                })),
+              ]}
+              value={formData.campaignId}
+              onChange={(e) => setFormData({ ...formData, campaignId: e.target.value })}
+            />
+          )}
 
           {isVendorMode && (
             <section className="md:col-span-2 space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800" aria-label="Sản phẩm áp dụng">
@@ -518,7 +603,7 @@ export function BaseVoucherFormModal({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
                     type="button"
                     disabled={saving}
@@ -532,7 +617,7 @@ export function BaseVoucherFormModal({
                     <Globe className="w-4 h-4 shrink-0" />
                     <div>
                       <div className="text-sm font-semibold">Tất cả sản phẩm</div>
-                      <div className="text-xs opacity-75">Áp dụng toàn sàn MIVA</div>
+                      <div className="text-xs opacity-75">Áp dụng toàn sàn</div>
                     </div>
                   </button>
 
@@ -549,10 +634,83 @@ export function BaseVoucherFormModal({
                     <Layers className="w-4 h-4 shrink-0" />
                     <div>
                       <div className="text-sm font-semibold">Theo danh mục</div>
-                      <div className="text-xs opacity-75">Chọn 1 hoặc nhiều danh mục</div>
+                      <div className="text-xs opacity-75">Chọn danh mục</div>
                     </div>
                   </button>
+
+                  {fetchAdminProductsFn && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setFormData({ ...formData, targetMode: 'products' })}
+                      className={`flex items-center gap-2.5 p-3 rounded-lg border text-left transition-all ${
+                        formData.targetMode === 'products'
+                          ? 'border-[#2A5C4A] bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/40 text-[#1A3A2C] dark:text-[#8BBAA1] ring-1 ring-[#2A5C4A]'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <Package className="w-4 h-4 shrink-0" />
+                      <div>
+                        <div className="text-sm font-semibold">Sản phẩm cụ thể</div>
+                        <div className="text-xs opacity-75">Chỉ SP được chọn</div>
+                      </div>
+                    </button>
+                  )}
                 </div>
+
+                {formData.targetMode === 'products' && fetchAdminProductsFn && (
+                  <div className="mt-3 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-600 dark:text-slate-300">
+                        Đã chọn <strong>{formData.productIds.length}</strong> sản phẩm
+                      </span>
+                      {targetProductList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleToggleAllProducts}
+                          className="font-medium text-[#1A3A2C] dark:text-[#8BBAA1] hover:underline"
+                        >
+                          {isAllProductsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                        </button>
+                      )}
+                    </div>
+                    <Input
+                      placeholder="Tìm sản phẩm theo tên..."
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                    />
+                    {productsLoading ? (
+                      <p className="text-xs text-slate-500 py-2">Đang tải sản phẩm...</p>
+                    ) : (
+                      <div className="max-h-44 overflow-y-auto space-y-1">
+                        {filteredProducts.map((product) => {
+                          const checked = formData.productIds.includes(product.id);
+                          return (
+                            <label
+                              key={product.id}
+                              className="flex items-center gap-2 p-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-white dark:hover:bg-slate-900 rounded"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const selected = e.target.checked;
+                                  setFormData((curr) => ({
+                                    ...curr,
+                                    productIds: selected
+                                      ? [...new Set([...curr.productIds, product.id])]
+                                      : curr.productIds.filter((id) => id !== product.id),
+                                  }));
+                                }}
+                              />
+                              <span className="truncate">{product.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {formData.targetMode === 'categories' && (
                   <div className="mt-3 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40">

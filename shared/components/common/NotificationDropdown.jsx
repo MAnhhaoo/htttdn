@@ -52,8 +52,8 @@ export function SharedNotificationDropdown({
       if (!fetchUnreadCountFn) {
         setUnreadCount(items.filter((n) => !n.isRead).length);
       }
-    } catch (err) {
-      console.error('Failed to load notifications:', err);
+    } catch {
+      // Bỏ qua lỗi mạng tạm thời khi tải thông báo
     } finally {
       setLoading(false);
     }

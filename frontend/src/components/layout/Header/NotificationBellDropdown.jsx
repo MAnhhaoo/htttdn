@@ -51,8 +51,8 @@ export default function NotificationBellDropdown() {
       const res = await notificationService.getNotifications({ page: 1, itemPerPage: 20 });
       const items = res?.list || (Array.isArray(res) ? res : []);
       setNotifications(items);
-    } catch (err) {
-      console.error('Failed to load notifications:', err);
+    } catch {
+      // Ignore network/auth glitches when loading dropdown notifications
     } finally {
       setLoading(false);
     }
@@ -104,8 +104,8 @@ export default function NotificationBellDropdown() {
       await notificationService.markAllAsRead();
       setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
       setUnreadCount(0);
-    } catch (err) {
-      console.error('Failed to mark all read:', err);
+    } catch {
+      // Ignore error
     }
   };
 

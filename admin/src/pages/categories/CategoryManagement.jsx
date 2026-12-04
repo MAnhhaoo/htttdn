@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Search, Edit, Lock, Unlock, Plus, Loader2, RotateCcw } from 'lucide-react';
 import { categoriesApi } from '../../api';
 import { formatDate } from '../../utils/formatHelpers';
-import { Button, Badge, PaginationFooter } from '../../components/ui';
+import { Button, Badge, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
 import CategoryFormModal from './CategoryFormModal';
 
 export default function CategoryManagement() {
+  const { toast } = useToast();
+  const confirm = useConfirm();
   const {
     list: categories,
     search,
@@ -41,13 +43,14 @@ export default function CategoryManagement() {
   const handleToggleLock = async (category) => {
     const isLocked = category.status === 'inactive' || Boolean(category.deletedAt);
     const actionText = isLocked ? 'mở khóa' : 'khóa';
-    if (window.confirm(`Bạn có chắc chắn muốn ${actionText} danh mục "${category.name}"?`)) {
-      try {
-        await categoriesApi.toggleLock(category.id);
-        fetchCategories(true);
-      } catch (err) {
-        alert(err.response?.data?.message || `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} danh mục thất bại`);
-      }
+    const ok = await confirm(`Bạn có chắc chắn muốn ${actionText} danh mục "${category.name}"?`);
+    if (!ok) return;
+    try {
+      await categoriesApi.toggleLock(category.id);
+      toast.success(`Đã ${actionText} danh mục "${category.name}" thành công`);
+      fetchCategories(true);
+    } catch (err) {
+      toast.error(err.response?.data?.message || `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} danh mục thất bại`);
     }
   };
 
@@ -55,13 +58,15 @@ export default function CategoryManagement() {
     try {
       if (categoryToEdit) {
         await categoriesApi.updateCategory(categoryToEdit.id, savedData);
+        toast.success('Đã cập nhật danh mục thành công');
       } else {
         await categoriesApi.createCategory(savedData);
+        toast.success('Đã thêm danh mục mới thành công');
       }
       setIsModalOpen(false);
       fetchCategories(true);
     } catch (err) {
-      alert(err.response?.data?.message || 'Lưu danh mục thất bại');
+      toast.error(err.response?.data?.message || 'Lưu danh mục thất bại');
     }
   };
 

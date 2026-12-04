@@ -64,11 +64,63 @@ export const ordersApi = {
 
 export const vouchersApi = {
   getVouchers: (params = {}) => axiosClient.get('/vouchers/admin/all', { params }),
+  getVoucherUsage: (id) => axiosClient.get(`/vouchers/${id}/usage`),
   createVoucher: (data) => axiosClient.post('/vouchers', data),
   updateVoucher: (id, data) => axiosClient.patch(`/vouchers/${id}`, data),
   setStatus: (id, status) => axiosClient.patch(`/vouchers/${id}/status`, { status }),
   extendVoucher: (id, endDate) => axiosClient.patch(`/vouchers/${id}/extend`, { endDate }),
   deleteVoucher: (id) => axiosClient.delete(`/vouchers/${id}`),
+};
+
+// ==================== PRODUCTS & PROMOTIONS ====================
+
+export const productsApi = {
+  getProducts: (params = {}) => axiosClient.get('/products', { params }),
+  adjustStock: (variantId, data) => axiosClient.post(`/products/variants/${variantId}/stock`, data),
+  getStockHistory: (productId) => axiosClient.get(`/products/${productId}/stock-history`),
+};
+
+export const promotionsApi = {
+  list: (params = {}) => axiosClient.get('/promotions', { params }),
+  getById: (id) => axiosClient.get(`/promotions/${id}`),
+  create: (data) => axiosClient.post('/promotions', data),
+  update: (id, data) => axiosClient.patch(`/promotions/${id}`, data),
+  toggleActive: (id, isActive) => axiosClient.patch(`/promotions/${id}/toggle-active`, { isActive }),
+  remove: (id) => axiosClient.delete(`/promotions/${id}`),
+};
+
+// ==================== EXCEL EXPORT / IMPORT ====================
+
+export async function downloadBlobResponse(response, fallbackFilename) {
+  const blob = response?.data instanceof Blob ? response.data : new Blob([response?.data ?? response]);
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', fallbackFilename);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export const excelApi = {
+  exportAnalytics: (params = {}) =>
+    axiosClient.get('/excel/export/analytics', { params, responseType: 'blob' }),
+  exportOrders: (params = {}) =>
+    axiosClient.get('/excel/export/orders', { params, responseType: 'blob' }),
+  exportProducts: () =>
+    axiosClient.get('/excel/export/products', { responseType: 'blob' }),
+  exportPromotions: (params = {}) =>
+    axiosClient.get('/excel/export/promotions', { params, responseType: 'blob' }),
+  downloadStockTemplate: () =>
+    axiosClient.get('/excel/template/stock-import', { responseType: 'blob' }),
+  importStock: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return axiosClient.post('/excel/import/stock', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };
 
 // ==================== REVIEWS ====================

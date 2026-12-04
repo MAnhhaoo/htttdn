@@ -94,6 +94,16 @@ describe('ProductService', () => {
           deletedAt: null,
           status: ProductStatus.active,
           category: { deletedAt: null },
+          OR: [
+            { vendorId: null },
+            {
+              vendor: {
+                deletedAt: null,
+                status: 'active',
+                approvalStatus: 'approved',
+              },
+            },
+          ],
         },
       }),
     );

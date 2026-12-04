@@ -11,19 +11,24 @@ async function main() {
   const desktopDir = path.resolve(__dirname, '../../desktop');
   let server;
   const app = { isPackaged: false, requestSingleInstanceLock: () => false, quit() {} };
-  const log = { transports: { file: {} } };
+  const log = { transports: { file: {} }, info() {}, warn() {}, error() {} };
   const context = {
     __dirname: desktopDir, process, URL, console,
     require(name) {
-      if (name === 'electron') return { app };
+      if (name === 'electron') return { app, BrowserWindow: {}, shell: {}, dialog: {} };
       if (name === 'electron-log') return log;
-      if (name === 'electron-updater') return { autoUpdater: {} };
+      if (name === 'electron-updater') return { autoUpdater: { on() {} } };
       if (name === 'http') return { ...http, createServer(...args) { server = http.createServer(...args); return server; } };
       return require(name);
     },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(desktopDir, 'main.js'), 'utf8') + '\nthis.startServer = startLocalServer;', context);
-  const port = await context.startServer();
+  vm.runInNewContext(
+    fs.readFileSync(path.join(desktopDir, 'main.js'), 'utf8') +
+      '\nthis.ensureServer = ensureLocalServer;\nthis.proxyAgent = proxyAgent;',
+    context,
+  );
+  const port = await context.ensureServer();
+  assert.equal(await context.ensureServer(), port);
   const base = `http://127.0.0.1:${port}`;
   async function socketReady(transport) {
     const socket = io(`${base}/realtime`, { transports: [transport], auth: { role: 'guest' }, reconnection: false });
@@ -48,8 +53,11 @@ async function main() {
     await socketReady('websocket');
     console.log('PASS: desktop built pages, API proxy, Socket.IO polling and WebSocket');
   } finally {
-    server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
+    if (context.proxyAgent) context.proxyAgent.destroy();
+    if (server) {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
   }
 }
 

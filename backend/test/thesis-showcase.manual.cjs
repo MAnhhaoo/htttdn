@@ -15,6 +15,7 @@ const {
   loginVendorUI,
   loginClientUI,
   loginEmployeeUI,
+  confirmModal,
   cleanupProductTree,
   cleanupClientTree,
 } = require('./helpers/browser-helper.cjs');
@@ -65,9 +66,6 @@ async function main() {
   const createdProductIds = [];
   const createdVoucherIds = [];
   const createdSurveyIds = [];
-  let payrollSnapshotBefore = [];
-  let payrollMonth = new Date().getMonth() + 1;
-  let payrollYear = new Date().getFullYear();
 
   const openContexts = [];
   const browserErrors = [];
@@ -129,9 +127,6 @@ async function main() {
     createdVoucherIds.push(...stalePlatVouchers.map((v) => v.id));
 
     // Khởi tạo sẵn tài khoản Khách hàng (có địa chỉ giao mặc định) + 2 Nhân sự nội bộ (Điều phối & Bưu tá)
-    const now = new Date();
-    const shiftStartStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
     const client = await prisma.client.create({
       data: {
         fullName: clientName,
@@ -160,16 +155,15 @@ async function main() {
         department: dispatcherDept,
         position: 'Chuyên viên Điều phối Đơn hàng',
         employmentType: 'full_time',
-        salary: 14000000,
         hireDate: new Date('2025-01-15'),
         status: 'active',
-        assignedOrderScope: 'all_orders',
+        assignedOrderScope: 'assigned_orders',
         permissions: {
-          assignedOrderScope: 'all_orders',
+          assignedOrderScope: 'assigned_orders',
           schedule: {
-            shiftName: 'Ca Trực Điều Phối Đồ Án',
-            shiftStart: shiftStartStr,
-            shiftEnd: '23:59',
+            shiftName: 'Ca Hành Chính Điều Phối',
+            shiftStart: '08:30',
+            shiftEnd: '16:30',
             shiftHours: 8,
           },
         },
@@ -187,7 +181,6 @@ async function main() {
         department: carrierDept,
         position: 'Nhân viên Giao nhận MIVA Express',
         employmentType: 'full_time',
-        salary: 12000000,
         hireDate: new Date('2025-02-01'),
         status: 'active',
         assignedOrderScope: 'assigned_orders',
@@ -664,14 +657,24 @@ async function main() {
       (res) => res.request().method() === 'POST' && res.url().includes('/favorite'),
     );
     await spotlightAndClick(
-      clientPage.getByRole('button', { name: 'Yêu thích', exact: true }),
+      clientPage.getByRole('button', { name: 'Yêu thích', exact: true }).first(),
       'Thêm vào Yêu thích',
     );
     await favWait;
 
+    // Chọn tường minh Màu "Xanh Rừng MIVA" (100.000 ₫) & Size "M" để tránh thứ tự UUID ngẫu nhiên giữa 2 màu
+    await spotlightAndClick(
+      clientPage.getByRole('button', { name: 'Xanh Rừng MIVA', exact: true }),
+      'Chọn màu Xanh Rừng MIVA (100.000 ₫)',
+    );
+    await spotlightAndClick(
+      clientPage.getByRole('button', { name: 'M', exact: true }),
+      'Chọn Size M',
+    );
+
     // Tăng số lượng lên 2 sản phẩm (2 x 100.000 = 200.000 ₫)
     await spotlightAndClick(
-      clientPage.locator('button[aria-label="Tăng số lượng"]'),
+      clientPage.getByRole('button', { name: /Tăng số lượng/i }).first(),
       'Chọn số lượng = 2',
     );
     const addCartWait = clientPage.waitForResponse(
@@ -691,11 +694,10 @@ async function main() {
       detail: `Áp mã Shop "${shopVoucherCode}" (-20% = -40k) còn 160.000 ₫, tiếp tục áp mã Sàn "${platformVoucherCode}" (-10% = -16k) còn đúng 144.000 ₫!`,
     });
 
-    await spotlightAndClick(
-      clientPage.getByRole('button', { name: `Dùng mã ${shopVoucherCode}`, exact: true }),
-      `Áp mã Shop (-40.000 ₫)`,
-    );
-    await clientPage.getByTestId('cart-total').filter({ hasText: /160\.000/ }).waitFor();
+    const shopVoucherBtn = clientPage.getByRole('button', { name: `Dùng mã ${shopVoucherCode}`, exact: true });
+    await shopVoucherBtn.waitFor({ state: 'visible', timeout: 15000 });
+    await spotlightAndClick(shopVoucherBtn, `Áp mã Shop (-40.000 ₫)`);
+    await clientPage.getByTestId('cart-total').filter({ hasText: /160\.000/ }).waitFor({ timeout: 15000 });
 
     await spotlightAndClick(
       clientPage.getByRole('button', { name: `Dùng mã ${platformVoucherCode}`, exact: true }),
@@ -721,7 +723,7 @@ async function main() {
       chapter: 3,
       portal: 'KHÁCH HÀNG :5173',
       title: 'Hoàn tất Chương 3 — Đặt hàng COD & Khấu trừ Tồn kho Tức thì',
-      detail: 'Xác nhận đặt đơn hàng 144.000 ₫, tự động tách kiện VendorOrder & tạo vận đơn Shipment.',
+      detail: 'Xác nhận đặt đơn hàng 144.000 ₫, tự động gán gian hàng đối tác & tạo vận đơn Shipment.',
       status: 'pass',
     });
 
@@ -737,14 +739,24 @@ async function main() {
 
     const order = await prisma.order.findFirstOrThrow({
       where: { clientId: client.id },
-      include: { details: true, vendorOrders: true, shipments: true, payment: true },
+      include: { details: true, shipments: true, payment: true },
       orderBy: { createdAt: 'desc' },
     });
     assert.equal(Number(order.totalAmount), 144000, 'Tổng thanh toán đơn hàng phải đúng 144.000 ₫');
-    const vendorOrder = order.vendorOrders[0];
+    assert.equal(order.vendorId, newVendor.id, 'Đơn hàng phải gắn đúng vendorId của gian hàng');
     const shipment = order.shipments[0];
-    assert.ok(vendorOrder && shipment, 'Phải tự động sinh VendorOrder và Shipment');
+    assert.ok(shipment, 'Phải tự động sinh vận đơn Shipment');
     const shortOrderCode = String(order.orderCode).slice(-6);
+
+    // Admin phân công đơn hàng cho Nhân viên Điều phối kịch bản để đảm bảo hiển thị đúng phạm vi phụ trách
+    const assignOrderRes = await adminCtx.request.patch(
+      `http://localhost:5174/api/orders/${order.id}/assign`,
+      {
+        headers: { 'x-app-role': 'admin' },
+        data: { employeeId: dispatcherEmp.id },
+      },
+    );
+    await expectJson(assignOrderRes, 200);
 
     // =========================================================================
     // CHƯƠNG 4: CỔNG NHÂN VIÊN ĐIỀU PHỐI (:5176/orders) — DUYỆT ĐƠN, SLA & NHẬT KÝ
@@ -846,14 +858,14 @@ async function main() {
     await narrateStep(vendorPage, {
       chapter: 5,
       portal: 'NGƯỜI BÁN :5175',
-      title: `Chương 5 — Gian hàng Đóng gói Xuất kho Kiện hàng ${vendorOrder.vendorOrderCode}`,
+      title: `Chương 5 — Gian hàng Đóng gói Xuất kho Đơn hàng #${shortOrderCode}`,
       detail: 'Thực hiện quy trình 3 bước chuẩn kho vận: Tiếp nhận đóng gói → Đóng gói xong → Bàn giao bưu tá.',
     });
 
     await spotlightAndFill(
-      vendorPage.getByPlaceholder(/Tìm theo Mã kiện/),
-      vendorOrder.vendorOrderCode,
-      'Lọc mã kiện hàng',
+      vendorPage.getByPlaceholder(/Tìm theo Mã đơn/),
+      order.orderCode,
+      'Lọc mã đơn hàng',
     );
     await vendorPage.getByText('Hiển thị 1 kiện hàng', { exact: true }).waitFor();
 
@@ -861,12 +873,13 @@ async function main() {
       const waitPatch = vendorPage.waitForResponse(
         (res) =>
           res.request().method() === 'PATCH' &&
-          new URL(res.url()).pathname === `/api/orders/vendor-orders/${vendorOrder.id}/status`,
+          new URL(res.url()).pathname === `/api/orders/vendor-orders/${order.id}/status`,
       );
       await spotlightAndClick(
         vendorPage.getByRole('button', { name: btnLabel, exact: true }),
         btnLabel,
       );
+      await confirmModal(vendorPage, { timeout: 5000 });
       await expectJson(await waitPatch, 200);
     }
 
@@ -882,7 +895,7 @@ async function main() {
     await captureEvidence(
       vendorPage,
       'ch05-vendor-dong-goi-xuat-kho',
-      `Chương 5: Gian hàng hoàn tất đóng gói kiện ${vendorOrder.vendorOrderCode}, sẵn sàng bàn giao Bưu tá MIVA`,
+      `Chương 5: Gian hàng hoàn tất đóng gói đơn #${shortOrderCode} (${order.orderCode}), sẵn sàng bàn giao Bưu tá MIVA`,
       5,
     );
     await advanceVendorParcel('Xác nhận bưu tá đã lấy hàng');
@@ -1024,7 +1037,7 @@ async function main() {
     );
 
     // =========================================================================
-    // CHƯƠNG 7: HẬU MÃI (ĐÁNH GIÁ 5 SAO + KHẢO SÁT) & NHÂN SỰ (CHẤM CÔNG + BẢNG LƯƠNG)
+    // CHƯƠNG 7: HẬU MÃI (ĐÁNH GIÁ 5 SAO + KHẢO SÁT) & NHÂN SỰ (PHÂN CA + THÔNG BÁO NỘI BỘ)
     // =========================================================================
     await clientPage.getByText('Đã giao thành công', { exact: true }).first().waitFor({ timeout: 15000 });
     await narrateStep(clientPage, {
@@ -1109,85 +1122,105 @@ async function main() {
       7,
     );
 
-    // Nhân viên thực hiện Chấm công vào ca trên :5176/profile -> Admin tính bảng lương trên :5174/employees?tab=payroll
-    await dispatcherPage.goto('http://localhost:5176/profile', { waitUntil: 'domcontentloaded' });
-    await narrateStep(dispatcherPage, {
-      chapter: 7,
-      portal: 'NHÂN VIÊN MIVA :5176',
-      title: 'Nhân viên Nội bộ Chấm Công Vào Ca Trực Tiếp Trên Hồ sơ Nhân sự',
-      detail: `Chuyên viên "${dispatcherEmp.fullName}" điểm danh ca trực 8 giờ để ghi nhận dữ liệu công lương.`,
-    });
-
-    await spotlightAndClick(
-      dispatcherPage.getByRole('button', { name: /Chấm Công \(/i }),
-      'Mở tab Bảng chấm công',
-    );
-    await spotlightAndClick(
-      dispatcherPage.getByRole('button', { name: /Chấm Công Vào Ca/i }),
-      'Bấm Chấm công vào ca',
-    );
-
-    const lateReasonBox = dispatcherPage.locator('textarea[placeholder*="Kẹt xe"]');
-    if (await lateReasonBox.isVisible().catch(() => false)) {
-      await lateReasonBox.fill('Điều phối ca tăng cường phục vụ buổi bảo vệ đồ án.');
-    }
-    await spotlightAndFill(
-      dispatcherPage.getByPlaceholder(/Nhận ca kiểm kê kho hàng/),
-      'Hoàn thành điều phối đơn hàng Đồ án MIVA đúng cam kết SLA.',
-      'Ghi chú ca làm việc',
-    );
-    const checkInWait = dispatcherPage.waitForResponse(
-      (res) =>
-        res.request().method() === 'POST' && new URL(res.url()).pathname === '/api/payroll/attendance',
-    );
-    await spotlightAndClick(
-      dispatcherPage.locator('form button[type="submit"]'),
-      'Xác nhận điểm danh ca trực',
-    );
-    await expectJson(await checkInWait, 201);
-
-    // Snapshot bảng lương hiện có trước khi bấm Tính lương trên UI để bảo toàn nguyên trạng dữ liệu cũ
-    payrollMonth = now.getMonth() + 1;
-    payrollYear = now.getFullYear();
-    payrollSnapshotBefore = await prisma.employeePayroll.findMany({
-      where: { month: payrollMonth, year: payrollYear },
-    });
-
-    await adminPage.goto('http://localhost:5174/employees?tab=payroll', {
-      waitUntil: 'domcontentloaded',
-    });
+    // Admin phân công lịch làm việc mới & gửi thông báo nội bộ cho Nhân viên Điều phối (:5174/employees)
+    const hrNotifTitle = `Phân công ca trực mới & ghi nhận SLA #${tag}`;
+    await adminPage.goto('http://localhost:5174/employees', { waitUntil: 'domcontentloaded' });
     await narrateStep(adminPage, {
       chapter: 7,
       portal: 'ADMIN SÀN :5174',
-      title: `Hoàn tất Chương 7 — Admin Chạy Động cơ Tính Bảng Lương Tháng ${payrollMonth}/${payrollYear}`,
-      detail: 'Tự động tổng hợp dữ liệu chấm công, hợp đồng & phụ cấp để xuất phiếu lương nhân sự.',
+      title: 'Admin Phân Công Ca Trực & Gửi Thông Báo Nội Bộ Cho Nhân Sự',
+      detail: `Tra cứu nhân viên ${dispatcherEmp.employeeCode}, cập nhật Ca Chiều Tối (14:00 - 22:00) & gửi thông báo trực tiếp.`,
+    });
+
+    await spotlightAndFill(
+      adminPage.getByPlaceholder('Tìm theo Mã NV, Tên, Email, SĐT...'),
+      dispatcherEmp.employeeCode,
+      `Tìm nhân viên ${dispatcherEmp.employeeCode}`,
+    );
+    const adminEmpRow = adminPage.locator('tr').filter({ hasText: dispatcherEmp.employeeCode }).first();
+    await adminEmpRow.waitFor({ timeout: 15000 });
+
+    await spotlightAndClick(
+      adminEmpRow.locator('button[title="Phân công lịch làm việc"]'),
+      'Mở hộp thoại Phân công ca làm',
+    );
+    await spotlightAndClick(
+      adminPage.getByRole('button', { name: /Ca Chiều Tối/i }),
+      'Chọn mẫu Ca Chiều Tối (14:00 - 22:00)',
+    );
+    const updateScheduleWait = adminPage.waitForResponse(
+      (res) =>
+        res.request().method() === 'PATCH' &&
+        new URL(res.url()).pathname === `/api/employees/${dispatcherEmp.id}/schedule`,
+    );
+    await spotlightAndClick(
+      adminPage.getByRole('button', { name: 'Lưu Phân Công Ca Làm', exact: true }),
+      'Lưu phân công ca trực',
+    );
+    await expectJson(await updateScheduleWait, 200);
+    await adminEmpRow.getByText('Ca Chiều Tối', { exact: false }).waitFor({ timeout: 15000 });
+
+    await spotlightAndClick(
+      adminEmpRow.locator('button[title="Gửi thông báo / Cảnh báo"]'),
+      'Mở hộp thoại Gửi thông báo nội bộ',
+    );
+    await spotlightAndClick(
+      adminPage.getByRole('button', { name: 'Thông báo chung' }),
+      'Chọn loại Thông báo chung',
+    );
+    await spotlightAndFill(
+      adminPage.getByPlaceholder(/Cảnh báo đi làm trễ/),
+      hrNotifTitle,
+      'Tiêu đề thông báo nội bộ',
+    );
+    await spotlightAndFill(
+      adminPage.getByPlaceholder(/Nhập nội dung thông báo/),
+      `Ban Quản Trị xác nhận bạn đã điều phối đơn #${shortOrderCode} đạt chuẩn SLA và cập nhật lịch trực Ca Chiều Tối (14:00 - 22:00).`,
+      'Nội dung thông báo',
+    );
+    const sendNotifWait = adminPage.waitForResponse(
+      (res) =>
+        res.request().method() === 'POST' &&
+        new URL(res.url()).pathname === '/api/employees/notifications/send',
+    );
+    await spotlightAndClick(
+      adminPage.getByRole('button', { name: 'Gửi Thông Báo', exact: true }),
+      'Gửi thông báo tới nhân viên',
+    );
+    await expectJson(await sendNotifWait, 201);
+    await captureEvidence(
+      adminPage,
+      'ch07-admin-phan-ca-thong-bao-nhan-su',
+      `Chương 7: Admin phân công Ca Chiều Tối & gửi thông báo nội bộ cho nhân sự (${dispatcherEmp.employeeCode})`,
+      7,
+    );
+
+    // Nhân viên kiểm tra Hồ sơ Nhân sự, Lịch Phân Ca mới & Hộp thư Thông báo Nội bộ trên :5176/profile
+    await dispatcherPage.goto('http://localhost:5176/profile', { waitUntil: 'domcontentloaded' });
+    await dispatcherPage
+      .getByRole('heading', { name: /Hồ Sơ Nhân Sự & Phân Ca Trực/i })
+      .first()
+      .waitFor({ timeout: 15000 });
+    await dispatcherPage.getByText('Ca Chiều Tối', { exact: true }).first().waitFor({ timeout: 15000 });
+    await dispatcherPage.getByText('14:00 - 22:00', { exact: true }).first().waitFor({ timeout: 15000 });
+
+    await narrateStep(dispatcherPage, {
+      chapter: 7,
+      portal: 'NHÂN VIÊN MIVA :5176',
+      title: 'Hoàn tất Chương 7 — Nhân Sự Nhận Ca Trực Mới & Thông Báo Nội Bộ Realtime',
+      detail: `Hồ sơ ${dispatcherEmp.employeeCode} hiển thị chuẩn xác Ca Chiều Tối (14:00 - 22:00) cùng thông báo từ Admin.`,
       status: 'pass',
     });
 
-    const calcPayrollWait = adminPage.waitForResponse(
-      (res) =>
-        res.request().method() === 'POST' && new URL(res.url()).pathname === '/api/payroll/calculate',
-    );
     await spotlightAndClick(
-      adminPage.getByRole('button', {
-        name: new RegExp(`Tính lương Tháng ${payrollMonth}/${payrollYear}`),
-      }),
-      'Chạy Payroll Engine tự động',
+      dispatcherPage.locator('button[title="Thông báo Nội bộ"]').first(),
+      'Mở chuông Thông báo Nội bộ',
     );
-    await expectJson(await calcPayrollWait, 201);
-
-    const deptSelect = adminPage
-      .locator('select')
-      .filter({ has: adminPage.locator('option', { hasText: 'Tất cả phòng ban' }) })
-      .first();
-    if (await deptSelect.locator(`option[value="${dispatcherDept}"]`).count()) {
-      await deptSelect.selectOption(dispatcherDept);
-    }
-    await adminPage.getByText(dispatcherEmp.employeeCode).first().waitFor({ timeout: 15000 });
+    await dispatcherPage.getByText(hrNotifTitle, { exact: true }).first().waitFor({ timeout: 15000 });
     await captureEvidence(
-      adminPage,
-      'ch07-admin-tinh-bang-luong',
-      `Chương 7: Payroll Engine tính lương tự động cho nhân sự chấm công (${dispatcherEmp.employeeCode})`,
+      dispatcherPage,
+      'ch07-nhan-vien-ho-so-ca-truc-thong-bao',
+      `Chương 7: Nhân viên ${dispatcherEmp.employeeCode} kiểm chứng Lịch Phân Ca mới (Ca Chiều Tối) và Thông báo từ Admin`,
       7,
     );
 
@@ -1432,41 +1465,8 @@ async function main() {
     }
     await browser?.close().catch(() => {});
 
-    // 2. Khôi phục nguyên trạng bảng lương hiện có & dọn sạch 100% dữ liệu kiểm thử tạm theo đúng khóa ngoại
+    // 2. Dọn sạch 100% dữ liệu kiểm thử tạm theo đúng thứ tự khóa ngoại trong schema.prisma
     try {
-      if (payrollSnapshotBefore.length > 0) {
-        const beforeIds = payrollSnapshotBefore.map((p) => p.id);
-        await prisma.employeePayroll.deleteMany({
-          where: {
-            month: payrollMonth,
-            year: payrollYear,
-            id: { notIn: beforeIds },
-          },
-        });
-        for (const snap of payrollSnapshotBefore) {
-          await prisma.employeePayroll
-            .update({
-              where: { id: snap.id },
-              data: {
-                baseSalary: snap.baseSalary,
-                hourlyRate: snap.hourlyRate,
-                totalHours: snap.totalHours,
-                allowances: snap.allowances,
-                deductions: snap.deductions,
-                bonus: snap.bonus,
-                netSalary: snap.netSalary,
-                status: snap.status,
-                notes: snap.notes,
-              },
-            })
-            .catch(() => {});
-        }
-      } else if (createdEmployeeIds.length > 0) {
-        await prisma.employeePayroll.deleteMany({
-          where: { month: payrollMonth, year: payrollYear },
-        });
-      }
-
       if (createdSurveyIds.length > 0) {
         await prisma.surveyAnswer.deleteMany({
           where: { response: { surveyId: { in: createdSurveyIds } } },
@@ -1475,7 +1475,8 @@ async function main() {
       if (
         createdSurveyIds.length > 0 ||
         createdClientIds.length > 0 ||
-        createdVendorIds.length > 0
+        createdVendorIds.length > 0 ||
+        createdEmployeeIds.length > 0
       ) {
         await prisma.notification.deleteMany({
           where: {
@@ -1483,16 +1484,24 @@ async function main() {
               ...(createdSurveyIds.length ? [{ surveyId: { in: createdSurveyIds } }] : []),
               ...(createdClientIds.length ? [{ clientId: { in: createdClientIds } }] : []),
               ...(createdVendorIds.length ? [{ vendorId: { in: createdVendorIds } }] : []),
+              ...(createdEmployeeIds.length ? [{ employeeId: { in: createdEmployeeIds } }] : []),
             ],
           },
         });
       }
-      if (createdSurveyIds.length > 0 || createdClientIds.length > 0) {
+      if (
+        createdSurveyIds.length > 0 ||
+        createdClientIds.length > 0 ||
+        createdVendorIds.length > 0
+      ) {
         await prisma.surveyResponse.deleteMany({
           where: {
             OR: [
               ...(createdSurveyIds.length ? [{ surveyId: { in: createdSurveyIds } }] : []),
               ...(createdClientIds.length ? [{ clientId: { in: createdClientIds } }] : []),
+              ...(createdVendorIds.length
+                ? [{ order: { vendorId: { in: createdVendorIds } } }]
+                : []),
             ],
           },
         });
@@ -1510,8 +1519,15 @@ async function main() {
           },
         });
       }
-      if (createdClientIds.length > 0) {
-        await prisma.order.deleteMany({ where: { clientId: { in: createdClientIds } } });
+      if (createdClientIds.length > 0 || createdVendorIds.length > 0) {
+        await prisma.order.deleteMany({
+          where: {
+            OR: [
+              ...(createdClientIds.length ? [{ clientId: { in: createdClientIds } }] : []),
+              ...(createdVendorIds.length ? [{ vendorId: { in: createdVendorIds } }] : []),
+            ],
+          },
+        });
       }
       if (createdVoucherIds.length > 0) {
         await prisma.voucher.deleteMany({ where: { id: { in: createdVoucherIds } } });

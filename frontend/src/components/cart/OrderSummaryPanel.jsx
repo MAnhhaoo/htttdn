@@ -46,8 +46,13 @@ export default function OrderSummaryPanel({
   );
   const offers = useVoucherOffers(productIds);
 
+  const productPromoDiscount = Number(pricing?.data?.productPromoDiscount || 0);
+  const invoiceTierDiscount = Number(pricing?.data?.invoiceTierDiscount || 0);
+  const voucherDiscount = Number(pricing?.data?.voucherDiscount || 0);
   const totalDiscount = Number(pricing?.data?.discountAmount || 0);
   const grandTotal = pricing?.data?.totalAmount ?? subtotal;
+  const firstNextTier = pricing?.data?.packages?.find((p) => p.nextInvoiceTier)?.nextInvoiceTier || null;
+  const firstAppliedTier = pricing?.data?.packages?.find((p) => p.appliedInvoiceTier)?.appliedInvoiceTier || null;
 
   return (
     <div className="bg-white dark:bg-dark-card border border-light-border dark:border-dark-border rounded-2xl p-5 sm:p-6 sticky top-24 shadow-luxury dark:shadow-luxury-dark space-y-5">
@@ -84,6 +89,8 @@ export default function OrderSummaryPanel({
         <section aria-label="Mã giảm giá shop" className="space-y-3.5">
           {vendorPackages.map((pkg, idx) => {
             const pack = pricing?.data?.packages?.find((p) => p.vendorId === pkg.vendorId);
+            const packProductPromo = Number(pack?.productPromoDiscount || 0);
+            const packInvoiceTier = Number(pack?.invoiceTierDiscount || 0);
             const packShopDiscount =
               pack?.applications
                 ?.filter((a) => a.scope === 'vendor')
@@ -92,7 +99,8 @@ export default function OrderSummaryPanel({
               pack?.applications
                 ?.filter((a) => a.scope === 'platform')
                 ?.reduce((s, a) => s + Number(a.discountAmount), 0) || 0;
-            const packDiscount = packShopDiscount + packPlatformDiscount;
+            const packDiscount =
+              packProductPromo + packInvoiceTier + packShopDiscount + packPlatformDiscount;
             const packTotal = pack ? Number(pack.totalAmount) : Math.max(0, pkg.subtotal - packDiscount);
 
             return (
@@ -174,6 +182,18 @@ export default function OrderSummaryPanel({
                       {formatPrice(pkg.subtotal)}
                     </span>
                   </div>
+                  {packProductPromo > 0 && (
+                    <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                      <span>Giảm KM Sản phẩm:</span>
+                      <span className="font-semibold">-{formatPrice(packProductPromo)}</span>
+                    </div>
+                  )}
+                  {packInvoiceTier > 0 && (
+                    <div className="flex justify-between text-amber-700 dark:text-amber-400">
+                      <span>Giảm Mức tiền HĐ:</span>
+                      <span className="font-semibold">-{formatPrice(packInvoiceTier)}</span>
+                    </div>
+                  )}
                   {packShopDiscount > 0 && (
                     <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
                       <span>Giảm voucher shop:</span>
@@ -246,10 +266,47 @@ export default function OrderSummaryPanel({
             </span>
           </div>
 
-          {totalDiscount > 0 && (
+          {productPromoDiscount > 0 && (
             <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
-              <span>Tổng giảm giá voucher:</span>
-              <strong className="font-bold">-{formatPrice(totalDiscount)}</strong>
+              <span>Giảm KM Sản phẩm (Tầng 1):</span>
+              <strong className="font-bold">-{formatPrice(productPromoDiscount)}</strong>
+            </div>
+          )}
+
+          {invoiceTierDiscount > 0 && (
+            <div className="flex justify-between text-amber-700 dark:text-amber-400">
+              <span>
+                Giảm Mức tiền HĐ (Tầng 2{firstAppliedTier ? ` · ${firstAppliedTier.tierName}` : ''}):
+              </span>
+              <strong className="font-bold">-{formatPrice(invoiceTierDiscount)}</strong>
+            </div>
+          )}
+
+          {voucherDiscount > 0 && (
+            <div className="flex justify-between text-indigo-700 dark:text-indigo-400">
+              <span>Giảm Voucher (Tầng 3):</span>
+              <strong className="font-bold">-{formatPrice(voucherDiscount)}</strong>
+            </div>
+          )}
+
+          {totalDiscount > 0 &&
+            productPromoDiscount === 0 &&
+            invoiceTierDiscount === 0 &&
+            voucherDiscount === 0 && (
+              <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                <span>Tổng giảm giá voucher:</span>
+                <strong className="font-bold">-{formatPrice(totalDiscount)}</strong>
+              </div>
+            )}
+
+          {firstNextTier && (
+            <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-800 dark:text-amber-200">
+              Mua thêm <strong>{formatPrice(firstNextTier.shortfall)}</strong> để đạt{' '}
+              <strong>{firstNextTier.tierName}</strong> (giảm{' '}
+              {firstNextTier.discountType === 'percentage'
+                ? `${firstNextTier.discountValue}%`
+                : formatPrice(firstNextTier.discountValue)}
+              )
             </div>
           )}
 

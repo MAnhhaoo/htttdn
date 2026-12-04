@@ -7,9 +7,13 @@ import {
   RotateCcw,
   RefreshCw,
   Package,
-  X
+  X,
+  Filter,
+  FileSpreadsheet,
+  Printer,
 } from 'lucide-react';
-import { ordersApi, employeesApi } from '../../api';
+import { ordersApi, employeesApi, excelApi, downloadBlobResponse } from '../../api';
+import { printInvoicePdf } from '@shared/utils/printPdfUtil';
 import { formatCurrency, formatDate } from '../../utils/formatHelpers';
 import {
   computeBatchOrderFinancials,
@@ -18,13 +22,22 @@ import {
   groupOrdersByCheckoutBatch,
 } from '../../utils/orderHelpers';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
-import { Button, Select } from '../../components/ui';
+import { Button, Select, useToast } from '../../components/ui';
 import OrderDetailModal from './OrderDetailModal';
 
 export default function OrderManagement() {
+  const { toast } = useToast();
   const [statusFilter, setStatusFilter] = useState('all');
   const [employeeFilter, setEmployeeFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('desc');
+  const [paymentFilter, setPaymentFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [minTotal, setMinTotal] = useState('');
+  const [maxTotal, setMaxTotal] = useState('');
+  const [hasDiscountOnly, setHasDiscountOnly] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [employeeList, setEmployeeList] = useState([]);
 
   useEffect(() => {
@@ -51,8 +64,14 @@ export default function OrderManagement() {
       groupByBatch: true,
       ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
       ...(employeeFilter !== 'all' ? { employeeId: employeeFilter } : {}),
+      ...(paymentFilter !== 'all' ? { paymentMethod: paymentFilter } : {}),
+      ...(fromDate ? { fromDate } : {}),
+      ...(toDate ? { toDate } : {}),
+      ...(minTotal !== '' ? { minTotal } : {}),
+      ...(maxTotal !== '' ? { maxTotal } : {}),
+      ...(hasDiscountOnly ? { hasDiscount: true } : {}),
     }),
-    [statusFilter, employeeFilter, sortOrder]
+    [statusFilter, employeeFilter, sortOrder, paymentFilter, fromDate, toDate, minTotal, maxTotal, hasDiscountOnly]
   );
 
   // [YÊU CẦU 3 & 4 - ĐỌC DANH SÁCH HÓA ĐƠN & TÁI SỬ DỤNG BỘ NHỚ ĐỆM DÙNG CHUNG]:
@@ -73,7 +92,15 @@ export default function OrderManagement() {
     itemsPerPage: 10,
     extraParams,
     isDefaultExtraParams:
-      statusFilter === 'all' && employeeFilter === 'all' && sortOrder === 'desc',
+      statusFilter === 'all' &&
+      employeeFilter === 'all' &&
+      sortOrder === 'desc' &&
+      paymentFilter === 'all' &&
+      !fromDate &&
+      !toDate &&
+      minTotal === '' &&
+      maxTotal === '' &&
+      !hasDiscountOnly,
     realtimeEvent: 'miva:orders',
   });
 
@@ -82,7 +109,31 @@ export default function OrderManagement() {
       setStatusFilter('all');
       setEmployeeFilter('all');
       setSortOrder('desc');
+      setPaymentFilter('all');
+      setFromDate('');
+      setToDate('');
+      setMinTotal('');
+      setMaxTotal('');
+      setHasDiscountOnly(false);
     });
+  };
+
+  const handleExportOrdersExcel = async () => {
+    try {
+      setExportingExcel(true);
+      const res = await excelApi.exportOrders({
+        ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+        ...(paymentFilter !== 'all' ? { paymentMethod: paymentFilter } : {}),
+        ...(fromDate ? { fromDate } : {}),
+        ...(toDate ? { toDate } : {}),
+      });
+      await downloadBlobResponse(res, 'MIVA_HoaDon_ChiTiet.xlsx');
+      toast.success('Đã xuất file Excel hóa đơn thành công');
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Xuất Excel hóa đơn thất bại');
+    } finally {
+      setExportingExcel(false);
+    }
   };
 
   // Gộp các đơn hàng cùng 1 lượt checkout của cùng khách hàng thành 1 dòng hiển thị
@@ -106,8 +157,9 @@ export default function OrderManagement() {
           subOrders: updatedSubs,
         };
       });
+      toast.success('Đã cập nhật trạng thái đơn hàng');
     } catch (err) {
-      alert(err.response?.data?.message || 'Cập nhật trạng thái đơn hàng thất bại');
+      toast.error(err.response?.data?.message || 'Cập nhật trạng thái đơn hàng thất bại');
     }
   };
 
@@ -115,6 +167,12 @@ export default function OrderManagement() {
     search.trim() ||
     statusFilter !== 'all' ||
     employeeFilter !== 'all' ||
+    paymentFilter !== 'all' ||
+    fromDate ||
+    toDate ||
+    minTotal !== '' ||
+    maxTotal !== '' ||
+    hasDiscountOnly ||
     sortOrder !== 'desc' ||
     page !== 1
   );
@@ -147,6 +205,29 @@ export default function OrderManagement() {
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Bỏ tìm kiếm (Dùng lại DS gốc)
+            </Button>
+          )}
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportOrdersExcel}
+            disabled={exportingExcel}
+            className="flex items-center gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            {exportingExcel ? 'Đang xuất...' : 'Xuất Excel (2 Sheet)'}
+          </Button>
+
+          {selectedOrder && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => printInvoicePdf(selectedOrder, { onBlocked: (m) => toast.warning(m) })}
+              className="flex items-center gap-1.5 text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              In / Xuất PDF Hóa đơn
             </Button>
           )}
 
@@ -234,6 +315,71 @@ export default function OrderManagement() {
                 className="w-full"
               />
             </div>
+
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                <Filter className="w-3.5 h-3.5" />
+                {showAdvanced ? 'Ẩn tìm kiếm nâng cao' : 'Tìm kiếm nâng cao (Ngày, PTTT, Khoảng tiền, KM)'}
+              </button>
+            </div>
+
+            {showAdvanced && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                <Select
+                  value={paymentFilter}
+                  onChange={(e) => { setPaymentFilter(e.target.value); setPage(1); }}
+                  options={[
+                    { value: 'all', label: 'Tất cả PTTT' },
+                    { value: 'cod', label: 'COD (Tiền mặt)' },
+                    { value: 'momo', label: 'MoMo' },
+                  ]}
+                />
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
+                  title="Từ ngày"
+                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                />
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => { setToDate(e.target.value); setPage(1); }}
+                  title="Đến ngày"
+                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Tiền từ (VNĐ)"
+                  value={minTotal}
+                  onChange={(e) => { setMinTotal(e.target.value); setPage(1); }}
+                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Đến (VNĐ)"
+                    value={maxTotal}
+                    onChange={(e) => { setMaxTotal(e.target.value); setPage(1); }}
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  />
+                  <label className="flex items-center gap-1 whitespace-nowrap cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hasDiscountOnly}
+                      onChange={(e) => { setHasDiscountOnly(e.target.checked); setPage(1); }}
+                    />
+                    Có KM
+                  </label>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto">

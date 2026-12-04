@@ -8,6 +8,10 @@ export const voucherService = {
   getVoucherById: async (id) => {
     return apiClient.get(`/vouchers/${id}`);
   },
+
+  getVoucherUsage: async (id) => {
+    return apiClient.get(`/vouchers/${id}/usage`);
+  },
   
   createVoucher: async (data) => {
     return apiClient.post('/vouchers', data);

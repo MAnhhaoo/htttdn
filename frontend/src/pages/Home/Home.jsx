@@ -69,7 +69,7 @@ export default function Home() {
               <Link to="/products" className="bg-[#1A3A2C] hover:bg-[#2A5C4A] text-white px-8 py-4 font-semibold transition-colors flex items-center justify-center gap-2 rounded-sm">
                 Mua sắm ngay <ArrowRight className="w-5 h-5" />
               </Link>
-              <Link to="/products" className="text-[#1A3A2C] font-semibold hover:underline decoration-2 underline-offset-4 rounded-sm">
+              <Link to="/products" className="text-[#1A3A2C] dark:text-[#8BBAA1] font-semibold hover:underline decoration-2 underline-offset-4 rounded-sm">
                 Xem bộ sưu tập
               </Link>
             </div>
@@ -112,7 +112,7 @@ export default function Home() {
             <div className="text-[#2A5C4A] text-xs font-bold tracking-widest uppercase mb-2">Khám phá</div>
             <h2 className="text-4xl md:text-5xl font-serif text-[#1A3A2C] dark:text-dark-text tracking-tight">Mua sắm theo danh mục</h2>
           </div>
-          <Link to="/products" className="text-[#2A5C4A] font-semibold hover:text-[#1A3A2C] transition-colors flex items-center gap-2 group whitespace-nowrap">
+          <Link to="/products" className="text-[#2A5C4A] dark:text-[#8BBAA1] font-semibold hover:text-[#1A3A2C] dark:hover:text-[#DEC47E] transition-colors flex items-center gap-2 group whitespace-nowrap">
             Xem tất cả <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>
@@ -163,7 +163,7 @@ export default function Home() {
             <h2 className="text-4xl md:text-5xl font-serif text-[#1A3A2C] dark:text-dark-text tracking-tight">Sản phẩm nổi bật</h2>
             <p className="text-gray-500 text-sm mt-1">Top các sản phẩm được khách hàng yêu thích và đặt mua nhiều nhất</p>
           </div>
-          <Link to="/products" className="text-[#2A5C4A] font-semibold hover:text-[#1A3A2C] transition-colors flex items-center gap-2 group whitespace-nowrap">
+          <Link to="/products" className="text-[#2A5C4A] dark:text-[#8BBAA1] font-semibold hover:text-[#1A3A2C] dark:hover:text-[#DEC47E] transition-colors flex items-center gap-2 group whitespace-nowrap">
             Xem tất cả <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>
@@ -192,7 +192,7 @@ export default function Home() {
             <p className="text-white/80 max-w-md leading-relaxed mb-8 font-light">
               Đăng ký thành viên MIVA để nhận ngay ưu đãi 15% cho đơn hàng đầu tiên và nhiều đặc quyền hấp dẫn.
             </p>
-            <Link to="/login" className="inline-flex bg-white hover:bg-gray-100 text-[#1A3A2C] px-8 py-4 font-bold transition-colors items-center justify-center gap-3">
+            <Link to="/register" className="inline-flex bg-white hover:bg-gray-100 text-[#1A3A2C] px-8 py-4 font-bold transition-colors items-center justify-center gap-3">
               Đăng ký ngay <MoveRight className="w-5 h-5" />
             </Link>
           </div>

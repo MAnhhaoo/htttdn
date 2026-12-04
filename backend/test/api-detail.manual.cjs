@@ -29,14 +29,27 @@ async function main() {
     const vendor = await prisma.vendor.findUniqueOrThrow({ where: { email: process.env.MIVA_TEST_VENDOR_EMAIL || 'vendor1@miva.vn' } });
     const admin = await prisma.admin.findUniqueOrThrow({ where: { email: process.env.MIVA_TEST_ADMIN_EMAIL || 'admin1@miva.vn' } });
     const employee = await prisma.employee.findUniqueOrThrow({ where: { email: process.env.MIVA_TEST_EMPLOYEE_EMAIL || 'employee1@miva.vn' } });
-    const product = await prisma.product.findFirstOrThrow({ where: { status: 'active', deletedAt: null, colors: { some: { deletedAt: null, variants: { some: { stock: { gt: 2 }, deletedAt: null } } } } }, include: { category: true, colors: { where: { deletedAt: null }, include: { variants: { where: { stock: { gt: 2 }, deletedAt: null } } } } } });
+    const product = await prisma.product.findFirstOrThrow({
+      where: {
+        status: 'active',
+        deletedAt: null,
+        category: { deletedAt: null },
+        OR: [{ vendorId: null }, { vendor: { deletedAt: null, status: 'active', approvalStatus: 'approved' } }],
+        colors: { some: { deletedAt: null, variants: { some: { stock: { gt: 2 }, deletedAt: null } } } },
+      },
+      include: { category: true, colors: { where: { deletedAt: null }, include: { variants: { where: { stock: { gt: 2 }, deletedAt: null } } } } },
+    });
     const color = product.colors.find(value => value.variants.length);
     const variant = color.variants[0];
-    const vendorProduct = await prisma.product.findFirst({ where: { vendorId: vendor.id, deletedAt: null }, select: { id: true } });
+    const vendorProduct = await prisma.product.findFirst({
+      where: { vendorId: vendor.id, status: 'active', deletedAt: null, category: { deletedAt: null } },
+      select: { id: true, description: true },
+    });
     const voucher = await prisma.voucher.findFirst({ where: { vendorId: vendor.id }, select: { id: true } });
     const vendorSurvey = await prisma.survey.findFirst({ where: { vendorId: vendor.id, deletedAt: null }, select: { id: true } });
     const adminSurvey = await prisma.survey.findFirst({ where: { adminId: admin.id, deletedAt: null }, select: { id: true } });
-    const order = await prisma.order.findFirst({ select: { id: true } });
+    const order = await prisma.order.findFirst({ where: { payment: { isNot: null } }, select: { id: true } })
+      || await prisma.order.findFirst({ select: { id: true } });
     const shipment = await prisma.shipment.findFirst({ select: { id: true } });
     client = await prisma.client.create({ data: { email: `api-detail-${Date.now()}@example.com`, fullName: 'API Detail Test', password: await bcrypt.hash('Api-detail-123!', 10) } });
     const guest = await request.newContext({ baseURL: 'http://localhost:3000' });
@@ -48,14 +61,31 @@ async function main() {
 
     const publicProduct = await call(guest, 'guest', 'get', `/api/products/${product.id}`);
     assert.equal(publicProduct.id, product.id);
+    assert.ok(
+      Array.isArray(publicProduct.colors) &&
+        publicProduct.colors.some(c => c.id === color.id && Array.isArray(c.variants) && c.variants.some(v => v.id === variant.id)),
+      'product detail must include active colors and variants',
+    );
     for (const path of [`/api/products/category/${product.category.slug}`, `/api/vendors/public/${vendor.id}`, `/api/reviews/product/${product.id}`, `/api/vouchers/catalog?productIds=${product.id}`]) await call(guest, 'guest', 'get', path);
-    for (const path of [`/api/productColors/product/${product.id}`, `/api/productColors/${color.id}`, `/api/productVariant/productColor/${color.id}`]) await call(vendorApi, 'vendor', 'get', path);
-    for (const path of [`/api/vendors/${vendor.id}`, `/api/clients/${client.id}`, `/api/admins/${admin.id}`, `/api/employees/${employee.id}`, `/api/employees/${employee.id}/salary-history`, `/api/users/${client.id}`, `/api/orders/${order.id}`, `/api/payments/order/${order.id}`, `/api/shipping/shipments/${shipment.id}`]) await call(adminApi, 'admin', 'get', path);
+    await call(vendorApi, 'vendor', 'get', '/api/products/vendor/mine');
+    if (vendorProduct) {
+      const vendorProductDetail = await call(vendorApi, 'vendor', 'get', `/api/products/${vendorProduct.id}`);
+      assert.ok(Array.isArray(vendorProductDetail.colors), 'vendor product detail must include colors');
+      await call(vendorApi, 'vendor', 'get', `/api/products/${vendorProduct.id}/stock-history`);
+      await call(vendorApi, 'vendor', 'patch', `/api/products/${vendorProduct.id}`, { description: vendorProduct.description ?? '' });
+    }
+    for (const path of [`/api/vendors/${vendor.id}`, `/api/admins/${admin.id}`, `/api/employees/${employee.id}`, `/api/users/${client.id}`]) await call(adminApi, 'admin', 'get', path);
+    if (order) {
+      await call(adminApi, 'admin', 'get', `/api/orders/${order.id}`);
+      const hasPayment = await prisma.payment.findUnique({ where: { orderId: order.id }, select: { id: true } });
+      if (hasPayment) await call(adminApi, 'admin', 'get', `/api/payments/order/${order.id}`);
+    }
+    if (shipment) await call(adminApi, 'admin', 'get', `/api/shipping/shipments/${shipment.id}`);
     if (adminSurvey) for (const path of [`/api/surveys/${adminSurvey.id}/manage`, `/api/surveys/${adminSurvey.id}/results`]) await call(adminApi, 'admin', 'get', path);
-    if (vendorProduct) await call(vendorApi, 'vendor', 'get', `/api/products/${vendorProduct.id}`);
     if (voucher) await call(vendorApi, 'vendor', 'get', `/api/vouchers/${voucher.id}`);
     if (vendorSurvey) for (const path of [`/api/surveys/${vendorSurvey.id}/manage`, `/api/surveys/${vendorSurvey.id}/results`]) await call(vendorApi, 'vendor', 'get', path);
-    await call(employeeApi, 'employee', 'get', `/api/employees/${employee.id}/salary-history`);
+    await call(employeeApi, 'employee', 'get', '/api/employees/profile');
+    await call(employeeApi, 'employee', 'get', `/api/employees/${employee.id}`);
 
     const address = await call(clientApi, 'client', 'post', '/api/addresses', { receiverName: 'API Detail Test', phone: '0900000000', addressLine: '1 Test Street', isDefault: true });
     await call(clientApi, 'client', 'get', `/api/addresses/${address.id}`);

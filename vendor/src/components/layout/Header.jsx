@@ -1,6 +1,6 @@
 import { UserCircle, Moon, Sun, Clock, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/useAuth';
 import NotificationDropdown from './NotificationDropdown';
 
 export default function Header() {

@@ -1,16 +1,20 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Search, Edit, Lock, Unlock, CalendarPlus, Plus, Loader2, Trash2, AlertTriangle } from 'lucide-react';
+import { Search, Edit, Lock, Unlock, CalendarPlus, Plus, Loader2, Trash2, AlertTriangle, Eye } from 'lucide-react';
 import { ExtendEndDateModal } from '@shared/components/common/ExtendEndDateModal';
+import { VoucherDetailModal } from '@shared/components/common/VoucherDetailModal';
 import { vouchersApi } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/formatHelpers';
-import { Button, Badge, Modal, PaginationFooter, useToast } from '../../components/ui';
+import { Button, Badge, Modal, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 import VoucherFormModal from './VoucherFormModal';
 
 export default function VoucherManagement() {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [vouchers, setVouchers] = useState([]);
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [loadedKey, setLoadedKey] = useState(-1);
+  const loading = loadedKey !== reloadKey;
 
   const [page, setPage] = useState(1);
   const itemsPerPage = 10;
@@ -23,23 +27,33 @@ export default function VoucherManagement() {
 
   const [voucherToDelete, setVoucherToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [voucherToView, setVoucherToView] = useState(null);
 
   const fetchVouchers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await vouchersApi.getVouchers();
-      const data = res.data?.list ? res.data.list : (Array.isArray(res.data) ? res.data : []);
-      setVouchers(data);
-    } catch (err) {
-      console.error('Error fetching vouchers:', err);
-    } finally {
-      setLoading(false);
-    }
+    setReloadKey((k) => k + 1);
   }, []);
 
   useEffect(() => {
-    fetchVouchers();
-  }, [fetchVouchers]);
+    let active = true;
+    vouchersApi
+      .getVouchers()
+      .then((res) => {
+        if (!active) return;
+        const data = res.data?.list ? res.data.list : (Array.isArray(res.data) ? res.data : []);
+        setVouchers(data);
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải danh sách voucher');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedKey(reloadKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadKey, toast]);
 
   const filteredVouchers = useMemo(() => {
     const q = search.toLowerCase();
@@ -58,10 +72,6 @@ export default function VoucherManagement() {
     return filteredVouchers.slice(start, start + itemsPerPage);
   }, [filteredVouchers, page, itemsPerPage]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search]);
-
   const handleAddClick = () => {
     setVoucherToEdit(null);
     setIsModalOpen(true);
@@ -76,14 +86,14 @@ export default function VoucherManagement() {
     const isLocked = voucher.status === 'inactive';
     const nextStatus = isLocked ? 'active' : 'inactive';
     const actionText = isLocked ? 'mở khóa' : 'khóa';
-    if (window.confirm(`Bạn có chắc chắn muốn ${actionText} voucher "${voucher.code}"?`)) {
-      try {
-        await vouchersApi.setStatus(voucher.id, nextStatus);
-        toast.success(`Đã ${actionText} mã giảm giá "${voucher.code}" thành công`);
-        fetchVouchers();
-      } catch (err) {
-        toast.error(err.response?.data?.message || `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} voucher thất bại`);
-      }
+    const ok = await confirm(`Bạn có chắc chắn muốn ${actionText} voucher "${voucher.code}"?`);
+    if (!ok) return;
+    try {
+      await vouchersApi.setStatus(voucher.id, nextStatus);
+      toast.success(`Đã ${actionText} mã giảm giá "${voucher.code}" thành công`);
+      fetchVouchers();
+    } catch (err) {
+      toast.error(err.response?.data?.message || `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} voucher thất bại`);
     }
   };
 
@@ -139,7 +149,10 @@ export default function VoucherManagement() {
               type="text"
               placeholder="Tìm theo mã, tên hoặc danh mục..."
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               className="bg-transparent border-none outline-none text-sm w-full dark:text-slate-200"
             />
           </div>
@@ -181,7 +194,14 @@ export default function VoucherManagement() {
                           {v.code}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-slate-800 dark:text-slate-100">{v.name}</td>
+                      <td className="px-4 py-3 text-sm text-slate-800 dark:text-slate-100">
+                        <div>{v.name}</div>
+                        {v.campaign && (
+                          <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                            CT [{v.campaign.year}]: {v.campaign.name}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-xs">
                         {v.scope === 'vendor' ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 font-medium">
@@ -216,6 +236,14 @@ export default function VoucherManagement() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={Eye}
+                            className="text-slate-400 hover:text-blue-600"
+                            onClick={() => setVoucherToView(v)}
+                            title="Xem chi tiết & lịch sử sử dụng"
+                          />
                           <Button
                             variant="ghost"
                             size="sm"
@@ -266,6 +294,13 @@ export default function VoucherManagement() {
           itemLabel="mã giảm giá"
         />
       </div>
+
+      <VoucherDetailModal
+        isOpen={Boolean(voucherToView)}
+        onClose={() => setVoucherToView(null)}
+        voucher={voucherToView}
+        fetchUsageFn={vouchersApi.getVoucherUsage}
+      />
 
       <VoucherFormModal
         isOpen={isModalOpen}

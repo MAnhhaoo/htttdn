@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal, Button, Input } from '../../components/ui';
 import { Send, AlertTriangle, Info, AlertOctagon, Zap, CheckCircle2 } from 'lucide-react';
 import { employeesApi } from '../../api';
@@ -40,7 +40,9 @@ export default function SendNotificationModal({
   selectedEmployee = null,
   onSent,
 }) {
-  const [recipient, setRecipient] = useState('all');
+  const resetKey = isOpen ? (selectedEmployee?.id ?? 'all') : 'closed';
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  const [recipient, setRecipient] = useState(selectedEmployee?.id || 'all');
   const [type, setType] = useState('warning');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -48,15 +50,12 @@ export default function SendNotificationModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  useEffect(() => {
-    if (selectedEmployee) {
-      setRecipient(selectedEmployee.id);
-    } else {
-      setRecipient('all');
-    }
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setRecipient(selectedEmployee ? selectedEmployee.id : 'all');
     setErrorMsg('');
     setSuccessMsg('');
-  }, [selectedEmployee, isOpen]);
+  }
 
   const handleApplyTemplate = (tmpl) => {
     setType(tmpl.type);
@@ -87,7 +86,6 @@ export default function SendNotificationModal({
         onClose();
       }, 1200);
     } catch (err) {
-      console.error(err);
       setErrorMsg(err.response?.data?.message || 'Không thể gửi thông báo');
     } finally {
       setSending(false);

@@ -19,17 +19,33 @@ export function dateTimestamp(value, endOfDay, original) {
 }
 
 export function buildBaseVoucherPayload(formData, voucherToEdit) {
-  return {
+  const payload = {
     code: formData.code.trim().toUpperCase(),
     name: formData.name.trim(),
     discountType: formData.discountType,
     discountValue: Number(formData.discountValue),
     quantity: Number(formData.quantity),
-    perUserLimit: voucherToEdit?.perUserLimit ?? 1,
+    perUserLimit:
+      formData.perUserLimit !== '' && formData.perUserLimit !== undefined
+        ? Number(formData.perUserLimit)
+        : voucherToEdit?.perUserLimit ?? 1,
     startDate: dateTimestamp(formData.startDate, false, voucherToEdit?.startDate),
     endDate: dateTimestamp(formData.endDate, true, voucherToEdit?.endDate),
     status: formData.status,
   };
+
+  if (formData.minOrderAmount !== '' && formData.minOrderAmount !== undefined && formData.minOrderAmount !== null) {
+    const val = Number(formData.minOrderAmount);
+    if (Number.isFinite(val) && val >= 0) payload.minOrderAmount = val;
+  }
+  if (formData.maxDiscountAmount !== '' && formData.maxDiscountAmount !== undefined && formData.maxDiscountAmount !== null) {
+    const val = Number(formData.maxDiscountAmount);
+    if (Number.isFinite(val) && val > 0) payload.maxDiscountAmount = val;
+  }
+  if (formData.campaignId !== undefined) {
+    payload.campaignId = formData.campaignId || null;
+  }
+  return payload;
 }
 
 export function validateBaseVoucherPayload(payload) {

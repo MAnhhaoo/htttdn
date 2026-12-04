@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import {
   Search,
@@ -15,22 +15,33 @@ import {
   X,
 } from 'lucide-react';
 import { vendorsApi } from '../../api';
-import { Button, Modal, PaginationFooter } from '../../components/ui';
+import { Button, Modal, PaginationFooter, useToast } from '../../components/ui';
 import { formatPrice, formatDateOnly } from '../../utils/formatHelpers';
 
 export default function VendorRegistrationManagement() {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('pending');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const prevFilterRef = useRef(`${activeTab}|${debouncedSearch}`);
+  const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState({
     list: [],
     totalItems: 0,
     totalPages: 1,
     counts: { pending: 0, renewals: 0, active: 0, expired: 0, rejected: 0 },
   });
+
+  const filterKey = `${activeTab}|${debouncedSearch}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    if (page !== 1) setPage(1);
+  }
+
+  const requestKey = `${page}|${filterKey}|${reloadKey}`;
+  const [loadedKey, setLoadedKey] = useState('');
+  const loading = loadedKey !== requestKey;
 
   // Action Modals
   const [selectedVendor, setSelectedVendor] = useState(null);
@@ -46,37 +57,39 @@ export default function VendorRegistrationManagement() {
   // Reject Form State
   const [rejectReason, setRejectReason] = useState('');
 
-  const fetchRegistrations = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await vendorsApi.getRegistrations({
+  const fetchRegistrations = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    vendorsApi
+      .getRegistrations({
         tab: activeTab,
         page,
         itemPerPage: 10,
         search: debouncedSearch || undefined,
+      })
+      .then((res) => {
+        if (!active) return;
+        const result = res.data?.data !== undefined ? res.data.data : res.data;
+        if (result) {
+          setData(result);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải danh sách hồ sơ đối tác');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
       });
-      const result = res.data?.data !== undefined ? res.data.data : res.data;
-      if (result) {
-        setData(result);
-      }
-    } catch (err) {
-      console.error('Error fetching registrations:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, page, debouncedSearch]);
 
-  useEffect(() => {
-    const filterKey = `${activeTab}|${debouncedSearch}`;
-    if (prevFilterRef.current !== filterKey) {
-      prevFilterRef.current = filterKey;
-      if (page !== 1) {
-        setPage(1);
-        return;
-      }
-    }
-    fetchRegistrations();
-  }, [fetchRegistrations, activeTab, debouncedSearch, page]);
+    return () => {
+      active = false;
+    };
+  }, [activeTab, page, debouncedSearch, requestKey, toast]);
 
   const openApproveModal = (vendor) => {
     setSelectedVendor(vendor);
@@ -104,11 +117,11 @@ export default function VendorRegistrationManagement() {
         plan: approvePlan,
         note: approveNote,
       });
-      alert('Đã phê duyệt hồ sơ đối tác thành công!');
+      toast.success('Đã phê duyệt hồ sơ đối tác thành công!');
       setApproveModalOpen(false);
       fetchRegistrations();
     } catch (err) {
-      alert(`Phê duyệt thất bại: ${err.response?.data?.message || err.message}`);
+      toast.error(`Phê duyệt thất bại: ${err.response?.data?.message || err.message}`);
     } finally {
       setSubmitting(false);
     }
@@ -117,7 +130,7 @@ export default function VendorRegistrationManagement() {
   const handleReject = async () => {
     if (!selectedVendor) return;
     if (!rejectReason.trim()) {
-      alert('Vui lòng nhập lý do từ chối');
+      toast.warning('Vui lòng nhập lý do từ chối');
       return;
     }
     try {
@@ -125,11 +138,11 @@ export default function VendorRegistrationManagement() {
       await vendorsApi.rejectRegistration(selectedVendor.id, {
         reason: rejectReason,
       });
-      alert('Đã từ chối hồ sơ đối tác');
+      toast.success('Đã từ chối hồ sơ đối tác');
       setRejectModalOpen(false);
       fetchRegistrations();
     } catch (err) {
-      alert(`Thao tác thất bại: ${err.response?.data?.message || err.message}`);
+      toast.error(`Thao tác thất bại: ${err.response?.data?.message || err.message}`);
     } finally {
       setSubmitting(false);
     }

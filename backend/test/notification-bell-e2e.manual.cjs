@@ -179,9 +179,9 @@ async function main() {
     assert.ok(order.id && order.orderCode, 'Checkout phải trả về order.id và orderCode');
     createdOrderIds.push(order.id);
     const orderCode = order.orderCode;
-    const vendorOrder = order.vendorOrders?.[0];
     const shipment = order.shipments?.[0];
-    assert.ok(vendorOrder?.id, 'Đơn hàng phải có vendorOrder');
+    assert.equal(order.vendorId, vendor.id, 'Đơn hàng phải gắn đúng vendorId của gian hàng');
+    assert.equal(order.fulfillmentStatus, 'pending', 'Đơn hàng mới phải có fulfillmentStatus = pending');
     assert.ok(shipment?.id, 'Đơn hàng phải có shipment');
     assert.ok(order.assignedEmployeeId, 'Đơn hàng phải được phân công nhân viên điều phối');
     assert.ok(shipment.carrierId, 'Vận đơn phải được phân công bưu tá');
@@ -290,14 +290,14 @@ async function main() {
     // STEP 3: Vendor đóng gói (processing -> ready_for_pickup) -> Chuông Bưu tá rung realtime & click -> /shipping
     // -------------------------------------------------------------------------
     await checked(
-      await vendorContext.request.patch(`${vbase}/api/orders/vendor-orders/${vendorOrder.id}/status`, {
+      await vendorContext.request.patch(`${vbase}/api/orders/vendor-orders/${order.id}/status`, {
         headers: { 'x-app-role': 'vendor' },
         data: { status: 'processing', note: 'Shop bắt đầu đóng gói' },
       }),
       200,
     );
     await checked(
-      await vendorContext.request.patch(`${vbase}/api/orders/vendor-orders/${vendorOrder.id}/status`, {
+      await vendorContext.request.patch(`${vbase}/api/orders/vendor-orders/${order.id}/status`, {
         headers: { 'x-app-role': 'vendor' },
         data: { status: 'ready_for_pickup', note: 'Đã đóng gói xong, mời bưu tá tới lấy' },
       }),

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Loader2, Upload, Trash2 } from 'lucide-react';
+import { useToast } from './ToastProvider';
 
 /**
  * Component dùng chung cho tải lên & xóa ảnh đại diện / logo (Admin & Vendor).
@@ -14,6 +15,7 @@ export function AvatarUploadField({
   labelClassName = 'block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5',
 }) {
   const [uploading, setUploading] = useState(false);
+  const { toast } = useToast();
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
@@ -33,7 +35,7 @@ export function AvatarUploadField({
       if (onError) {
         onError(msg);
       } else {
-        console.error(msg);
+        toast.error(msg);
       }
     } finally {
       setUploading(false);

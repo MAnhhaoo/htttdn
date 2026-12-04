@@ -195,11 +195,60 @@ function buildOrderListWhere(
   needViewerEmp: boolean,
   resolvedTargetEmp: { department: string | null } | null,
 ): Prisma.OrderWhereInput {
-  const { search, status, employeeId } = query;
+  const {
+    search,
+    status,
+    employeeId,
+    paymentMethod,
+    fromDate,
+    toDate,
+    minTotal,
+    maxTotal,
+    hasDiscount,
+  } = query;
   const conditions: Prisma.OrderWhereInput[] = [baseWhere];
 
   if (status && status !== 'all') {
     conditions.push({ status: status as OrderStatus });
+  }
+  if (paymentMethod && paymentMethod !== 'all') {
+    conditions.push({
+      payment: { is: { method: paymentMethod as 'cod' | 'momo' } },
+    });
+  }
+  if (fromDate || toDate) {
+    const createdAt: Prisma.DateTimeFilter = {};
+    if (fromDate) {
+      const parsedFrom = new Date(fromDate);
+      if (!Number.isNaN(parsedFrom.getTime())) createdAt.gte = parsedFrom;
+    }
+    if (toDate) {
+      const parsedTo = new Date(toDate);
+      if (!Number.isNaN(parsedTo.getTime())) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(toDate.trim())) {
+          parsedTo.setHours(23, 59, 59, 999);
+        }
+        createdAt.lte = parsedTo;
+      }
+    }
+    if (createdAt.gte || createdAt.lte) {
+      conditions.push({ createdAt });
+    }
+  }
+  const minVal =
+    minTotal !== undefined && minTotal !== '' ? Number(minTotal) : NaN;
+  const maxVal =
+    maxTotal !== undefined && maxTotal !== '' ? Number(maxTotal) : NaN;
+  if (Number.isFinite(minVal) || Number.isFinite(maxVal)) {
+    conditions.push({
+      totalAmount: {
+        ...(Number.isFinite(minVal) ? { gte: minVal } : {}),
+        ...(Number.isFinite(maxVal) ? { lte: maxVal } : {}),
+      },
+    });
+  }
+  if (hasDiscount === true || hasDiscount === 'true') {
+    conditions.push({ discountAmount: { gt: 0 } });
   }
   if (search && search.trim()) {
     const q = search.trim().replace(/^#/, '');
