@@ -162,10 +162,10 @@ export default function PromotionManagement() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <Sparkles className="w-6 h-6 text-[#C9A84C]" />
-            Chương trình Khuyến mãi Hàng năm (3 Tầng)
+            Chương trình Khuyến mãi Hàng năm
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Mô hình Main–Sub: Kích hoạt đợt KM theo năm gồm KM Sản phẩm · Mức loại &amp; Mức tiền Hóa đơn · Voucher chi tiết
+            Mô hình Main–Sub: Kích hoạt đợt KM theo năm gồm KM theo Loại sản phẩm · Mức tiền Hóa đơn · Voucher chi tiết
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -254,301 +254,298 @@ export default function PromotionManagement() {
         )}
       </div>
 
-      {/* MAIN FORM: Annual Promotion Campaigns Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            MAIN — Danh sách Chương trình Khuyến mãi ({campaigns.length})
-          </span>
-          <span className="text-xs text-slate-400">
-            Chọn 1 dòng để xem chi tiết 3 loại khuyến mãi ở khung Sub bên dưới
-          </span>
-        </div>
+      {/* MAIN - SUB SIDE-BY-SIDE LAYOUT (45% / 55%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
+        {/* MAIN PANEL (45%): Annual Promotion Campaigns List */}
+        <div className="min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Danh sách Chương trình ({campaigns.length})
+            </span>
+          </div>
 
-        {loading ? (
-          <div className="flex items-center justify-center py-14 text-slate-500">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" /> Đang tải...
-          </div>
-        ) : campaigns.length === 0 ? (
-          <div className="text-center py-14 text-slate-400 text-sm">
-            Chưa có chương trình khuyến mãi nào. Hãy bấm &quot;Tạo chương trình năm&quot;.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 uppercase border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="px-4 py-3">Năm / Mã CT</th>
-                  <th className="px-4 py-3">Tên chương trình</th>
-                  <th className="px-4 py-3">Thời hạn</th>
-                  <th className="px-4 py-3 text-center">Cấu trúc 3 loại KM</th>
-                  <th className="px-4 py-3 text-center">Kích hoạt</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {campaigns.map((c) => {
-                  const isSelected = selectedCampaign?.id === c.id;
-                  return (
-                    <tr
-                      key={c.id}
-                      onClick={() => setSelectedCampaign(c)}
-                      className={`cursor-pointer transition-colors ${
-                        isSelected
-                          ? 'bg-emerald-50/70 dark:bg-emerald-950/30'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <Badge variant="outline">{c.year}</Badge>
-                          <span className="font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E]">
+          {loading ? (
+            <div className="flex items-center justify-center py-14 text-slate-500 text-xs">
+              <Loader2 className="w-5 h-5 animate-spin mr-2" /> Đang tải...
+            </div>
+          ) : campaigns.length === 0 ? (
+            <div className="text-center py-14 text-slate-400 text-sm px-4">
+              Chưa có chương trình khuyến mãi nào. Hãy bấm &quot;Tạo chương trình năm&quot;.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {campaigns.map((c) => {
+                const isSelected = selectedCampaign?.id === c.id;
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => setSelectedCampaign(c)}
+                    className={`px-3.5 py-3 cursor-pointer transition-colors border-l-[3px] space-y-2 ${
+                      isSelected
+                        ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/35 border-l-[#1A3A2C] dark:border-l-[#C9A84C]'
+                        : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <Badge variant="outline" className="text-[10px]">
+                            {c.year}
+                          </Badge>
+                          <span className="font-mono text-xs font-bold text-[#1A3A2C] dark:text-[#DEC47E]">
                             {c.code}
                           </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-800 dark:text-slate-100">{c.name}</div>
-                        {c.season && <div className="text-xs text-slate-400">Đợt: {c.season}</div>}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">
-                        {formatDate(c.startDate)} → {formatDate(c.endDate)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <div className="inline-flex items-center gap-1.5 text-xs">
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
-                            {c.summary?.productDiscountCount ?? c.productDiscounts?.length ?? 0} SP
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold">
-                            {c.summary?.invoiceTierCount ?? c.invoiceTiers?.length ?? 0} Mức HĐ
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">
-                            {c.summary?.voucherCount ?? c.vouchers?.length ?? 0} Voucher
-                          </span>
+                        <div className="font-semibold text-sm text-slate-800 dark:text-slate-100 mt-1 truncate">
+                          {c.name}
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-center">
+                        {c.season && (
+                          <div className="text-[11px] text-slate-400">Đợt: {c.season}</div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => handleToggleActive(c, e)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-colors ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
                             c.isActive
                               ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
-                          <Power className="w-3.5 h-3.5" />
+                          <Power className="w-3 h-3" />
                           {c.isActive ? 'ĐANG BẬT' : 'ĐANG TẮT'}
                         </button>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Edit}
-                            title="Chỉnh sửa chương trình"
-                            aria-label="Chỉnh sửa chương trình"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingCampaign(c);
-                              setIsModalOpen(true);
-                            }}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Trash2}
-                            title="Xóa mềm"
-                            aria-label="Xóa mềm"
-                            className="text-rose-500 hover:bg-rose-50"
-                            onClick={(e) => handleDelete(c, e)}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={Edit}
+                          className="!p-1"
+                          title="Chỉnh sửa chương trình"
+                          aria-label="Chỉnh sửa chương trình"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingCampaign(c);
+                            setIsModalOpen(true);
+                          }}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={Trash2}
+                          title="Xóa mềm"
+                          aria-label="Xóa mềm"
+                          className="text-rose-500 hover:bg-rose-50 !p-1"
+                          onClick={(e) => handleDelete(c, e)}
+                        />
+                      </div>
+                    </div>
 
-      {/* SUB FORM: 3-Tab Promotion Detail Panel */}
-      {selectedCampaign && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                SUB — Chi tiết Chương trình [{selectedCampaign.year}] {selectedCampaign.code}: {selectedCampaign.name}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-lg text-xs">
-              {[
-                { id: 'products', label: `1. KM Sản phẩm (${selectedCampaign.productDiscounts?.length || 0})`, icon: Package },
-                { id: 'tiers', label: `2. Mức tiền Hóa đơn (${selectedCampaign.invoiceTiers?.length || 0})`, icon: ReceiptText },
-                { id: 'vouchers', label: `3. Voucher (${selectedCampaign.vouchers?.length || 0})`, icon: Ticket },
-              ].map((t) => {
-                const Icon = t.icon;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setSubTab(t.id)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-all ${
-                      subTab === t.id
-                        ? 'bg-white dark:bg-slate-900 text-[#1A3A2C] dark:text-[#DEC47E] shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {t.label}
-                  </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-400">
+                        {formatDate(c.startDate)} → {formatDate(c.endDate)}
+                      </span>
+                      <div className="inline-flex items-center gap-1">
+                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[10px]">
+                          {c.summary?.productDiscountCount ?? c.productDiscounts?.length ?? 0} SP
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold text-[10px]">
+                          {c.summary?.invoiceTierCount ?? c.invoiceTiers?.length ?? 0} Mức HĐ
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold text-[10px]">
+                          {c.summary?.voucherCount ?? c.vouchers?.length ?? 0} Voucher
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 );
               })}
             </div>
-          </div>
-
-          <div className="p-4">
-            {subTab === 'products' && (
-              selectedCampaign.productDiscounts?.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-                      <tr>
-                        <th className="px-3 py-2">Sản phẩm áp dụng</th>
-                        <th className="px-3 py-2">Danh mục</th>
-                        <th className="px-3 py-2">Gian hàng</th>
-                        <th className="px-3 py-2 text-right">Giá gốc</th>
-                        <th className="px-3 py-2 text-center">Mức giảm</th>
-                        <th className="px-3 py-2 text-right">Giá sau KM</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {selectedCampaign.productDiscounts.map((pd) => (
-                        <tr key={pd.id}>
-                          <td className="px-3 py-2.5 font-semibold text-slate-800 dark:text-slate-100">
-                            {pd.productName}
-                          </td>
-                          <td className="px-3 py-2.5 text-slate-500">{pd.categoryName}</td>
-                          <td className="px-3 py-2.5 text-slate-500">{pd.storeName}</td>
-                          <td className="px-3 py-2.5 text-right text-slate-400 line-through">
-                            {formatCurrency(pd.originalPrice)}
-                          </td>
-                          <td className="px-3 py-2.5 text-center">
-                            <Badge variant="success">
-                              -{pd.discountType === 'percentage' ? `${pd.discountValue}%` : formatCurrency(pd.discountValue)}
-                            </Badge>
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-bold text-emerald-600">
-                            {formatCurrency(pd.salePrice)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-sm text-slate-400 text-center py-8">
-                  Chương trình này chưa cấu hình sản phẩm giảm giá riêng.
-                </p>
-              )
-            )}
-
-            {subTab === 'tiers' && (
-              selectedCampaign.invoiceTiers?.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-                      <tr>
-                        <th className="px-3 py-2">Tên bậc hóa đơn</th>
-                        <th className="px-3 py-2">Phân loại HĐ</th>
-                        <th className="px-3 py-2 text-right">Ngưỡng tối thiểu</th>
-                        <th className="px-3 py-2 text-right">Ngưỡng tối đa</th>
-                        <th className="px-3 py-2 text-center">Ưu đãi giảm</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {selectedCampaign.invoiceTiers.map((t) => (
-                        <tr key={t.id}>
-                          <td className="px-3 py-2.5 font-semibold text-slate-800 dark:text-slate-100">
-                            {t.tierName}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <Badge variant="warning">
-                              {INVOICE_TYPE_LABELS[t.invoiceType] || t.invoiceType}
-                            </Badge>
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-medium">
-                            {formatCurrency(t.minOrderAmount)}
-                          </td>
-                          <td className="px-3 py-2.5 text-right text-slate-500">
-                            {t.maxOrderAmount ? formatCurrency(t.maxOrderAmount) : 'Không giới hạn'}
-                          </td>
-                          <td className="px-3 py-2.5 text-center font-bold text-emerald-600">
-                            -{t.discountType === 'percentage' ? `${t.discountValue}%` : formatCurrency(t.discountValue)}
-                            {t.maxDiscountAmount ? ` (tối đa ${formatCurrency(t.maxDiscountAmount)})` : ''}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-sm text-slate-400 text-center py-8">
-                  Chương trình này chưa cấu hình bậc giảm theo mức tiền hóa đơn.
-                </p>
-              )
-            )}
-
-            {subTab === 'vouchers' && (
-              selectedCampaign.vouchers?.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase">
-                      <tr>
-                        <th className="px-3 py-2">Mã Voucher</th>
-                        <th className="px-3 py-2">Tên voucher</th>
-                        <th className="px-3 py-2 text-center">Mức giảm</th>
-                        <th className="px-3 py-2 text-right">Đơn tối thiểu</th>
-                        <th className="px-3 py-2 text-center">Đã dùng / Tổng</th>
-                        <th className="px-3 py-2">Trạng thái</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {selectedCampaign.vouchers.map((v) => (
-                        <tr key={v.id}>
-                          <td className="px-3 py-2.5 font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E]">
-                            {v.code}
-                          </td>
-                          <td className="px-3 py-2.5">{v.name}</td>
-                          <td className="px-3 py-2.5 text-center font-semibold">
-                            {v.discountType === 'percentage' ? `${v.discountValue}%` : formatCurrency(v.discountValue)}
-                          </td>
-                          <td className="px-3 py-2.5 text-right">
-                            {v.minOrderAmount ? formatCurrency(v.minOrderAmount) : '—'}
-                          </td>
-                          <td className="px-3 py-2.5 text-center">
-                            {v.usedQuantity || 0} / {v.quantity}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <Badge variant={v.status === 'active' ? 'success' : 'default'}>{v.status}</Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-sm text-slate-400 text-center py-8">
-                  Chưa có voucher nào được gắn với chương trình này. Tạo hoặc chỉnh sửa ở tab &quot;Mã giảm giá Sàn&quot; và chọn chương trình này.
-                </p>
-              )
-            )}
-          </div>
+          )}
         </div>
-      )}
+
+        {/* SUB PANEL (55%): 3-Tab Promotion Detail Panel */}
+        <div className="min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)] flex flex-col overflow-hidden">
+          {!selectedCampaign ? (
+            <div className="flex flex-col items-center justify-center py-24 text-slate-400 text-sm">
+              <Sparkles className="w-10 h-10 mb-2 opacity-30" />
+              <span>Chọn một chương trình bên trái để xem chi tiết</span>
+            </div>
+          ) : (
+            <>
+              <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5 bg-slate-50/70 dark:bg-slate-900 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block truncate">
+                      Chi tiết [{selectedCampaign.year}] {selectedCampaign.code}: {selectedCampaign.name}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {formatDate(selectedCampaign.startDate)} → {formatDate(selectedCampaign.endDate)}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-lg text-xs">
+                  {[
+                    { id: 'products', label: `KM Loại SP (${selectedCampaign.productDiscounts?.length || 0})`, icon: Package },
+                    { id: 'tiers', label: `Mức tiền HĐ (${selectedCampaign.invoiceTiers?.length || 0})`, icon: ReceiptText },
+                    { id: 'vouchers', label: `Voucher (${selectedCampaign.vouchers?.length || 0})`, icon: Ticket },
+                  ].map((t) => {
+                    const Icon = t.icon;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSubTab(t.id)}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md font-semibold transition-all ${
+                          subTab === t.id
+                            ? 'bg-white dark:bg-slate-900 text-[#1A3A2C] dark:text-[#DEC47E] shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4">
+                {subTab === 'products' &&
+                  (selectedCampaign.productDiscounts?.length ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[10px]">
+                          <tr>
+                            <th className="px-3 py-2">Sản phẩm áp dụng</th>
+                            <th className="px-3 py-2">Loại SP</th>
+                            <th className="px-3 py-2 text-right">Giá gốc</th>
+                            <th className="px-3 py-2 text-center">Giảm</th>
+                            <th className="px-3 py-2 text-right">Giá sau KM</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {selectedCampaign.productDiscounts.map((pd) => (
+                            <tr key={pd.id}>
+                              <td className="px-3 py-2.5">
+                                <div className="font-semibold text-slate-800 dark:text-slate-100">
+                                  {pd.productName}
+                                </div>
+                                <div className="text-[11px] text-slate-400">{pd.storeName}</div>
+                              </td>
+                              <td className="px-3 py-2.5 text-slate-500">{pd.categoryName}</td>
+                              <td className="px-3 py-2.5 text-right text-slate-400 line-through whitespace-nowrap">
+                                {formatCurrency(pd.originalPrice)}
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <Badge variant="success">
+                                  -{pd.discountType === 'percentage' ? `${pd.discountValue}%` : formatCurrency(pd.discountValue)}
+                                </Badge>
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-emerald-600 whitespace-nowrap">
+                                {formatCurrency(pd.salePrice)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-400 text-center py-8">
+                      Chương trình này chưa cấu hình sản phẩm giảm giá riêng.
+                    </p>
+                  ))}
+
+                {subTab === 'tiers' &&
+                  (selectedCampaign.invoiceTiers?.length ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[10px]">
+                          <tr>
+                            <th className="px-3 py-2">Tên bậc / Loại HĐ</th>
+                            <th className="px-3 py-2 text-right">Ngưỡng tối thiểu</th>
+                            <th className="px-3 py-2 text-right">Ưu đãi giảm</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {selectedCampaign.invoiceTiers.map((t) => (
+                            <tr key={t.id}>
+                              <td className="px-3 py-2.5">
+                                <div className="font-semibold text-slate-800 dark:text-slate-100">
+                                  {t.tierName}
+                                </div>
+                                <div className="mt-0.5">
+                                  <Badge variant="warning">
+                                    {INVOICE_TYPE_LABELS[t.invoiceType] || t.invoiceType}
+                                  </Badge>
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
+                                {formatCurrency(t.minOrderAmount)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-emerald-600 whitespace-nowrap">
+                                -{t.discountType === 'percentage' ? `${t.discountValue}%` : formatCurrency(t.discountValue)}
+                                {t.maxDiscountAmount ? ` (tối đa ${formatCurrency(t.maxDiscountAmount)})` : ''}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-400 text-center py-8">
+                      Chương trình này chưa cấu hình bậc giảm theo mức tiền hóa đơn.
+                    </p>
+                  ))}
+
+                {subTab === 'vouchers' &&
+                  (selectedCampaign.vouchers?.length ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[10px]">
+                          <tr>
+                            <th className="px-3 py-2">Mã / Tên voucher</th>
+                            <th className="px-3 py-2 text-center">Mức giảm</th>
+                            <th className="px-3 py-2 text-center">Lượt dùng</th>
+                            <th className="px-3 py-2 text-right">Trạng thái</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {selectedCampaign.vouchers.map((v) => (
+                            <tr key={v.id}>
+                              <td className="px-3 py-2.5">
+                                <div className="font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E]">
+                                  {v.code}
+                                </div>
+                                <div className="text-[11px] text-slate-500">{v.name}</div>
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-semibold whitespace-nowrap">
+                                {v.discountType === 'percentage' ? `${v.discountValue}%` : formatCurrency(v.discountValue)}
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                {v.usedQuantity || 0} / {v.quantity}
+                              </td>
+                              <td className="px-3 py-2.5 text-right">
+                                <Badge variant={v.status === 'active' ? 'success' : 'default'}>
+                                  {v.status}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-400 text-center py-8">
+                      Chưa có voucher nào được gắn với chương trình này. Tạo hoặc chỉnh sửa ở tab &quot;Mã giảm giá Sàn&quot; và chọn chương trình này.
+                    </p>
+                  ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
       <PromotionFormModal
         isOpen={isModalOpen}

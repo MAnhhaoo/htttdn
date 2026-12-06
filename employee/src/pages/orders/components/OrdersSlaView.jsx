@@ -1,5 +1,7 @@
-import { Search, Store, Eye, Phone, Check, AlertTriangle, Truck } from 'lucide-react';
-import { formatShortOrderCode } from '../../../utils/orderFormat';
+import { useState } from 'react';
+import { Search, Store, Phone, Check, AlertTriangle, Truck } from 'lucide-react';
+import { formatShortOrderCode, computeBatchOrderFinancials } from '../../../utils/orderFormat';
+import { OrderDetailModal } from '../../../components/orders/OrderDetailModal';
 
 function getSlaBadgeMeta(order) {
   const deadlineStr = order.assignedVendor?.slaDeadline;
@@ -47,11 +49,34 @@ export default function OrdersSlaView({
   urgingOrderId,
   urgedSuccessMap,
   canHandleException,
-  onOpenDetail,
   onUrgeVendor,
   onOpenException,
+  user,
+  onOpenConfirm,
+  onOpenReject,
+  onOpenTransfer,
+  onBatchConfirm,
+  onBatchTransfer,
+  batchSubmitting,
+  onRefundHandled,
 }) {
-  const overdueCount = slaVendorOrders.filter((o) => getSlaBadgeMeta(o).isOverdue).length;
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [activeSubOrderId, setActiveSubOrderId] = useState(null);
+  const selectedOrder =
+    slaVendorOrders.find((o) => o.id === selectedOrderId) || slaVendorOrders[0] || null;
+  const selectedSubOrders =
+    selectedOrder?.subOrders?.length > 0
+      ? selectedOrder.subOrders
+      : selectedOrder
+        ? [selectedOrder]
+        : [];
+  const activeSlaTarget =
+    selectedSubOrders.find((so) => so.id === activeSubOrderId) || selectedSubOrders[0] || null;
+  const overdueCount = slaVendorOrders.filter((o) => {
+    const subs = o.subOrders?.length > 0 ? o.subOrders : [o];
+    return subs.some((so) => getSlaBadgeMeta(so).isOverdue);
+  }).length;
+  const selectedSla = activeSlaTarget ? getSlaBadgeMeta(activeSlaTarget) : null;
 
   return (
     <div className="space-y-4">
@@ -65,8 +90,7 @@ export default function OrdersSlaView({
             Theo Dõi Tiến Độ Vendor &amp; Cam Kết SLA
           </h2>
           <p className="text-xs text-[#C6DCD1] mt-1 max-w-2xl leading-relaxed">
-            Giám sát thời gian chuẩn bị kiện hàng kể từ lúc chuyển sang trạng thái Đang đóng gói.
-            Tự động cảnh báo các đơn chờ xuất kho quá 6 giờ.
+            Nhấn trực tiếp từng đơn bên trái để xem chi tiết tiến độ kho, đốc thúc xuất hàng và xử lý sự cố SLA ngay bên phải.
           </p>
         </div>
         <div className="flex items-center space-x-4 bg-[#08130E]/45 backdrop-blur-md px-4 py-2.5 rounded-xl border border-[#C9A84C]/30 shrink-0">
@@ -82,137 +106,171 @@ export default function OrdersSlaView({
         </div>
       </div>
 
-      <div className="bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-          <input
-            type="text"
-            value={slaSearch}
-            onChange={(e) => onSlaSearchChange(e.target.value)}
-            placeholder="Tìm theo kho Vendor, mã đơn hoặc tên khách hàng..."
-            className="w-full text-xs pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2A5C4A]/25 focus:border-[#2A5C4A]"
-          />
-        </div>
-        <div className="text-xs text-slate-500 dark:text-slate-400">
-          Hiển thị{' '}
-          <span className="font-bold text-slate-800 dark:text-white">
-            {slaVendorOrders.length}
-          </span>{' '}
-          đơn trong trang hiện tại
-        </div>
-      </div>
+      {/* Main - Sub Split Layout (45% / 55%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
+        {/* MAIN PANEL (45%): SLA Orders List */}
+        <div className="min-w-0 bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                value={slaSearch}
+                onChange={(e) => onSlaSearchChange(e.target.value)}
+                placeholder="Tìm kho Vendor, mã đơn hoặc khách hàng..."
+                className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2A5C4A]/25 focus:border-[#2A5C4A]"
+              />
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              Hiển thị <strong className="text-slate-800 dark:text-white">{slaVendorOrders.length}</strong> đơn trong trang hiện tại
+            </div>
+          </div>
 
-      {slaVendorOrders.length === 0 ? (
-        <div className="bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400">
-          <Store className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-          <p className="font-semibold text-slate-600 dark:text-slate-300 text-xs">
-            Không có đơn hàng nào đang chờ theo dõi SLA tại Vendor
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {slaVendorOrders.map((order) => {
-            const sla = getSlaBadgeMeta(order);
-            return (
-              <div
-                key={order.id}
-                className={`bg-white dark:bg-[#131B17] rounded-2xl border transition p-5 space-y-4 shadow-2xs ${
-                  sla.isOverdue
-                    ? 'border-rose-300 dark:border-rose-500/50 ring-1 ring-rose-200 dark:ring-rose-500/30 bg-rose-50/10 dark:bg-rose-950/15'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E] text-sm"
-                        title={order.orderCode}
-                      >
-                        #{formatShortOrderCode(order.orderCode || order.id)}
-                      </span>
+          {slaVendorOrders.length === 0 ? (
+            <div className="p-12 text-center text-slate-400">
+              <Store className="w-9 h-9 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+              <p className="font-semibold text-slate-600 dark:text-slate-300 text-xs">
+                Không có đơn hàng nào đang chờ theo dõi SLA tại Vendor
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-[calc(100vh-14rem)] overflow-y-auto">
+              {slaVendorOrders.map((order) => {
+                const subOrders = order.subOrders?.length > 0 ? order.subOrders : [order];
+                const isMerged = subOrders.length > 1;
+                const batchFin = computeBatchOrderFinancials(subOrders);
+                const worstSub = subOrders.find((so) => getSlaBadgeMeta(so).isOverdue) || subOrders[0];
+                const sla = getSlaBadgeMeta(worstSub);
+                const allDetails = subOrders.flatMap((so) => so.details || []);
+                const isSelected = selectedOrder?.id === order.id;
+
+                return (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedOrderId(order.id);
+                      setActiveSubOrderId(subOrders[0]?.id || null);
+                    }}
+                    className={`w-full text-left p-3.5 transition cursor-pointer border-l-[3px] space-y-2 ${
+                      isSelected
+                        ? 'bg-[#EEF5F1]/85 dark:bg-[#1A3A2C]/40 border-l-[#1A3A2C] dark:border-l-[#C9A84C]'
+                        : sla.isOverdue
+                          ? 'border-l-rose-400 bg-rose-50/20 dark:bg-rose-950/15 hover:bg-rose-50/40'
+                          : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E] text-xs"
+                          title={order.orderCode}
+                        >
+                          #{formatShortOrderCode(order.orderCode || order.id)}
+                        </span>
+                        {isMerged && (
+                          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                            {subOrders.length} đơn
+                          </span>
+                        )}
+                      </div>
                       <span
                         className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${sla.color}`}
                       >
                         {sla.label}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Khách hàng:{' '}
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">
-                        {order.receiverName}
-                      </span>{' '}
-                      ({order.receiverPhone})
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenDetail(order)}
-                    className="p-1.5 text-slate-400 hover:text-[#1A3A2C] dark:hover:text-[#DEC47E] hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
-                    title="Xem chi tiết đơn"
-                  >
-                    <Eye className="w-4 h-4" />
-                  </button>
-                </div>
 
-                <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-700/70 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-1.5 font-bold text-slate-800 dark:text-white">
-                      <Store className="w-4 h-4 text-[#2A5C4A] dark:text-[#DEC47E]" />
-                      <span>{order.assignedVendor?.name || 'Tổng kho MIVA'}</span>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-800 dark:text-white truncate">
+                        {allDetails[0]?.productName || 'Sản phẩm'}
+                        {allDetails.length > 1 ? ` (+${allDetails.length - 1} SP)` : ''}
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white shrink-0">
+                        {(isMerged ? batchFin.activeTotalAmount : order.totalAmount)?.toLocaleString()} đ
+                      </span>
                     </div>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                      {order.assignedVendor?.code || 'VND-SYS'}
+
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <Store className="w-3 h-3 text-[#2A5C4A] dark:text-[#DEC47E] shrink-0" />
+                        <span className="truncate">{worstSub.assignedVendor?.name || 'Tổng kho MIVA'}</span>
+                      </span>
+                      <span className="shrink-0">
+                        {worstSub.assignedVendor?.vendorStatus || 'Đang đóng gói'}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* SUB PANEL (55%): SLA Controls + Inline Order Detail */}
+        <div className="min-w-0 space-y-4">
+          {!selectedOrder ? (
+            <div className="bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 py-20 text-center text-slate-400 text-xs">
+              Chọn một đơn hàng bên trái để xem chi tiết SLA và thao tác
+            </div>
+          ) : (
+            <>
+              {/* SLA Action Strip */}
+              <div
+                className={`bg-white dark:bg-[#131B17] rounded-2xl border p-4 shadow-2xs space-y-3 ${
+                  selectedSla?.isOverdue
+                    ? 'border-rose-300 dark:border-rose-500/50'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Store className="w-4 h-4 text-[#2A5C4A] dark:text-[#DEC47E] shrink-0" />
+                    <span className="font-bold text-sm text-slate-800 dark:text-white truncate">
+                      {activeSlaTarget?.assignedVendor?.name || 'Tổng kho MIVA'}
+                    </span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      {activeSlaTarget?.assignedVendor?.code || 'VND-SYS'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
-                    <span>
-                      Trạng thái:{' '}
-                      <strong className="text-slate-700 dark:text-slate-200">
-                        {order.assignedVendor?.vendorStatus || 'Đang đóng gói'}
-                      </strong>
+                  {selectedSla && (
+                    <span
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${selectedSla.color}`}
+                    >
+                      {selectedSla.label}
                     </span>
-                    <span>
-                      Bàn giao:{' '}
-                      {order.assignedVendor?.transferredAt
-                        ? new Date(order.assignedVendor.transferredAt).toLocaleTimeString(
-                            'vi-VN',
-                            { hour: '2-digit', minute: '2-digit' },
-                          )
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <span>
+                    Trạng thái kho:{' '}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {activeSlaTarget?.assignedVendor?.vendorStatus || 'Đang đóng gói'}
+                    </strong>
+                  </span>
+                  <span>
+                    Bàn giao:{' '}
+                    <strong className="text-slate-700 dark:text-slate-200">
+                      {activeSlaTarget?.assignedVendor?.transferredAt
+                        ? new Date(activeSlaTarget.assignedVendor.transferredAt).toLocaleString('vi-VN')
                         : 'Mới gán'}
-                    </span>
-                  </div>
+                    </strong>
+                  </span>
                 </div>
 
-                <div className="flex items-center space-x-3 text-xs">
-                  <img
-                    src={order.details?.[0]?.imageUrl}
-                    alt={order.details?.[0]?.productName}
-                    className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-slate-800 dark:text-white line-clamp-1">
-                      {order.details?.[0]?.productName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {order.details?.[0]?.quantity || 1} sản phẩm • Tổng tiền:{' '}
-                      {order.totalAmount?.toLocaleString()} đ
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs gap-2">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                   <button
                     type="button"
-                    onClick={() => onUrgeVendor(order)}
-                    disabled={urgingOrderId === order.id}
-                    className={`px-3 py-1.5 font-semibold rounded-lg transition flex items-center space-x-1 cursor-pointer ${
-                      urgedSuccessMap[order.id]
+                    onClick={() => activeSlaTarget && onUrgeVendor(activeSlaTarget)}
+                    disabled={!activeSlaTarget || urgingOrderId === activeSlaTarget.id}
+                    className={`px-3 py-1.5 font-semibold rounded-lg transition flex items-center space-x-1.5 cursor-pointer ${
+                      activeSlaTarget && urgedSuccessMap[activeSlaTarget.id]
                         ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35'
                         : 'text-[#1A3A2C] dark:text-[#DEC47E] bg-[#EEF5F1] dark:bg-[#1A3A2C]/50 hover:bg-[#DCEBE2] dark:hover:bg-[#1A3A2C]/80'
                     }`}
                   >
-                    {urgedSuccessMap[order.id] ? (
+                    {activeSlaTarget && urgedSuccessMap[activeSlaTarget.id] ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         <span>Đã gửi đốc thúc Shop!</span>
@@ -221,7 +279,7 @@ export default function OrdersSlaView({
                       <>
                         <Phone className="w-3.5 h-3.5" />
                         <span>
-                          {urgingOrderId === order.id
+                          {activeSlaTarget && urgingOrderId === activeSlaTarget.id
                             ? 'Đang gửi...'
                             : 'Đốc thúc kho xuất hàng'}
                         </span>
@@ -229,11 +287,11 @@ export default function OrdersSlaView({
                     )}
                   </button>
 
-                  {canHandleException && (
+                  {canHandleException && activeSlaTarget && (
                     <button
                       type="button"
-                      onClick={() => onOpenException(order)}
-                      className="px-3 py-1.5 font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 rounded-lg transition flex items-center space-x-1 cursor-pointer"
+                      onClick={() => onOpenException(activeSlaTarget)}
+                      className="px-3 py-1.5 font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 rounded-lg transition flex items-center space-x-1.5 cursor-pointer"
                     >
                       <AlertTriangle className="w-3.5 h-3.5" />
                       <span>Báo sự cố SLA</span>
@@ -241,10 +299,26 @@ export default function OrdersSlaView({
                   )}
                 </div>
               </div>
-            );
-          })}
+
+              {/* Inline Order Detail */}
+              <OrderDetailModal
+                inline
+                order={selectedOrder}
+                user={user}
+                onActiveSubOrderChange={(so) => setActiveSubOrderId(so?.id || null)}
+                onOpenConfirm={onOpenConfirm}
+                onOpenReject={onOpenReject}
+                onOpenTransfer={onOpenTransfer}
+                onOpenException={onOpenException}
+                onBatchConfirm={onBatchConfirm}
+                onBatchTransfer={onBatchTransfer}
+                batchSubmitting={batchSubmitting}
+                onRefundHandled={onRefundHandled}
+              />
+            </>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

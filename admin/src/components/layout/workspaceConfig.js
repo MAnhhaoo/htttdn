@@ -36,10 +36,10 @@ export const WORKSPACE_GROUPS = [
         subtitle: 'Điều phối hóa đơn tổng, đối soát tài chính và hành trình vận đơn',
       },
       {
-        name: 'Danh mục & Khuyến mãi',
+        name: 'Loại sản phẩm & Khuyến mãi',
         path: '/catalog',
         icon: Tags,
-        subtitle: 'Quản trị danh mục ngành hàng và chương trình mã giảm giá toàn sàn',
+        subtitle: 'Quản trị loại sản phẩm và chương trình khuyến mãi toàn sàn',
       },
     ],
   },

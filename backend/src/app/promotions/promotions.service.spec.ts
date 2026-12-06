@@ -12,6 +12,7 @@ import {
   evaluateCartPromotions,
 } from './promotions-pricing.helper';
 import { PromotionsService } from './promotions.service';
+import { UpdatePromotionCampaignSchema } from './dto/promotion.dto';
 
 describe('Promotions 3-Tier Pricing', () => {
   const discountedProductId = '11111111-1111-4111-8111-111111111111';
@@ -275,5 +276,21 @@ describe('Promotions 3-Tier Pricing', () => {
         }),
       }),
     );
+  });
+
+  it('preserves omitted fields as undefined on UpdatePromotionCampaignSchema so partial PATCH never wipes invoiceTiers', () => {
+    const parsed = UpdatePromotionCampaignSchema.parse({
+      productDiscounts: [
+        {
+          productId: discountedProductId,
+          discountType: DiscountType.percentage,
+          discountValue: 20,
+        },
+      ],
+    });
+    expect(parsed.productDiscounts).toHaveLength(1);
+    expect(parsed.invoiceTiers).toBeUndefined();
+    expect(parsed.status).toBeUndefined();
+    expect(parsed.isActive).toBeUndefined();
   });
 });

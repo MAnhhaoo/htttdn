@@ -1,7 +1,19 @@
-import { useState } from 'react';
-import { Search, Edit, Lock, Unlock, Plus, Loader2, RotateCcw } from 'lucide-react';
-import { categoriesApi } from '../../api';
-import { formatDate } from '../../utils/formatHelpers';
+import { useState, useEffect } from 'react';
+import {
+  Search,
+  Edit,
+  Lock,
+  Unlock,
+  Plus,
+  Loader2,
+  RotateCcw,
+  Tags,
+  Package,
+  Calendar,
+  Store,
+} from 'lucide-react';
+import { categoriesApi, productsApi } from '../../api';
+import { formatDate, formatCurrency } from '../../utils/formatHelpers';
 import { Button, Badge, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
 import CategoryFormModal from './CategoryFormModal';
@@ -27,8 +39,38 @@ export default function CategoryManagement() {
     realtimeEvent: 'miva:categories',
   });
 
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
+  const [productsByCategory, setProductsByCategory] = useState({});
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [categoryToEdit, setCategoryToEdit] = useState(null);
+
+  const selectedCategory =
+    categories.find((c) => c.id === selectedCategoryId) || categories[0] || null;
+  const activeCategoryId = selectedCategory?.id || null;
+  const categoryProducts = activeCategoryId ? productsByCategory[activeCategoryId] : undefined;
+  const loadingProducts = Boolean(activeCategoryId && categoryProducts === undefined);
+
+  useEffect(() => {
+    if (!activeCategoryId || productsByCategory[activeCategoryId] !== undefined) return;
+    let active = true;
+    productsApi
+      .getProducts({ category: activeCategoryId, page: 1, itemPerPage: 50 })
+      .then((res) => {
+        if (!active) return;
+        const raw = res?.data ?? res;
+        const list = Array.isArray(raw) ? raw : raw?.list || raw?.data?.list || [];
+        setProductsByCategory((prev) => ({ ...prev, [activeCategoryId]: list }));
+      })
+      .catch(() => {
+        if (active) {
+          setProductsByCategory((prev) => ({ ...prev, [activeCategoryId]: [] }));
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeCategoryId, productsByCategory]);
 
   const handleAddClick = () => {
     setCategoryToEdit(null);
@@ -43,14 +85,17 @@ export default function CategoryManagement() {
   const handleToggleLock = async (category) => {
     const isLocked = category.status === 'inactive' || Boolean(category.deletedAt);
     const actionText = isLocked ? 'mở khóa' : 'khóa';
-    const ok = await confirm(`Bạn có chắc chắn muốn ${actionText} danh mục "${category.name}"?`);
+    const ok = await confirm(`Bạn có chắc chắn muốn ${actionText} loại sản phẩm "${category.name}"?`);
     if (!ok) return;
     try {
       await categoriesApi.toggleLock(category.id);
-      toast.success(`Đã ${actionText} danh mục "${category.name}" thành công`);
+      toast.success(`Đã ${actionText} loại sản phẩm "${category.name}" thành công`);
       fetchCategories(true);
     } catch (err) {
-      toast.error(err.response?.data?.message || `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} danh mục thất bại`);
+      toast.error(
+        err.response?.data?.message ||
+          `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} loại sản phẩm thất bại`,
+      );
     }
   };
 
@@ -58,33 +103,38 @@ export default function CategoryManagement() {
     try {
       if (categoryToEdit) {
         await categoriesApi.updateCategory(categoryToEdit.id, savedData);
-        toast.success('Đã cập nhật danh mục thành công');
+        toast.success('Đã cập nhật loại sản phẩm thành công');
       } else {
         await categoriesApi.createCategory(savedData);
-        toast.success('Đã thêm danh mục mới thành công');
+        toast.success('Đã thêm loại sản phẩm mới thành công');
       }
       setIsModalOpen(false);
       fetchCategories(true);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Lưu danh mục thất bại');
+      toast.error(err.response?.data?.message || 'Lưu loại sản phẩm thất bại');
     }
   };
 
   const isFiltered = Boolean(search.trim() || page !== 1);
+  const isSelectedLocked = selectedCategory
+    ? selectedCategory.status === 'inactive' || Boolean(selectedCategory.deletedAt)
+    : false;
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Quản lý Danh mục ngành hàng</h1>
+            <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Quản lý Loại sản phẩm</h1>
             {reusedFromCache && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
                 ⚡ Tái sử dụng DS gốc (Cache)
               </span>
             )}
           </div>
-          <p className="text-slate-500 dark:text-slate-400">{totalItems} danh mục sản phẩm</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {totalItems} loại sản phẩm • Nhấn chọn một loại bên trái để xem chi tiết &amp; danh sách sản phẩm bên phải
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {isFiltered && (
@@ -95,98 +145,221 @@ export default function CategoryManagement() {
               className="flex items-center gap-1.5 border-indigo-200 text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Bỏ tìm kiếm / Tái sử dụng DS gốc
+              Bỏ tìm kiếm
             </Button>
           )}
           <Button icon={Plus} onClick={handleAddClick}>
-            Thêm danh mục
+            Thêm loại sản phẩm
           </Button>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 mr-2" />
-            <input
-              type="text"
-              placeholder="Tìm kiếm danh mục..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="bg-transparent border-none outline-none text-sm w-full dark:text-slate-200"
-            />
+      {/* Main - Sub Split Layout (45% / 55%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
+        {/* MAIN PANEL: Category List */}
+        <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2">
+              <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+              <input
+                type="text"
+                placeholder="Tìm kiếm loại sản phẩm..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="bg-transparent border-none outline-none text-sm w-full dark:text-slate-200"
+              />
+            </div>
           </div>
+
+          <div className="overflow-x-auto">
+            {loading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
+                <span className="ml-2 text-xs text-slate-500">Đang tải...</span>
+              </div>
+            ) : categories.length === 0 ? (
+              <div className="text-center py-16 text-sm text-slate-500 dark:text-slate-400">
+                Không tìm thấy loại sản phẩm nào.
+              </div>
+            ) : (
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
+                    <th className="px-3.5 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
+                      Loại sản phẩm
+                    </th>
+                    <th className="px-3.5 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">
+                      Trạng thái
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {categories.map((cat) => {
+                    const isLocked = cat.status === 'inactive' || Boolean(cat.deletedAt);
+                    const isSelected = activeCategoryId === cat.id;
+                    return (
+                      <tr
+                        key={cat.id}
+                        onClick={() => setSelectedCategoryId(cat.id)}
+                        className={`transition-colors cursor-pointer border-l-[3px] ${
+                          isSelected
+                            ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/35 border-l-[#1A3A2C] dark:border-l-[#C9A84C]'
+                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                        }`}
+                      >
+                        <td className="px-3.5 py-3">
+                          <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                            {cat.name}
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono mt-0.5 truncate">
+                            /{cat.slug}
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                          <Badge variant={isLocked ? 'default' : 'success'}>
+                            {isLocked ? 'Đã khóa' : 'Hoạt động'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <PaginationFooter
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            onPageChange={setPage}
+            itemLabel="loại sản phẩm"
+          />
         </div>
 
-        <div className="overflow-x-auto">
-          {loading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-              <span className="ml-2 text-slate-500">Đang tải...</span>
-            </div>
-          ) : categories.length === 0 ? (
-            <div className="text-center py-20 text-slate-500 dark:text-slate-400">
-              Không tìm thấy danh mục nào.
+        {/* SUB PANEL: Category Detail & Products */}
+        <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)] flex flex-col overflow-hidden">
+          {!selectedCategory ? (
+            <div className="flex flex-col items-center justify-center py-24 text-slate-400 text-sm">
+              <Tags className="w-10 h-10 mb-2 opacity-30" />
+              <span>Chọn một loại sản phẩm ở danh sách bên trái để xem chi tiết</span>
             </div>
           ) : (
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Tên danh mục</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Đường dẫn (Slug)</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Trạng thái</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Ngày tạo</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Hành động</th>
-                </tr>
-              </thead>
-              <tbody>
-                {categories.map(cat => {
-                  const isLocked = cat.status === 'inactive' || Boolean(cat.deletedAt);
-                  return (
-                    <tr key={cat.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                      <td className="px-4 py-3 text-sm font-medium text-slate-800 dark:text-slate-100">{cat.name}</td>
-                      <td className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">{cat.slug}</td>
-                      <td className="px-4 py-3">
-                        <Badge variant={isLocked ? 'default' : 'success'}>
-                          {isLocked ? 'Đã khóa' : 'Hoạt động'}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">{formatDate(cat.createdAt)}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Edit}
-                            className="text-slate-400 hover:text-amber-600"
-                            onClick={() => handleEditClick(cat)}
-                            title="Chỉnh sửa tên danh mục"
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={isLocked ? Unlock : Lock}
-                            className={isLocked ? 'text-slate-400 hover:text-emerald-600' : 'text-slate-400 hover:text-amber-600'}
-                            onClick={() => handleToggleLock(cat)}
-                            title={isLocked ? 'Mở khóa danh mục' : 'Khóa danh mục'}
-                          />
+            <>
+              {/* Header */}
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {selectedCategory.name}
+                    </h2>
+                    <Badge variant={isSelectedLocked ? 'default' : 'success'}>
+                      {isSelectedLocked ? 'Đã khóa' : 'Hoạt động'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5 truncate">
+                    ID: {selectedCategory.id}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={Edit}
+                    onClick={() => handleEditClick(selectedCategory)}
+                  >
+                    Chỉnh sửa
+                  </Button>
+                  <Button
+                    variant={isSelectedLocked ? 'primary' : 'danger'}
+                    size="sm"
+                    icon={isSelectedLocked ? Unlock : Lock}
+                    onClick={() => handleToggleLock(selectedCategory)}
+                  >
+                    {isSelectedLocked ? 'Mở khóa' : 'Khóa'}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {/* Metadata Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                    <div className="text-slate-400 flex items-center gap-1 mb-0.5">
+                      <Package className="w-3.5 h-3.5" /> Sản phẩm đang bán
+                    </div>
+                    <div className="font-bold text-slate-800 dark:text-slate-100">
+                      {loadingProducts ? '...' : `${(categoryProducts || []).length} sản phẩm`}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                    <div className="text-slate-400 flex items-center gap-1 mb-0.5">
+                      <Calendar className="w-3.5 h-3.5" /> Ngày tạo
+                    </div>
+                    <div className="font-semibold text-slate-700 dark:text-slate-200">
+                      {formatDate(selectedCategory.createdAt)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Products belonging to this category */}
+                <div className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-indigo-600" />
+                    Sản phẩm thuộc loại &ldquo;{selectedCategory.name}&rdquo;
+                  </h3>
+
+                  {loadingProducts ? (
+                    <div className="flex items-center justify-center py-10 text-xs text-slate-400">
+                      <Loader2 className="w-4 h-4 animate-spin mr-2 text-indigo-500" />
+                      Đang tải danh sách sản phẩm...
+                    </div>
+                  ) : !categoryProducts || categoryProducts.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-400 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                      Chưa có sản phẩm nào đang mở bán trong loại sản phẩm này.
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+                      {categoryProducts.map((prod) => (
+                        <div
+                          key={prod.id}
+                          className="px-3 py-2.5 flex items-center gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                        >
+                          <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                            {prod.thumbnail ? (
+                              <img src={prod.thumbnail} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <Package className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              {prod.name}
+                            </p>
+                            <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                              <span className="inline-flex items-center gap-1 truncate">
+                                <Store className="w-3 h-3 shrink-0" />
+                                {prod.vendor?.storeName || prod.vendor?.fullName || 'Hệ thống MIVA'}
+                              </span>
+                              <span>• Kho: {prod.totalStock ?? 0}</span>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {formatCurrency(prod.minPrice || 0)}
+                            </div>
+                          </div>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
           )}
         </div>
-
-        <PaginationFooter
-          page={page}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          onPageChange={setPage}
-          itemLabel="danh mục"
-        />
       </div>
 
       <CategoryFormModal

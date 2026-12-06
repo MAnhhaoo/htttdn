@@ -93,29 +93,29 @@ export default function VoucherDetailPanel({
 
       {/* Metadata */}
       <div className="space-y-2.5 text-xs">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-light-muted dark:text-dark-muted flex items-center gap-1.5">
-            <Tag className="w-3.5 h-3.5" /> Đơn tối thiểu
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-light-muted dark:text-dark-muted flex items-center gap-1.5 shrink-0">
+            <Tag className="w-3.5 h-3.5 shrink-0" /> Đơn tối thiểu
           </span>
-          <span className="font-semibold text-light-text dark:text-dark-text">
+          <span className="font-semibold text-light-text dark:text-dark-text text-right">
             {voucher.minOrderAmount ? formatPrice(voucher.minOrderAmount) : 'Không yêu cầu'}
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-light-muted dark:text-dark-muted flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5" /> Thời gian áp dụng
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-light-muted dark:text-dark-muted flex items-center gap-1.5 shrink-0">
+            <Calendar className="w-3.5 h-3.5 shrink-0" /> Thời gian áp dụng
           </span>
-          <span className="font-semibold text-light-text dark:text-dark-text">
+          <span className="font-semibold text-light-text dark:text-dark-text text-right">
             {formatDate(voucher.startDate)} → {formatDate(voucher.endDate)}
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-light-muted dark:text-dark-muted flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5" /> Số lượng còn lại
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-light-muted dark:text-dark-muted flex items-center gap-1.5 shrink-0">
+            <Layers className="w-3.5 h-3.5 shrink-0" /> Số lượng còn lại
           </span>
-          <span className="font-semibold text-light-text dark:text-dark-text">
+          <span className="font-semibold text-light-text dark:text-dark-text text-right">
             {remaining} / {voucher.quantity} (Tối đa {voucher.perUserLimit || 1} lần/khách)
           </span>
         </div>

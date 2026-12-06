@@ -1,9 +1,11 @@
 # Báo cáo Kết quả Chạy Automation Test Mới nhất (MIVA)
 
-- **Thời điểm chạy**: 22:17:45 4/12/2026
-- **Chế độ**: `tier=thesis` (Visual Demo)
-- **Tổng kết**: **1/1 PASS** (0 FAIL) trong **394.1s**
+- **Thời điểm chạy**: 10:08:44 5/12/2026
+- **Chế độ**: `tier=all` (Headless)
+- **Tổng kết**: **3/3 PASS** (0 FAIL) trong **18.1s**
 
 | Trạng thái | Mã kịch bản | Tầng | Thời gian | Mô tả nghiệp vụ |
 | :---: | :--- | :---: | :---: | :--- |
-| PASS | `thesis-showcase` | `thesis` | 394.1s | Chế Độ Đồ Án — 8 Chương Liên Hoàn (4 Cổng • 5 Vai trò • HUD • Soft-Delete) |
+| PASS | `checkout-concurrency` | `api` | 2.1s | Checkout Concurrency & Anti-Oversell Race Protection |
+| PASS | `survey-inbox` | `api` | 1.7s | Post-Checkout Survey Delivery & Respondent Isolation |
+| PASS | `promotion-3tier` | `browser` | 14.4s | Annual 3-Tier Promotion Campaign (Main-Sub Product + Invoice Tier + Voucher & Soft-Delete) |

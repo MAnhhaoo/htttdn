@@ -243,7 +243,7 @@ export default function AnalyticsRevenueCharts({
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-500 font-semibold uppercase">
                     <th className="pb-2.5">Sản phẩm</th>
-                    <th className="pb-2.5">Danh mục</th>
+                    <th className="pb-2.5">Loại sản phẩm</th>
                     <th className="pb-2.5 text-center">Đã bán</th>
                     <th className="pb-2.5 text-right">Doanh số</th>
                   </tr>

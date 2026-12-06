@@ -15,7 +15,7 @@ export default function AccountLayout() {
 
   return (
     <div className="min-h-[calc(100vh-14rem)] bg-[#FAF7F2] dark:bg-dark-bg py-6 sm:py-10 transition-colors">
-      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8 space-y-6">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Compact User Summary + Horizontal Navigation Tabs */}
         <div className="bg-white dark:bg-dark-card border border-light-border dark:border-dark-border rounded-2xl shadow-luxury dark:shadow-luxury-dark overflow-hidden">
           {/* User Summary Strip */}

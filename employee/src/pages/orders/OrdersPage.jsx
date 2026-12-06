@@ -1,22 +1,20 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Package, Store, History } from 'lucide-react';
+import { Package, Store } from 'lucide-react';
 import { useToast } from '@shared/components/ui';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { useAuth } from '../../contexts/AuthContext';
 import { ordersApi } from '../../api/axiosClient';
-import { formatOrder } from '../../utils/orderFormat';
+import { formatOrder, groupOrdersByCheckoutBatch } from '../../utils/orderFormat';
 import { OrderDetailModal } from '../../components/orders/OrderDetailModal';
 import { OrderActionModal } from '../../components/orders/OrderActionModal';
 import OrdersListFilterBar from './components/OrdersListFilterBar';
 import OrdersTableSection from './components/OrdersTableSection';
 import OrdersSlaView from './components/OrdersSlaView';
-import OrdersAuditView from './components/OrdersAuditView';
 
 const SUB_VIEWS = [
   { key: 'list', label: 'Danh sách điều phối', icon: Package },
   { key: 'sla', label: 'Theo dõi SLA Vendor', icon: Store },
-  { key: 'audit', label: 'Nhật ký thao tác trang hiện tại', icon: History },
 ];
 
 export const OrdersPage = () => {
@@ -24,7 +22,8 @@ export const OrdersPage = () => {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const activeView = searchParams.get('view') || 'list';
+  const rawView = searchParams.get('view') || 'list';
+  const activeView = rawView === 'sla' ? 'sla' : 'list';
   const currentTab = searchParams.get('status') || 'all';
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
 
@@ -37,15 +36,11 @@ export const OrdersPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebouncedValue(searchQuery, 300);
 
-  // SLA & Audit sub-view local filters
+  // SLA sub-view local filters
   const [slaSearch, setSlaSearch] = useState('');
   const debouncedSlaSearch = useDebouncedValue(slaSearch, 300);
   const [urgingOrderId, setUrgingOrderId] = useState(null);
   const [urgedSuccessMap, setUrgedSuccessMap] = useState({});
-
-  const [auditActorFilter, setAuditActorFilter] = useState('all');
-  const [auditSearch, setAuditSearch] = useState('');
-  const debouncedAuditSearch = useDebouncedValue(auditSearch, 300);
 
   // Server-side orders & counts state
   const [orders, setOrders] = useState([]);
@@ -54,10 +49,10 @@ export const OrdersPage = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  // Modals state owned cleanly by OrdersPage
-  const [detailOrderId, setDetailOrderId] = useState(null);
-  const [detailFallbackOrder, setDetailFallbackOrder] = useState(null);
+  // Main-Sub selected order for list view + Action modal state
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [actionModal, setActionModal] = useState(null);
+  const [batchSubmitting, setBatchSubmitting] = useState(false);
 
   const updateUrlParams = useCallback(
     (patch) => {
@@ -123,26 +118,10 @@ export const OrdersPage = () => {
     return () => window.removeEventListener('miva:orders', fetchOrders);
   }, [fetchOrders]);
 
-  const detailOrder = useMemo(() => {
-    if (!detailOrderId) return null;
-    return orders.find((o) => o.id === detailOrderId) || detailFallbackOrder;
-  }, [detailOrderId, orders, detailFallbackOrder]);
-
-  const openDetailModal = (order) => {
-    setDetailFallbackOrder(order);
-    setDetailOrderId(order.id);
-  };
-
-  const closeDetailModal = () => {
-    setDetailOrderId(null);
-    setDetailFallbackOrder(null);
-  };
-
   const openActionModal = (order, mode) => {
     setActionModal({ order, mode });
   };
 
-  const canDispatch = user?.department?.includes('Điều phối') || user?.role === 'admin';
   const canHandleException = user?.department?.includes('Sự cố') || user?.role === 'admin';
 
   // Client-side scope & assigned filters
@@ -212,41 +191,6 @@ export const OrdersPage = () => {
     );
   }, [orders, debouncedSlaSearch]);
 
-  // Audit history sub-view list (current page)
-  const auditHistories = useMemo(() => {
-    const list = [];
-    orders.forEach((order) => {
-      (order.statusHistory || []).forEach((h) => {
-        list.push({
-          ...h,
-          orderId: order.id,
-          orderCode: order.orderCode,
-          orderTotal: order.totalAmount,
-          receiverName: order.receiverName,
-        });
-      });
-    });
-    const sorted = list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-    return sorted.filter((h) => {
-      if (auditActorFilter !== 'all') {
-        if (auditActorFilter === 'employee' && !h.actorRole?.includes('Nhân viên')) return false;
-        if (auditActorFilter === 'admin' && !h.actorRole?.includes('Admin')) return false;
-        if (auditActorFilter === 'vendor' && !h.actorRole?.includes('Vendor')) return false;
-        if (auditActorFilter === 'client' && !h.actorRole?.includes('Khách hàng')) return false;
-      }
-      if (debouncedAuditSearch.trim()) {
-        const q = debouncedAuditSearch.toLowerCase();
-        return (
-          (h.orderCode || '').toLowerCase().includes(q) ||
-          (h.actorName || '').toLowerCase().includes(q) ||
-          (h.note || '').toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [orders, auditActorFilter, debouncedAuditSearch]);
-
   const handleUrgeVendor = async (order) => {
     try {
       setUrgingOrderId(order.id);
@@ -270,6 +214,60 @@ export const OrdersPage = () => {
     }
   };
 
+  const handleBatchConfirm = async (pendingSubOrders) => {
+    if (!pendingSubOrders?.length) return;
+    try {
+      setBatchSubmitting(true);
+      await Promise.all(
+        pendingSubOrders.map((so) =>
+          ordersApi.updateStatus(so.id, {
+            status: 'confirmed',
+            note: '[Điều phối] Duyệt hàng loạt toàn bộ đơn con trong hóa đơn gộp',
+          }),
+        ),
+      );
+      toast.success(`Đã duyệt thành công ${pendingSubOrders.length} đơn hàng trong hóa đơn gộp!`);
+      await fetchOrders();
+    } catch (err) {
+      toast.error(`Lỗi duyệt hàng loạt: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setBatchSubmitting(false);
+    }
+  };
+
+  const handleBatchTransfer = async (confirmedSubOrders) => {
+    if (!confirmedSubOrders?.length) return;
+    try {
+      setBatchSubmitting(true);
+      await Promise.all(
+        confirmedSubOrders.map((so) =>
+          ordersApi.updateStatus(so.id, {
+            status: 'processing',
+            note: '[Điều phối] Bàn giao hàng loạt toàn bộ đơn con cho kho Vendor xử lý',
+            notifyTarget: 'vendor',
+          }),
+        ),
+      );
+      toast.success(
+        `Đã bàn giao ${confirmedSubOrders.length} đơn hàng trong hóa đơn gộp cho Vendor!`,
+      );
+      await fetchOrders();
+    } catch (err) {
+      toast.error(`Lỗi chuyển Vendor hàng loạt: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setBatchSubmitting(false);
+    }
+  };
+
+  const mergedFilteredOrders = useMemo(
+    () => groupOrdersByCheckoutBatch(filteredOrders),
+    [filteredOrders],
+  );
+  const mergedSlaOrders = useMemo(
+    () => groupOrdersByCheckoutBatch(slaVendorOrders),
+    [slaVendorOrders],
+  );
+
   const pendingCount =
     countsByStatus?.pending ?? orders.filter((o) => o.status === 'pending').length;
   const confirmedCount =
@@ -277,6 +275,9 @@ export const OrdersPage = () => {
   const exceptionCount = orders.filter((o) => o.exception !== null).length;
   const slaWarningCount = orders.filter((o) => o.isVendorSlaWarning).length;
   const totalValue = filteredOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+
+  const selectedListOrder =
+    mergedFilteredOrders.find((o) => o.id === selectedOrderId) || mergedFilteredOrders[0] || null;
 
   return (
     <div className="space-y-6">
@@ -288,8 +289,7 @@ export const OrdersPage = () => {
             <span>Điều Phối &amp; Giám Sát Đơn Hàng</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Xác nhận đơn, bàn giao đối tác Vendor, theo dõi cam kết SLA &gt;6h và tra cứu nhật ký
-            thao tác
+            Xác nhận đơn, bàn giao đối tác Vendor và theo dõi cam kết SLA &gt;6h
           </p>
         </div>
 
@@ -350,63 +350,61 @@ export const OrdersPage = () => {
             onSelectTab={(tabKey) => updateUrlParams({ status: tabKey, page: '1' })}
           />
 
-          <OrdersTableSection
-            orders={filteredOrders}
-            loading={loading}
-            canDispatch={canDispatch}
-            canHandleException={canHandleException}
-            onOpenDetail={openDetailModal}
-            onOpenAction={openActionModal}
-            page={page}
-            totalPages={totalPages}
-            totalItems={totalItems}
-            onPageChange={(nextPage) => updateUrlParams({ page: String(nextPage) })}
-          />
+          {/* MAIN - SUB SPLIT LAYOUT (45% / 55%) */}
+          <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
+            <div className="min-w-0">
+              <OrdersTableSection
+                orders={mergedFilteredOrders}
+                loading={loading}
+                selectedOrderId={selectedListOrder?.id || null}
+                onSelectOrder={(order) => setSelectedOrderId(order.id)}
+                page={page}
+                totalPages={totalPages}
+                totalItems={totalItems}
+                onPageChange={(nextPage) => updateUrlParams({ page: String(nextPage) })}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <OrderDetailModal
+                inline
+                order={selectedListOrder}
+                user={user}
+                onOpenConfirm={(o) => openActionModal(o, 'confirm')}
+                onOpenReject={(o) => openActionModal(o, 'reject')}
+                onOpenTransfer={(o) => openActionModal(o, 'transfer')}
+                onOpenException={(o) => openActionModal(o, 'exception')}
+                onBatchConfirm={handleBatchConfirm}
+                onBatchTransfer={handleBatchTransfer}
+                batchSubmitting={batchSubmitting}
+                onRefundHandled={fetchOrders}
+              />
+            </div>
+          </div>
         </>
       )}
 
       {/* SUB-VIEW 2: THEO DÕI SLA VENDOR */}
       {activeView === 'sla' && (
         <OrdersSlaView
-          slaVendorOrders={slaVendorOrders}
+          slaVendorOrders={mergedSlaOrders}
           slaSearch={slaSearch}
           onSlaSearchChange={setSlaSearch}
           urgingOrderId={urgingOrderId}
           urgedSuccessMap={urgedSuccessMap}
           canHandleException={canHandleException}
-          onOpenDetail={openDetailModal}
           onUrgeVendor={handleUrgeVendor}
-          onOpenException={(order) => openActionModal(order, 'exception')}
+          onOpenConfirm={(o) => openActionModal(o, 'confirm')}
+          onOpenReject={(o) => openActionModal(o, 'reject')}
+          onOpenTransfer={(o) => openActionModal(o, 'transfer')}
+          onOpenException={(o) => openActionModal(o, 'exception')}
+          onBatchConfirm={handleBatchConfirm}
+          onBatchTransfer={handleBatchTransfer}
+          batchSubmitting={batchSubmitting}
+          onRefundHandled={fetchOrders}
+          user={user}
         />
       )}
-
-      {/* SUB-VIEW 3: NHẬT KÝ THAO TÁC TRANG HIỆN TẠI */}
-      {activeView === 'audit' && (
-        <OrdersAuditView
-          auditHistories={auditHistories}
-          auditSearch={auditSearch}
-          onAuditSearchChange={setAuditSearch}
-          auditActorFilter={auditActorFilter}
-          onActorFilterChange={setAuditActorFilter}
-          onSelectOrderById={(orderId) => {
-            const found = orders.find((o) => o.id === orderId);
-            if (found) openDetailModal(found);
-          }}
-        />
-      )}
-
-      {/* Order Detail Modal */}
-      <OrderDetailModal
-        order={detailOrder}
-        user={user}
-        isOpen={Boolean(detailOrder)}
-        onClose={closeDetailModal}
-        onOpenConfirm={(o) => openActionModal(o, 'confirm')}
-        onOpenReject={(o) => openActionModal(o, 'reject')}
-        onOpenTransfer={(o) => openActionModal(o, 'transfer')}
-        onOpenException={(o) => openActionModal(o, 'exception')}
-        onRefundHandled={fetchOrders}
-      />
 
       {/* Unified Order Action Modal */}
       <OrderActionModal

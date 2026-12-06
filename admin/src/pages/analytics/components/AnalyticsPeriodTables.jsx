@@ -180,7 +180,7 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
               placeholder={
                 statsTab === 'employee'
                   ? 'Lọc nhanh tên NV, mã NV, phòng ban...'
-                  : 'Lọc nhanh tên SP, danh mục, gian hàng...'
+                  : 'Lọc nhanh tên SP, loại sản phẩm, gian hàng...'
               }
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
@@ -354,7 +354,7 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
               <tr>
                 <th className="px-4 py-3 w-12 text-center">STT</th>
                 <th className="px-4 py-3">Sản phẩm</th>
-                <th className="px-4 py-3">Danh mục</th>
+                <th className="px-4 py-3">Loại sản phẩm</th>
                 <th className="px-4 py-3">Gian hàng (Vendor)</th>
                 <th className="px-4 py-3 text-center">Số HĐ chứa SP</th>
                 <th className="px-4 py-3 text-center">Tổng SL bán</th>

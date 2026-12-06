@@ -244,8 +244,8 @@ export default function OrderManagement() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-3">
             <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 flex-1">
               <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
@@ -396,9 +396,9 @@ export default function OrderManagement() {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Mã đơn hàng</th>
-                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Ngày tạo</th>
-                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">Tổng tiền đơn hàng</th>
+                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase whitespace-nowrap">Mã đơn hàng</th>
+                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase whitespace-nowrap">Ngày tạo</th>
+                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right whitespace-nowrap">Tổng tiền</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -420,20 +420,20 @@ export default function OrderManagement() {
                           : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
                           }`}
                       >
-                        <td className="px-4 py-3.5 text-sm font-mono font-bold text-blue-600 dark:text-blue-400" title={fullOrderCode}>
-                          <div className="flex items-center gap-2">
+                        <td className="px-3 py-3 text-sm font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap" title={fullOrderCode}>
+                          <div className="flex items-center gap-1.5">
                             <span>{displayOrderCode}</span>
                             {isMerged && (
-                              <span className="text-[11px] font-sans font-medium px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                              <span className="text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                                 {subOrders.length} đơn
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-sm text-slate-600 dark:text-slate-400">
+                        <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
                           {formatDate(order.createdAt)}
                         </td>
-                        <td className="px-4 py-3.5 text-sm text-right">
+                        <td className="px-3 py-3 text-sm text-right whitespace-nowrap">
                           {fin.isPartiallyCancelled ? (
                             <div className="leading-tight">
                               <span className="font-bold text-slate-900 dark:text-slate-100 block">
@@ -498,7 +498,7 @@ export default function OrderManagement() {
           )}
         </div>
 
-        <div className="lg:col-span-1">
+        <div className="lg:col-span-7">
           {selectedOrder ? (
             <OrderDetailModal
               inline

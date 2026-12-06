@@ -1,7 +1,21 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Search, Edit, Lock, Unlock, CalendarPlus, Plus, Loader2, Trash2, AlertTriangle, Eye } from 'lucide-react';
+import {
+  Search,
+  Edit,
+  Lock,
+  Unlock,
+  CalendarPlus,
+  Plus,
+  Loader2,
+  Trash2,
+  AlertTriangle,
+  Ticket,
+  Package,
+  ReceiptText,
+  Calendar,
+  Sparkles,
+} from 'lucide-react';
 import { ExtendEndDateModal } from '@shared/components/common/ExtendEndDateModal';
-import { VoucherDetailModal } from '@shared/components/common/VoucherDetailModal';
 import { vouchersApi } from '../../api';
 import { formatCurrency, formatDate } from '../../utils/formatHelpers';
 import { Button, Badge, Modal, PaginationFooter, useToast, useConfirm } from '../../components/ui';
@@ -19,6 +33,10 @@ export default function VoucherManagement() {
   const [page, setPage] = useState(1);
   const itemsPerPage = 10;
 
+  // Main-Sub selection & usage cache
+  const [selectedVoucherId, setSelectedVoucherId] = useState(null);
+  const [usageMap, setUsageMap] = useState({});
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [voucherToEdit, setVoucherToEdit] = useState(null);
 
@@ -27,7 +45,6 @@ export default function VoucherManagement() {
 
   const [voucherToDelete, setVoucherToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const [voucherToView, setVoucherToView] = useState(null);
 
   const fetchVouchers = useCallback(async () => {
     setReloadKey((k) => k + 1);
@@ -39,7 +56,7 @@ export default function VoucherManagement() {
       .getVouchers()
       .then((res) => {
         if (!active) return;
-        const data = res.data?.list ? res.data.list : (Array.isArray(res.data) ? res.data : []);
+        const data = res.data?.list ? res.data.list : Array.isArray(res.data) ? res.data : [];
         setVouchers(data);
       })
       .catch((err) => {
@@ -57,10 +74,11 @@ export default function VoucherManagement() {
 
   const filteredVouchers = useMemo(() => {
     const q = search.toLowerCase();
-    return vouchers.filter(v =>
-      (v.code || '').toLowerCase().includes(q) ||
-      (v.name || '').toLowerCase().includes(q) ||
-      (v.categories || []).some(c => (c.name || '').toLowerCase().includes(q))
+    return vouchers.filter(
+      (v) =>
+        (v.code || '').toLowerCase().includes(q) ||
+        (v.name || '').toLowerCase().includes(q) ||
+        (v.categories || []).some((c) => (c.name || '').toLowerCase().includes(q)),
     );
   }, [vouchers, search]);
 
@@ -71,6 +89,40 @@ export default function VoucherManagement() {
     const start = (page - 1) * itemsPerPage;
     return filteredVouchers.slice(start, start + itemsPerPage);
   }, [filteredVouchers, page, itemsPerPage]);
+
+  const selectedVoucher =
+    currentVouchers.find((v) => v.id === selectedVoucherId) ||
+    filteredVouchers.find((v) => v.id === selectedVoucherId) ||
+    currentVouchers[0] ||
+    null;
+  const activeVoucherId = selectedVoucher?.id || null;
+  const usageCacheKey = activeVoucherId ? `${activeVoucherId}|${reloadKey}` : '';
+  const usageEntry = usageCacheKey ? usageMap[usageCacheKey] : undefined;
+  const loadingUsage = Boolean(activeVoucherId && usageEntry === undefined);
+
+  useEffect(() => {
+    if (!activeVoucherId || usageMap[usageCacheKey] !== undefined) return;
+    let active = true;
+    vouchersApi
+      .getVoucherUsage(activeVoucherId)
+      .then((res) => {
+        if (!active) return;
+        setUsageMap((prev) => ({ ...prev, [usageCacheKey]: { data: res?.data ?? res, error: '' } }));
+      })
+      .catch((err) => {
+        if (!active) return;
+        setUsageMap((prev) => ({
+          ...prev,
+          [usageCacheKey]: {
+            data: null,
+            error: err?.response?.data?.message || 'Không tải được chi tiết voucher',
+          },
+        }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeVoucherId, usageCacheKey, usageMap]);
 
   const handleAddClick = () => {
     setVoucherToEdit(null);
@@ -93,7 +145,10 @@ export default function VoucherManagement() {
       toast.success(`Đã ${actionText} mã giảm giá "${voucher.code}" thành công`);
       fetchVouchers();
     } catch (err) {
-      toast.error(err.response?.data?.message || `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} voucher thất bại`);
+      toast.error(
+        err.response?.data?.message ||
+          `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} voucher thất bại`,
+      );
     }
   };
 
@@ -129,178 +184,409 @@ export default function VoucherManagement() {
     await fetchVouchers();
   };
 
+  const fullVoucher = usageEntry?.data?.voucher || selectedVoucher;
+  const usages = usageEntry?.data?.usages || [];
+  const summary = usageEntry?.data?.summary || {
+    totalUsed: selectedVoucher?.usedQuantity || 0,
+    totalDiscountGiven: 0,
+  };
+  const productDetails = (fullVoucher?.details || []).filter((d) => d.product);
+
+  const selectedIsLocked = selectedVoucher?.status === 'inactive';
+  const selectedIsDraft = selectedVoucher?.status === 'draft';
+  const selectedIsExpired =
+    selectedVoucher &&
+    (selectedVoucher.status === 'expired' ||
+      (selectedVoucher.endDate && new Date(selectedVoucher.endDate) < new Date()));
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Quản lý Mã giảm giá Sàn</h1>
-          <p className="text-slate-500 dark:text-slate-400">{totalItems} mã giảm giá trong hệ thống</p>
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            Quản lý Mã giảm giá Sàn
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {totalItems} mã giảm giá • Nhấn trực tiếp từng mã bên trái để xem chi tiết &amp; lịch sử sử dụng bên phải
+          </p>
         </div>
         <Button icon={Plus} onClick={handleAddClick}>
           Thêm Voucher
         </Button>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 mr-2" />
-            <input
-              type="text"
-              placeholder="Tìm theo mã, tên hoặc danh mục..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              className="bg-transparent border-none outline-none text-sm w-full dark:text-slate-200"
-            />
+      {/* Main - Sub Split Layout (45% / 55%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
+        {/* MAIN PANEL: Voucher List */}
+        <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2">
+              <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+              <input
+                type="text"
+                placeholder="Tìm theo mã, tên hoặc loại sản phẩm..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                className="bg-transparent border-none outline-none text-sm w-full dark:text-slate-200"
+              />
+            </div>
           </div>
+
+          <div className="overflow-x-auto">
+            {loading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-5 h-5 animate-spin text-[#1A3A2C] dark:text-[#C9A84C]" />
+                <span className="ml-2 text-xs text-slate-500">Đang tải...</span>
+              </div>
+            ) : currentVouchers.length === 0 ? (
+              <div className="text-center py-16 text-sm text-slate-500 dark:text-slate-400">
+                Không tìm thấy voucher nào.
+              </div>
+            ) : (
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
+                    <th className="px-3.5 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
+                      Mã &amp; Tên
+                    </th>
+                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">
+                      Giảm giá
+                    </th>
+                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">
+                      Trạng thái
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {currentVouchers.map((v) => {
+                    const isLocked = v.status === 'inactive';
+                    const isDraft = v.status === 'draft';
+                    const isExpired =
+                      v.status === 'expired' || (v.endDate && new Date(v.endDate) < new Date());
+                    const isSelected = activeVoucherId === v.id;
+                    return (
+                      <tr
+                        key={v.id}
+                        onClick={() => setSelectedVoucherId(v.id)}
+                        className={`transition-colors cursor-pointer border-l-[3px] ${
+                          isSelected
+                            ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/35 border-l-[#1A3A2C] dark:border-l-[#C9A84C]'
+                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                        }`}
+                      >
+                        <td className="px-3.5 py-3">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs bg-[#EEF5F1] dark:bg-[#1A3A2C]/50 px-2 py-0.5 rounded text-[#1A3A2C] dark:text-[#DEC47E] font-semibold border border-[#2A5C4A]/15 dark:border-[#C9A84C]/25">
+                              {v.code}
+                            </span>
+                            <span className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate max-w-[160px]">
+                              {v.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
+                            <span>
+                              Dùng: {v.usedQuantity || 0}/{v.quantity}
+                            </span>
+                            {v.campaign && (
+                              <span className="text-amber-600 dark:text-amber-400 truncate max-w-[150px]">
+                                • [{v.campaign.year}] {v.campaign.name}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                            {v.discountType === 'percentage'
+                              ? `${v.discountValue}%`
+                              : formatCurrency(v.discountValue)}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <Badge
+                            variant={
+                              isLocked ? 'default' : isDraft ? 'warning' : isExpired ? 'error' : 'success'
+                            }
+                            className="text-[10px]"
+                          >
+                            {isLocked
+                              ? 'ĐÃ KHÓA'
+                              : isDraft
+                                ? 'BẢN NHÁP'
+                                : isExpired
+                                  ? 'HẾT HẠN'
+                                  : 'HOẠT ĐỘNG'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <PaginationFooter
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            onPageChange={setPage}
+            itemLabel="voucher"
+          />
         </div>
 
-        <div className="overflow-x-auto">
-          {loading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-6 h-6 animate-spin text-[#1A3A2C] dark:text-[#C9A84C]" />
-              <span className="ml-2 text-slate-500">Đang tải...</span>
-            </div>
-          ) : currentVouchers.length === 0 ? (
-            <div className="text-center py-20 text-slate-500 dark:text-slate-400">
-              Không tìm thấy voucher nào.
+        {/* SUB PANEL: Inline Voucher Detail & Usage History */}
+        <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)] flex flex-col overflow-hidden">
+          {!selectedVoucher ? (
+            <div className="flex flex-col items-center justify-center py-24 text-slate-400 text-sm">
+              <Ticket className="w-10 h-10 mb-2 opacity-30" />
+              <span>Chọn một mã giảm giá ở danh sách bên trái để xem chi tiết</span>
             </div>
           ) : (
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Mã</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Tên</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Phạm vi</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Giảm giá</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Lượt dùng</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Thời hạn</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">Trạng thái</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">Hành động</th>
-                </tr>
-              </thead>
-              <tbody>
-                {currentVouchers.map(v => {
-                  const isLocked = v.status === 'inactive';
-                  const isDraft = v.status === 'draft';
-                  const isExpired = v.status === 'expired' || (v.endDate && new Date(v.endDate) < new Date());
-                  return (
-                    <tr key={v.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                      <td className="px-4 py-3 text-sm font-medium text-slate-800 dark:text-slate-100">
-                        <span className="font-mono bg-[#EEF5F1] dark:bg-[#1A3A2C]/50 px-2 py-0.5 rounded text-[#1A3A2C] dark:text-[#DEC47E] font-semibold border border-[#2A5C4A]/15 dark:border-[#C9A84C]/25">
-                          {v.code}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-slate-800 dark:text-slate-100">
-                        <div>{v.name}</div>
-                        {v.campaign && (
-                          <div className="text-[11px] text-amber-700 dark:text-amber-400">
-                            CT [{v.campaign.year}]: {v.campaign.name}
+            <>
+              {/* Sticky Header */}
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-sm font-bold bg-[#EEF5F1] dark:bg-[#1A3A2C]/50 px-2.5 py-0.5 rounded-lg text-[#1A3A2C] dark:text-[#DEC47E] border border-[#2A5C4A]/20">
+                      {fullVoucher.code}
+                    </span>
+                    <Badge
+                      variant={
+                        selectedIsLocked
+                          ? 'default'
+                          : selectedIsDraft
+                            ? 'warning'
+                            : selectedIsExpired
+                              ? 'error'
+                              : 'success'
+                      }
+                    >
+                      {selectedIsLocked
+                        ? 'ĐÃ KHÓA'
+                        : selectedIsDraft
+                          ? 'BẢN NHÁP'
+                          : selectedIsExpired
+                            ? 'HẾT HẠN'
+                            : 'HOẠT ĐỘNG'}
+                    </Badge>
+                  </div>
+                  <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mt-1 truncate">
+                    {fullVoucher.name}
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={CalendarPlus}
+                    onClick={() => handleOpenExtendModal(selectedVoucher)}
+                    title="Gia hạn thời hạn voucher"
+                  >
+                    Gia hạn
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={Edit}
+                    onClick={() => handleEditClick(selectedVoucher)}
+                    title="Chỉnh sửa voucher"
+                  >
+                    Sửa
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={selectedIsLocked ? Unlock : Lock}
+                    className={
+                      selectedIsLocked
+                        ? 'text-emerald-600 hover:bg-emerald-50'
+                        : 'text-amber-600 hover:bg-amber-50'
+                    }
+                    onClick={() => handleToggleStatus(selectedVoucher)}
+                    title={selectedIsLocked ? 'Mở khóa voucher' : 'Khóa voucher'}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={Trash2}
+                    className="text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                    onClick={() => setVoucherToDelete(selectedVoucher)}
+                    title="Xóa mềm mã giảm giá"
+                  />
+                </div>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {loadingUsage ? (
+                  <div className="flex items-center justify-center py-12 text-xs text-slate-500">
+                    <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                    Đang tải chi tiết &amp; lịch sử sử dụng voucher...
+                  </div>
+                ) : usageEntry?.error ? (
+                  <div className="p-4 rounded-lg bg-rose-50 text-rose-700 text-xs">
+                    {usageEntry.error}
+                  </div>
+                ) : (
+                  <>
+                    {/* 3 Summary Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <Ticket className="w-3.5 h-3.5" /> Mức giảm &amp; Điều kiện
+                        </div>
+                        <div className="text-base font-bold text-[#1A3A2C] dark:text-[#DEC47E] mt-1">
+                          {fullVoucher.discountType === 'percentage'
+                            ? `${fullVoucher.discountValue}%`
+                            : formatCurrency(fullVoucher.discountValue)}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
+                          <div>
+                            Đơn tối thiểu:{' '}
+                            {fullVoucher.minOrderAmount
+                              ? formatCurrency(fullVoucher.minOrderAmount)
+                              : 'Không giới hạn'}
                           </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        {v.scope === 'vendor' ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 font-medium">
-                            Gian hàng
-                          </span>
-                        ) : v.categories && v.categories.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {v.categories.map(c => (
-                              <span key={c.id} className="px-2 py-0.5 rounded-full bg-[#FBF7EC] text-[#B08A2E] dark:bg-[#C9A84C]/15 dark:text-[#DEC47E] font-medium">
-                                {c.name}
-                              </span>
-                            ))}
+                          {fullVoucher.maxDiscountAmount && (
+                            <div>Giảm tối đa: {formatCurrency(fullVoucher.maxDiscountAmount)}</div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <ReceiptText className="w-3.5 h-3.5" /> Lượt dùng &amp; Tổng giảm
+                        </div>
+                        <div className="text-base font-bold text-slate-800 dark:text-slate-100 mt-1">
+                          {fullVoucher.usedQuantity || 0} / {fullVoucher.quantity} lượt
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
+                          <div>Mỗi khách: tối đa {fullVoucher.perUserLimit || 1} lượt</div>
+                          <div>
+                            Đã giảm:{' '}
+                            <strong className="text-emerald-600">
+                              {formatCurrency(summary.totalDiscountGiven)}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5" /> Thời hạn &amp; CT KM
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-700 dark:text-slate-200 mt-1">
+                          {formatDate(fullVoucher.startDate)} → {formatDate(fullVoucher.endDate)}
+                        </div>
+                        {fullVoucher.campaign ? (
+                          <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                            <Sparkles className="w-3 h-3 shrink-0" />
+                            [{fullVoucher.campaign.year}] {fullVoucher.campaign.name}
                           </div>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EEF5F1] text-[#1A3A2C] dark:bg-[#1A3A2C]/60 dark:text-[#6BB392] font-medium">
-                            Toàn sàn
-                          </span>
+                          <div className="text-[11px] text-slate-400 mt-1">Voucher độc lập</div>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-medium text-slate-800 dark:text-slate-100">
-                        {v.discountType === 'percentage' ? `${v.discountValue}%` : formatCurrency(v.discountValue)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{v.usedQuantity || 0}/{v.quantity}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                        <div>{formatDate(v.startDate)} → {formatDate(v.endDate)}</div>
-                        {isExpired && <span className="text-[10px] text-rose-500 font-semibold">(Đã hết hạn)</span>}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={isLocked ? 'default' : isDraft ? 'warning' : isExpired ? 'error' : 'success'}>
-                          {isLocked ? 'ĐÃ KHÓA' : isDraft ? 'BẢN NHÁP' : isExpired ? 'HẾT HẠN' : 'HOẠT ĐỘNG'}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Eye}
-                            className="text-slate-400 hover:text-blue-600"
-                            onClick={() => setVoucherToView(v)}
-                            title="Xem chi tiết & lịch sử sử dụng"
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={CalendarPlus}
-                            className={isExpired ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100' : 'text-slate-400 hover:text-indigo-600'}
-                            onClick={() => handleOpenExtendModal(v)}
-                            title={isExpired ? 'Voucher đã hết hạn - Bấm để gia hạn' : 'Gia hạn thời hạn voucher'}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Edit}
-                            className="text-slate-400 hover:text-amber-600"
-                            onClick={() => handleEditClick(v)}
-                            title="Chỉnh sửa voucher"
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={isLocked ? Unlock : Lock}
-                            className={isLocked ? 'text-slate-400 hover:text-emerald-600' : 'text-slate-400 hover:text-amber-600'}
-                            onClick={() => handleToggleStatus(v)}
-                            title={isLocked ? 'Mở khóa voucher' : 'Khóa voucher'}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Trash2}
-                            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                            onClick={() => setVoucherToDelete(v)}
-                            title="Xóa mềm mã giảm giá"
-                          />
+                      </div>
+                    </div>
+
+                    {/* Applicable Scope / Products */}
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase text-slate-500 mb-2 flex items-center gap-1.5">
+                        <Package className="w-3.5 h-3.5" />
+                        Phạm vi áp dụng (
+                        {fullVoucher.categories?.length > 0
+                          ? `${fullVoucher.categories.length} loại sản phẩm`
+                          : productDetails.length > 0
+                            ? `${productDetails.length} sản phẩm`
+                            : 'Toàn sàn'}
+                        )
+                      </h4>
+                      {fullVoucher.categories?.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-800/30">
+                          {fullVoucher.categories.map((c) => (
+                            <span
+                              key={c.id}
+                              className="px-2.5 py-1 rounded-full text-xs bg-[#FBF7EC] text-[#B08A2E] dark:bg-[#C9A84C]/15 dark:text-[#DEC47E] font-medium"
+                            >
+                              {c.name}
+                            </span>
+                          ))}
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      ) : productDetails.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                          {productDetails.map((d) => (
+                            <span
+                              key={d.id || d.productId}
+                              className="px-2.5 py-1 rounded-full text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                            >
+                              {d.product?.name}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl">
+                          Áp dụng cho tất cả sản phẩm trên sàn MIVA.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Usage History Table */}
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase text-slate-500 mb-2">
+                        Lịch sử áp dụng trên Hóa đơn ({usages.length})
+                      </h4>
+                      {usages.length === 0 ? (
+                        <p className="text-xs text-slate-500 bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl text-center">
+                          Chưa có đơn hàng nào sử dụng mã giảm giá này.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-xl max-h-60">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase sticky top-0 text-[10px]">
+                              <tr>
+                                <th className="px-3 py-2">Mã đơn</th>
+                                <th className="px-3 py-2">Khách hàng</th>
+                                <th className="px-3 py-2 text-right">Đã giảm</th>
+                                <th className="px-3 py-2 text-right">Tổng đơn</th>
+                                <th className="px-3 py-2">Trạng thái</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {usages.map((u) => (
+                                <tr key={u.id}>
+                                  <td className="px-3 py-2 font-mono font-semibold text-blue-600">
+                                    #{u.orderCode || u.orderId?.slice(0, 8)}
+                                  </td>
+                                  <td className="px-3 py-2">{u.customerName}</td>
+                                  <td className="px-3 py-2 text-right font-semibold text-emerald-600 whitespace-nowrap">
+                                    -{formatCurrency(u.discountAmount)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                                    {formatCurrency(u.orderTotal)}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <Badge variant={u.reversedAt ? 'warning' : 'success'}>
+                                      {u.reversedAt ? 'Đã hoàn lượt' : u.orderStatus || 'Đã áp dụng'}
+                                    </Badge>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
           )}
         </div>
-
-        <PaginationFooter
-          page={page}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          onPageChange={setPage}
-          itemLabel="mã giảm giá"
-        />
       </div>
-
-      <VoucherDetailModal
-        isOpen={Boolean(voucherToView)}
-        onClose={() => setVoucherToView(null)}
-        voucher={voucherToView}
-        fetchUsageFn={vouchersApi.getVoucherUsage}
-      />
 
       <VoucherFormModal
         isOpen={isModalOpen}
@@ -311,57 +597,59 @@ export default function VoucherManagement() {
 
       <ExtendEndDateModal
         isOpen={extendModalOpen}
-        onClose={() => setExtendModalOpen(false)}
-        title={voucherToExtend ? `Gia hạn thời hạn Voucher: ${voucherToExtend.code}` : 'Gia hạn Voucher'}
-        itemTitle={voucherToExtend?.name}
-        itemCode={voucherToExtend?.code}
-        currentEndDate={voucherToExtend?.endDate}
-        onConfirm={async (isoEnd) => {
-          await vouchersApi.extendVoucher(voucherToExtend.id, isoEnd);
-          toast.success(`Đã gia hạn mã giảm giá "${voucherToExtend.code}" thành công`);
+        onClose={() => {
+          setExtendModalOpen(false);
+          setVoucherToExtend(null);
+        }}
+        voucher={voucherToExtend}
+        onConfirm={async (voucherId, newEndDate) => {
+          await vouchersApi.extendVoucher(voucherId, newEndDate);
+          toast.success(`Đã gia hạn voucher "${voucherToExtend?.code}" thành công`);
+          setExtendModalOpen(false);
+          setVoucherToExtend(null);
           await fetchVouchers();
         }}
       />
 
+      {/* Modal xác nhận xóa mềm voucher */}
       <Modal
         isOpen={Boolean(voucherToDelete)}
         onClose={() => !deleting && setVoucherToDelete(null)}
-        title="Xóa mềm mã giảm giá"
+        title="Xác nhận xóa mềm mã giảm giá"
         maxWidth="max-w-md"
         footer={
-          <div className="flex items-center justify-end gap-2 w-full">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setVoucherToDelete(null)}
-              disabled={deleting}
-            >
+          <>
+            <Button variant="outline" disabled={deleting} onClick={() => setVoucherToDelete(null)}>
               Hủy
             </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={handleConfirmSoftDelete}
-              disabled={deleting}
-            >
-              {deleting ? 'Đang xử lý...' : 'Xác nhận xóa mềm'}
+            <Button variant="danger" disabled={deleting} onClick={handleConfirmSoftDelete}>
+              {deleting ? 'Đang xóa...' : 'Xác nhận xóa'}
             </Button>
-          </div>
+          </>
         }
       >
         {voucherToDelete && (
           <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
-            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200">
-              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-300">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
               <div>
-                Thao tác này thực hiện <strong>xóa mềm (Soft Delete)</strong> theo chuẩn an toàn dữ liệu của MIVA.
+                <p className="font-semibold">
+                  Bạn sắp xóa mềm mã giảm giá{' '}
+                  <span className="font-mono font-bold">{voucherToDelete.code}</span>
+                </p>
+                <p className="text-xs mt-1 opacity-90">
+                  Mã sẽ bị ẩn khỏi danh sách và khách hàng sẽ không thể thu thập hay sử dụng nữa. Lịch sử áp dụng trên các đơn hàng cũ vẫn được bảo toàn.
+                </p>
               </div>
             </div>
-            <p className="leading-relaxed">
-              Mã giảm giá <strong className="font-mono text-slate-900 dark:text-white">{voucherToDelete.code}</strong> ({voucherToDelete.name}) sẽ được{' '}
-              <strong>ẩn khỏi danh sách quản lý và ngừng áp dụng mới</strong>, nhưng{' '}
-              <strong>toàn bộ dữ liệu và lịch sử đơn hàng trong cơ sở dữ liệu vẫn được giữ nguyên</strong>.
-            </p>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Tên chương trình:{' '}
+              <strong className="text-slate-700 dark:text-slate-200">{voucherToDelete.name}</strong>
+              {' · '}Đã sử dụng:{' '}
+              <strong>
+                {voucherToDelete.usedQuantity || 0}/{voucherToDelete.quantity}
+              </strong>
+            </div>
           </div>
         )}
       </Modal>

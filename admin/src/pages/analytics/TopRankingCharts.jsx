@@ -114,11 +114,10 @@ export default function TopRankingCharts({
               key={n}
               type="button"
               onClick={() => setTopN(n)}
-              className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-all ${
-                topN === n
-                  ? 'bg-[#1A3A2C] text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-              }`}
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-all ${topN === n
+                ? 'bg-[#1A3A2C] text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
             >
               Top {n}
             </button>
@@ -269,25 +268,25 @@ export default function TopRankingCharts({
 
         {/* Chart 3: Top 5 / Top 10 Customers (Total Spend vs Total Purchased) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-amber-600" />
-              Top {topN} Khách hàng — Tổng chi &amp; Tổng mua
+              <Users className="w-4 h-4 text-amber-600 shrink-0" />
+              Top {topN} Khách hàng tiêu
             </h3>
-            <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-md text-[11px]">
+            <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-md text-[11px] shrink-0">
               <button
                 type="button"
                 onClick={() => setCustomerMetric('spend')}
                 className={`px-2 py-1 rounded font-semibold ${customerMetric === 'spend' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}`}
               >
-                Tổng chi (VNĐ)
+                Tiêu dùng (VNĐ)
               </button>
               <button
                 type="button"
                 onClick={() => setCustomerMetric('purchase')}
                 className={`px-2 py-1 rounded font-semibold ${customerMetric === 'purchase' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}`}
               >
-                Tổng mua (SP)
+                SL SP đã mua
               </button>
             </div>
           </div>

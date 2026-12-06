@@ -74,7 +74,18 @@ async function main() {
       await prisma.surveyResponse.deleteMany({ where: { surveyId: survey.id } });
       await prisma.survey.deleteMany({ where: { id: survey.id, title: marker } });
     }
-    if (clients.length) await prisma.order.deleteMany({ where: { clientId: { in: clients.map(client => client.id) }, notes: marker } });
+    if (clients.length) {
+      const clientIds = clients.map(client => client.id);
+      const testOrders = await prisma.order.findMany({
+        where: { clientId: { in: clientIds }, notes: marker },
+        select: { id: true },
+      });
+      if (testOrders.length) {
+        const orderIds = testOrders.map(o => o.id);
+        await prisma.surveyResponse.deleteMany({ where: { orderId: { in: orderIds } } });
+        await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
+      }
+    }
     if (product) await prisma.product.deleteMany({ where: { id: product.id, name: marker } });
     if (clients.length) await prisma.client.deleteMany({ where: { id: { in: clients.map(client => client.id) }, fullName: marker } });
     if (category) await prisma.category.deleteMany({ where: { id: category.id, products: { none: {} } } });

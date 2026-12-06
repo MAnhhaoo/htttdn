@@ -5,8 +5,8 @@ import VoucherManagement from '../vouchers/VoucherManagement';
 import PromotionManagement from '../promotions/PromotionManagement';
 
 const CATALOG_TABS = [
-  { id: 'categories', label: 'Danh mục ngành hàng', icon: Tags },
-  { id: 'promotions', label: 'Chương trình KM năm (3 tầng)', icon: Sparkles },
+  { id: 'categories', label: 'Loại sản phẩm', icon: Tags },
+  { id: 'promotions', label: 'Chương trình KM năm', icon: Sparkles },
   { id: 'vouchers', label: 'Mã giảm giá Sàn', icon: Ticket },
 ];
 

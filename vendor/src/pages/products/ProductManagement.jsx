@@ -2,10 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search,
-  Eye,
-  Edit,
-  Lock,
-  Unlock,
   Trash2,
   AlertTriangle,
   Plus,
@@ -13,7 +9,6 @@ import {
   Loader2,
   Package,
   Star,
-  PackagePlus,
   FileSpreadsheet,
   Upload,
   Download,
@@ -47,9 +42,8 @@ export default function ProductManagement() {
   const [statusFilter, setStatusFilter] = useState('all');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [selectedProductId, setSelectedProductId] = useState(null);
   const [productToEdit, setProductToEdit] = useState(null);
-  const [productToView, setProductToView] = useState(null);
   const [productToDelete, setProductToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [stockModalProduct, setStockModalProduct] = useState(null);
@@ -169,27 +163,22 @@ export default function ProductManagement() {
     }
   };
 
+  const selectedProduct =
+    filtered.find((p) => p.id === selectedProductId) || filtered[0] || null;
+  const enrichedSelectedProduct = selectedProduct
+    ? {
+        ...selectedProduct,
+        categoryName: selectedProduct.category?.name,
+        vendorName: user?.storeName || user?.fullName || 'Gian hàng của bạn',
+      }
+    : null;
+
   const handleAddClick = () => {
     setProductToEdit(null);
     setIsModalOpen(true);
   };
 
-  const handleViewClick = (product) => {
-    setProductToView({
-      ...product,
-      categoryName: product.category?.name,
-      vendorName: user?.storeName || user?.fullName || 'Gian hàng của bạn',
-    });
-    setIsDetailModalOpen(true);
-  };
-
   const handleEditClick = (product) => {
-    setProductToEdit(product);
-    setIsModalOpen(true);
-  };
-
-  const handleEditFromDetail = (product) => {
-    setIsDetailModalOpen(false);
     setProductToEdit(product);
     setIsModalOpen(true);
   };
@@ -223,11 +212,6 @@ export default function ProductManagement() {
     setProductToDelete(product);
   };
 
-  const handleRequestDeleteFromDetail = (product) => {
-    setIsDetailModalOpen(false);
-    setProductToDelete(product);
-  };
-
   const handleConfirmDelete = async () => {
     if (!productToDelete || isDeleting) return;
     const target = productToDelete;
@@ -236,9 +220,8 @@ export default function ProductManagement() {
       await productService.deleteProduct(target.id);
       setProducts((prev) => prev.filter((p) => p.id !== target.id));
       setProductToDelete(null);
-      if (productToView?.id === target.id) {
-        setProductToView(null);
-        setIsDetailModalOpen(false);
+      if (selectedProductId === target.id) {
+        setSelectedProductId(null);
       }
       toast.success(`Đã xóa và ẩn sản phẩm "${target.name}" khỏi gian hàng.`);
     } catch (error) {
@@ -258,7 +241,7 @@ export default function ProductManagement() {
             Sản phẩm &amp; Đánh giá Khách hàng
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Quản lý danh mục hàng hóa, tồn kho biến thể và phản hồi đánh giá từ người mua
+            Quản lý loại sản phẩm, tồn kho biến thể và phản hồi đánh giá từ người mua
           </p>
         </div>
         {activeTab === 'products' && (
@@ -326,218 +309,161 @@ export default function ProductManagement() {
       </div>
 
       {activeTab === 'reviews' ? (
-        <ReviewManagement embedded />
+        <ReviewManagement embedded products={products} />
       ) : loading ? (
         <div className="flex h-[40vh] items-center justify-center">
           <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-4 flex-wrap">
-            <div className="flex-1 min-w-[240px] max-w-md relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <Input
-                placeholder="Tìm kiếm tên sản phẩm..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-8 focus:ring-indigo-500 focus:border-indigo-500"
-              />
+        <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
+          {/* MAIN PANEL (45%): Product List */}
+          <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Input
+                  placeholder="Tìm kiếm tên sản phẩm..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-8 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Select
+                  options={[
+                    { value: 'all', label: 'Tất cả loại sản phẩm' },
+                    ...categories.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="focus:ring-indigo-500 focus:border-indigo-500 w-full"
+                />
+                <Select
+                  options={[
+                    { value: 'all', label: 'Tất cả trạng thái' },
+                    { value: 'active', label: 'Đang mở bán' },
+                    { value: 'inactive', label: 'Đã khóa' },
+                  ]}
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="focus:ring-indigo-500 focus:border-indigo-500 w-full"
+                />
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(e) => setInStockOnly(e.target.checked)}
+                />
+                Chỉ SP còn hàng ({filtered.length})
+              </label>
             </div>
-            <Select
-              options={[
-                { value: 'all', label: 'Tất cả danh mục' },
-                ...categories.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="focus:ring-indigo-500 focus:border-indigo-500 w-48"
-            />
-            <Select
-              options={[
-                { value: 'all', label: 'Tất cả trạng thái' },
-                { value: 'active', label: 'Đang mở bán' },
-                { value: 'inactive', label: 'Đã khóa (Tạm ngừng)' },
-              ]}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="focus:ring-indigo-500 focus:border-indigo-500 w-52"
-            />
-            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={inStockOnly}
-                onChange={(e) => setInStockOnly(e.target.checked)}
-              />
-              Chỉ SP còn hàng
-            </label>
+
+            <div className="overflow-x-auto max-h-[calc(100vh-14rem)] overflow-y-auto">
+              <table className="w-full text-left">
+                <thead className="sticky top-0 z-10">
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
+                    <th className="px-3.5 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
+                      Sản phẩm
+                    </th>
+                    <th className="px-3.5 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">
+                      Giá &amp; Kho
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filtered.length === 0 ? (
+                    <tr>
+                      <td colSpan={2} className="text-center py-12 text-sm text-slate-500">
+                        Không tìm thấy sản phẩm nào phù hợp
+                      </td>
+                    </tr>
+                  ) : (
+                    filtered.map((product) => {
+                      const stock = product.totalStock || 0;
+                      const isInactive = product.status === 'inactive';
+                      const isSelected = selectedProduct?.id === product.id;
+                      return (
+                        <tr
+                          key={product.id}
+                          onClick={() => setSelectedProductId(product.id)}
+                          className={`transition-colors cursor-pointer border-l-[3px] ${
+                            isSelected
+                              ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
+                              : isInactive
+                                ? 'border-l-transparent bg-slate-50/60 dark:bg-slate-900/40 text-slate-500 hover:bg-slate-100/70'
+                                : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          }`}
+                        >
+                          <td className="px-3.5 py-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {product.thumbnail ? (
+                                <img
+                                  src={product.thumbnail}
+                                  alt={product.name}
+                                  className={`w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-800 shrink-0 ${
+                                    isInactive ? 'grayscale contrast-75 opacity-70' : ''
+                                  }`}
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                                  <Image className="w-4 h-4 text-slate-400" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p
+                                  className={`text-xs font-semibold truncate ${
+                                    isInactive
+                                      ? 'text-slate-500 dark:text-slate-400'
+                                      : 'text-slate-800 dark:text-slate-100'
+                                  }`}
+                                >
+                                  {product.name}
+                                </p>
+                                <div className="flex items-center gap-1.5 mt-0.5">
+                                  <span className="text-[11px] text-slate-400 truncate">
+                                    {product.category?.name || 'Chưa phân loại'}
+                                  </span>
+                                  {isInactive && (
+                                    <Badge variant="error" className="text-[9px] py-0 px-1.5">
+                                      Đã khóa
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {product.minPrice ? formatCurrency(product.minPrice) : 'Chưa đặt giá'}
+                            </div>
+                            <div
+                              className={`text-[11px] font-medium mt-0.5 ${
+                                stock <= 5 ? 'text-rose-500' : 'text-slate-400'
+                              }`}
+                            >
+                              Kho: {stock}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    Sản phẩm
-                  </th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    Danh mục
-                  </th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    Khoảng giá
-                  </th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    Tồn kho
-                  </th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    Màu sắc
-                  </th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                    Trạng thái
-                  </th>
-                  <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">
-                    Thao tác
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-10 text-sm text-slate-500">
-                      Không tìm thấy sản phẩm nào phù hợp
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((product) => {
-                    const stock = product.totalStock || 0;
-                    const colorsList = product.colors?.map((c) => c.color).join(', ') || '—';
-                    const isInactive = product.status === 'inactive';
-                    return (
-                      <tr
-                        key={product.id}
-                        className={`border-b border-slate-100 dark:border-slate-800 transition-colors ${
-                          isInactive
-                            ? 'bg-slate-50/70 dark:bg-slate-900/40 text-slate-500'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center">
-                            {product.thumbnail ? (
-                              <img
-                                src={product.thumbnail}
-                                alt={product.name}
-                                className={`w-10 h-10 rounded-lg object-cover mr-3 border border-slate-200 dark:border-slate-800 ${
-                                  isInactive ? 'grayscale contrast-75 opacity-70' : ''
-                                }`}
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center mr-3">
-                                <Image className="w-5 h-5 text-slate-400" />
-                              </div>
-                            )}
-                            <div>
-                              <p
-                                className={`text-sm font-medium line-clamp-1 ${
-                                  isInactive
-                                    ? 'text-slate-500 dark:text-slate-400'
-                                    : 'text-slate-800 dark:text-slate-100'
-                                }`}
-                              >
-                                {product.name}
-                              </p>
-                              <p className="text-xs text-slate-400">#{product.slug}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
-                          {product.category?.name || '—'}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-slate-800 dark:text-slate-100 font-medium whitespace-nowrap">
-                          {product.minPrice ? formatCurrency(product.minPrice) : 'Chưa đặt giá'}
-                          {product.minPrice !== product.maxPrice && product.maxPrice
-                            ? ` - ${formatCurrency(product.maxPrice)}`
-                            : ''}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`text-sm font-medium ${
-                              stock <= 5
-                                ? 'text-rose-500'
-                                : 'text-slate-800 dark:text-slate-100'
-                            }`}
-                          >
-                            {stock}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
-                          {colorsList}
-                        </td>
-                        <td className="px-4 py-3">
-                          <Badge variant={product.status === 'active' ? 'success' : 'error'}>
-                            {product.status === 'active' ? 'Đang bán' : 'Đã khóa'}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              icon={PackagePlus}
-                              title="Nhập hàng / Lịch sử kho"
-                              className="text-slate-400 hover:text-emerald-600"
-                              onClick={() => setStockModalProduct(product)}
-                            />
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              icon={Eye}
-                              title="Xem chi tiết"
-                              className="text-slate-400 hover:text-indigo-600"
-                              onClick={() => handleViewClick(product)}
-                            />
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              icon={Edit}
-                              title="Chỉnh sửa sản phẩm"
-                              className="text-slate-400 hover:text-amber-600"
-                              onClick={() => handleEditClick(product)}
-                            />
-                            {product.status === 'active' ? (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                icon={Lock}
-                                title="Khóa sản phẩm (Tạm ngừng kinh doanh)"
-                                className="text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30"
-                                onClick={() => handleToggleStatus(product)}
-                              />
-                            ) : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                icon={Unlock}
-                                title="Mở khóa sản phẩm (Mở bán trở lại)"
-                                className="text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
-                                onClick={() => handleToggleStatus(product)}
-                              />
-                            )}
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              icon={Trash2}
-                              title="Xóa sản phẩm (Ẩn khỏi gian hàng)"
-                              className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                              onClick={() => handleRequestDelete(product)}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+          {/* SUB PANEL (55%): Inline Product Detail */}
+          <div className="min-w-0">
+            <ProductDetailModal
+              inline
+              product={enrichedSelectedProduct}
+              onStock={(p) => setStockModalProduct(p)}
+              onEdit={handleEditClick}
+              onToggleStatus={handleToggleStatus}
+              onDelete={handleRequestDelete}
+            />
           </div>
         </div>
       )}
@@ -555,14 +481,6 @@ export default function ProductManagement() {
         onClose={() => setStockModalProduct(null)}
         product={stockModalProduct}
         onUpdated={() => fetchData({ silent: true })}
-      />
-
-      <ProductDetailModal
-        isOpen={isDetailModalOpen}
-        onClose={() => setIsDetailModalOpen(false)}
-        product={productToView}
-        onEdit={handleEditFromDetail}
-        onDelete={handleRequestDeleteFromDetail}
       />
 
       <Modal

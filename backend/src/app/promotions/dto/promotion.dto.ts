@@ -82,20 +82,24 @@ export const PromotionInvoiceTierInputSchema = z
     }
   });
 
-const BasePromotionCampaignSchema = z
+const PromotionCampaignCoreFields = {
+  code: z
+    .string()
+    .trim()
+    .min(3)
+    .max(50)
+    .transform((value) => value.toUpperCase()),
+  name: z.string().trim().min(2).max(255),
+  description: z.string().trim().max(2000).nullable().optional(),
+  year: z.coerce.number().int().min(2020).max(2100),
+  season: z.string().trim().max(100).nullable().optional(),
+  startDate: z.iso.datetime({ offset: true }),
+  endDate: z.iso.datetime({ offset: true }),
+};
+
+const CreatePromotionCampaignObjectSchema = z
   .object({
-    code: z
-      .string()
-      .trim()
-      .min(3)
-      .max(50)
-      .transform((value) => value.toUpperCase()),
-    name: z.string().trim().min(2).max(255),
-    description: z.string().trim().max(2000).nullable().optional(),
-    year: z.coerce.number().int().min(2020).max(2100),
-    season: z.string().trim().max(100).nullable().optional(),
-    startDate: z.iso.datetime({ offset: true }),
-    endDate: z.iso.datetime({ offset: true }),
+    ...PromotionCampaignCoreFields,
     status: z.enum(PromotionStatus).default(PromotionStatus.active),
     isActive: z.boolean().default(true),
     productDiscounts: z
@@ -106,8 +110,19 @@ const BasePromotionCampaignSchema = z
   })
   .strict();
 
+const UpdatePromotionCampaignObjectSchema = z
+  .object({
+    ...PromotionCampaignCoreFields,
+    status: z.enum(PromotionStatus),
+    isActive: z.boolean(),
+    productDiscounts: z.array(PromotionProductDiscountInputSchema).max(200),
+    invoiceTiers: z.array(PromotionInvoiceTierInputSchema).max(20),
+  })
+  .partial()
+  .strict();
+
 export const CreatePromotionCampaignSchema =
-  BasePromotionCampaignSchema.superRefine((data, ctx) => {
+  CreatePromotionCampaignObjectSchema.superRefine((data, ctx) => {
     if (new Date(data.endDate) <= new Date(data.startDate)) {
       ctx.addIssue({
         code: 'custom',
@@ -131,7 +146,7 @@ export const CreatePromotionCampaignSchema =
   });
 
 export const UpdatePromotionCampaignSchema =
-  BasePromotionCampaignSchema.partial().superRefine((data, ctx) => {
+  UpdatePromotionCampaignObjectSchema.superRefine((data, ctx) => {
     if (
       data.startDate &&
       data.endDate &&

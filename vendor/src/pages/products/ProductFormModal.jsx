@@ -168,13 +168,19 @@ function ProductFormModalContent({
             ...c,
             variants: [
               ...c.variants,
-              { id: `temp-var-${Date.now()}`, size: '', price: 0, stock: 0 },
+              { id: `temp-var-${Date.now()}`, size: '', price: '', stock: '' },
             ],
           };
         }
         return c;
       }),
     }));
+  };
+
+  const normalizeNonNegInt = (raw) => {
+    if (raw === '' || raw === null || raw === undefined) return '';
+    const digits = String(raw).replace(/[^\d]/g, '');
+    return digits.replace(/^0+(?=\d)/, '');
   };
 
   const handleUpdateVariant = (colorId, variantId, field, value) => {
@@ -211,7 +217,7 @@ function ProductFormModalContent({
 
   const handleSubmit = async () => {
     if (!formData.name?.trim() || !formData.categoryId) {
-      toast.error('Vui lòng điền đầy đủ thông tin bắt buộc (Tên sản phẩm, Danh mục).');
+      toast.error('Vui lòng điền đầy đủ thông tin bắt buộc (Tên sản phẩm, Loại sản phẩm).');
       return;
     }
 
@@ -298,9 +304,9 @@ function ProductFormModalContent({
               onChange={(e) => handleChange('name', e.target.value)}
             />
             <Select
-              label="Danh mục ngành hàng *"
+              label="Loại sản phẩm *"
               options={[
-                { value: '', label: 'Chọn danh mục' },
+                { value: '', label: 'Chọn loại sản phẩm' },
                 ...categories.map((c) => ({ value: c.id, label: c.name })),
               ]}
               value={formData.categoryId}
@@ -556,7 +562,7 @@ function ProductFormModalContent({
                                         color.id,
                                         variant.id,
                                         'price',
-                                        Number(e.target.value),
+                                        normalizeNonNegInt(e.target.value),
                                       )
                                     }
                                   />
@@ -576,7 +582,7 @@ function ProductFormModalContent({
                                         color.id,
                                         variant.id,
                                         'stock',
-                                        Number(e.target.value),
+                                        normalizeNonNegInt(e.target.value),
                                       )
                                     }
                                   />

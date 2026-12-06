@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { Package, Truck, ShieldAlert, User, LogOut, X } from 'lucide-react';
+import { Package, Truck, User, LogOut, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 export const Sidebar = ({ isOpen = false, onClose }) => {
@@ -120,26 +120,6 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
                 );
               })}
             </nav>
-          </div>
-
-          {/* Phạm vi phân quyền Box */}
-          <div className="bg-[#0F241B]/90 border border-[#1E3B2E] rounded-xl p-3 text-xs text-[#B9D6C6]">
-            <div className="flex items-center space-x-1.5 text-[#DEC47E] font-bold mb-1.5">
-              <ShieldAlert className="w-4 h-4 text-[#DEC47E] shrink-0" />
-              <span>Phạm vi phân quyền</span>
-            </div>
-            <p className="text-[11px] text-[#B9D6C6] leading-relaxed">
-              {isVendorLink &&
-                'Nhiệm vụ Điều phối: Kiểm tra, duyệt đơn hàng, chuyển đơn cho Vendor và giám sát cam kết SLA xuất kho.'}
-              {isShipping &&
-                'Nhiệm vụ Bưu tá: Tiếp nhận kiện hàng từ kho Vendor/Hub và trực tiếp giao đến tay khách hàng.'}
-              {isExceptions &&
-                'Nhiệm vụ Sự cố: Tiếp nhận và xử lý các sự cố, ngoại lệ đơn hàng trong phạm vi phân quyền.'}
-              {!isVendorLink &&
-                !isShipping &&
-                !isExceptions &&
-                'Thực hiện công việc theo đúng phạm vi phân công của bộ phận.'}
-            </p>
           </div>
         </div>
 

@@ -277,7 +277,7 @@ export default function VendorShop() {
             columns={4}
             emptyIcon={Store}
             emptyTitle="Không tìm thấy sản phẩm phù hợp"
-            emptyDescription="Thử thay đổi từ khóa tìm kiếm hoặc chọn danh mục khác"
+            emptyDescription="Thử thay đổi từ khóa tìm kiếm hoặc chọn loại sản phẩm khác"
             pagination={{
               currentPage: page,
               totalPages: meta.totalPages,

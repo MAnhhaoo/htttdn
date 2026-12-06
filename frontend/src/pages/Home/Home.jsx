@@ -110,7 +110,7 @@ export default function Home() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
           <div>
             <div className="text-[#2A5C4A] text-xs font-bold tracking-widest uppercase mb-2">Khám phá</div>
-            <h2 className="text-4xl md:text-5xl font-serif text-[#1A3A2C] dark:text-dark-text tracking-tight">Mua sắm theo danh mục</h2>
+            <h2 className="text-4xl md:text-5xl font-serif text-[#1A3A2C] dark:text-dark-text tracking-tight">Mua sắm theo loại sản phẩm</h2>
           </div>
           <Link to="/products" className="text-[#2A5C4A] dark:text-[#8BBAA1] font-semibold hover:text-[#1A3A2C] dark:hover:text-[#DEC47E] transition-colors flex items-center gap-2 group whitespace-nowrap">
             Xem tất cả <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />

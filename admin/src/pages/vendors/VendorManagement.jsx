@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import {
   Search,
-  Eye,
   CheckCircle,
   XCircle,
   Loader2,
@@ -23,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { usersApi, vendorsApi } from '../../api';
-import { Button, Input, Select, Badge, Modal, PaginationFooter, useToast } from '../../components/ui';
+import { Button, Input, Select, Badge, PaginationFooter, useToast } from '../../components/ui';
 import { formatPrice, formatDateOnly } from '../../utils/formatHelpers';
 
 export default function VendorManagement() {
@@ -48,10 +47,10 @@ export default function VendorManagement() {
   const [loadedKey, setLoadedKey] = useState('');
   const loading = loadedKey !== requestKey;
 
-  // Vendor Detail Modal State
-  const [selectedVendor, setSelectedVendor] = useState(null);
-  const [detailModalOpen, setDetailModalOpen] = useState(false);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  // Main-Sub selection state
+  const [selectedVendorId, setSelectedVendorId] = useState(null);
+  const [vendorDetailMap, setVendorDetailMap] = useState({});
+  const [detailReloadKey, setDetailReloadKey] = useState(0);
   const [activeDetailTab, setActiveDetailTab] = useState(null); // 'products' | 'orders' | 'vouchers' | null
   const [detailPage, setDetailPage] = useState(1);
 
@@ -70,9 +69,14 @@ export default function VendorManagement() {
       .then((res) => {
         if (!active) return;
         const data = res.data?.data !== undefined ? res.data.data : res.data;
-        setVendors(data.list || []);
+        const list = data.list || [];
+        setVendors(list);
         setTotalPages(data.totalPages || 1);
         setTotalItems(data.totalItems || 0);
+        setSelectedVendorId((prevId) => {
+          if (prevId && list.some((v) => v.id === prevId)) return prevId;
+          return list[0]?.id || null;
+        });
       })
       .catch((err) => {
         if (active) {
@@ -87,6 +91,43 @@ export default function VendorManagement() {
       active = false;
     };
   }, [page, debouncedSearch, statusFilter, requestKey, toast]);
+
+  const detailCacheKey = selectedVendorId ? `${selectedVendorId}|${detailReloadKey}` : '';
+  const selectedListVendor = vendors.find((v) => v.id === selectedVendorId) || null;
+  const enrichedVendor = detailCacheKey ? vendorDetailMap[detailCacheKey] : null;
+  const selectedVendor = enrichedVendor || selectedListVendor;
+  const loadingDetail = Boolean(selectedVendorId && !enrichedVendor);
+
+  useEffect(() => {
+    if (!selectedVendorId || vendorDetailMap[detailCacheKey]) return;
+    let active = true;
+    vendorsApi
+      .getVendor(selectedVendorId)
+      .then((res) => {
+        if (!active) return;
+        const enriched = res.data?.data !== undefined ? res.data.data : res.data;
+        if (enriched) {
+          setVendorDetailMap((prev) => ({ ...prev, [detailCacheKey]: enriched }));
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err.response?.data?.message || 'Không thể tải chi tiết cửa hàng');
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedVendorId, detailCacheKey, vendorDetailMap, toast]);
+
+  const handleSelectVendor = (vendor) => {
+    if (vendor.id !== selectedVendorId) {
+      setSelectedVendorId(vendor.id);
+      setActiveDetailTab(null);
+      setDetailPage(1);
+    }
+  };
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -106,28 +147,11 @@ export default function VendorManagement() {
       await usersApi.updateUserStatus(vendorId, newStatus);
       toast.success(newStatus === 'active' ? 'Đã kích hoạt cửa hàng đối tác' : 'Đã tạm khóa cửa hàng đối tác');
       fetchVendors();
-      if (selectedVendor && selectedVendor.id === vendorId) {
-        setSelectedVendor((prev) => ({ ...prev, status: newStatus }));
+      if (selectedVendorId === vendorId) {
+        setDetailReloadKey((k) => k + 1);
       }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Cập nhật trạng thái thất bại');
-    }
-  };
-
-  const handleOpenDetail = async (vendor) => {
-    setDetailModalOpen(true);
-    setLoadingDetail(true);
-    setSelectedVendor(vendor);
-    try {
-      const res = await vendorsApi.getVendor(vendor.id);
-      const enriched = res.data?.data !== undefined ? res.data.data : res.data;
-      if (enriched) {
-        setSelectedVendor(enriched);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Không thể tải chi tiết cửa hàng');
-    } finally {
-      setLoadingDetail(false);
     }
   };
 
@@ -180,710 +204,187 @@ export default function VendorManagement() {
   const formatDate = (dateStr) => formatDateOnly(dateStr, 'Chưa có');
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
             <Store className="w-7 h-7 text-indigo-600" />
             Quản lý Đối tác Cửa hàng (Vendors)
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Tổng số {totalItems} cửa hàng đối tác đang liên kết trên nền tảng thương mại điện tử MIVA
+            Tổng số {totalItems} cửa hàng đối tác • Nhấn trực tiếp từng cửa hàng bên trái để xem chi tiết hồ sơ &amp; số liệu bên phải
           </p>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        {/* Filter Bar */}
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-4">
-          <div className="flex-1 w-full relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-            <Input
-              placeholder="Tìm kiếm theo mã cửa hàng (VND-...), tên shop, email, MST..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
+      {/* Main - Sub Split Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* MAIN PANEL: Vendor List */}
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          {/* Filter Bar */}
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <Input
+                placeholder="Tìm mã shop (VND-...), tên shop, email, MST..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <Select
+              options={[
+                { value: '', label: 'Tất cả trạng thái' },
+                { value: 'active', label: 'Active (Hoạt động)' },
+                { value: 'inactive', label: 'Inactive (Đình chỉ / Tạm khóa)' },
+              ]}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full"
             />
           </div>
-          <Select
-            options={[
-              { value: '', label: 'Tất cả trạng thái' },
-              { value: 'active', label: 'Active (Hoạt động)' },
-              { value: 'inactive', label: 'Inactive (Đình chỉ / Tạm khóa)' },
-            ]}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full sm:w-56"
+
+          {/* Compact Clickable Table */}
+          <div className="overflow-x-auto">
+            {loading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
+                <span className="ml-2 text-xs text-slate-500">Đang tải danh sách vendor...</span>
+              </div>
+            ) : vendors.length === 0 ? (
+              <div className="text-center py-16 text-sm text-slate-500 dark:text-slate-400">
+                Không tìm thấy cửa hàng đối tác nào phù hợp.
+              </div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400">
+                    <th className="px-3 py-2.5 text-[11px] font-semibold uppercase">Cửa hàng / Đối tác</th>
+                    <th className="px-3 py-2.5 text-[11px] font-semibold uppercase text-right">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-200">
+                  {vendors.map((vendor) => {
+                    const isSelected = selectedVendorId === vendor.id;
+                    const code = vendor.vendorCode || vendor.storeCode || `VND-${vendor.id.slice(0, 8).toUpperCase()}`;
+                    return (
+                      <tr
+                        key={vendor.id}
+                        onClick={() => handleSelectVendor(vendor)}
+                        className={`transition-colors cursor-pointer border-l-[3px] ${
+                          isSelected
+                            ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
+                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/50 flex items-center justify-center font-bold text-indigo-600 dark:text-indigo-400 shrink-0 text-xs">
+                              {vendor.avatarUrl ? (
+                                <img src={vendor.avatarUrl} alt="" className="w-full h-full object-cover rounded-xl" />
+                              ) : (
+                                (vendor.storeName || vendor.fullName)?.charAt(0) || 'V'
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                  {vendor.storeName || vendor.fullName}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 mt-0.5">
+                                <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                                  {code}
+                                </span>
+                                <span className="truncate">{vendor.email}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1">
+                            <Badge variant={getStatusBadge(vendor.status)} className="text-[10px]">
+                              {vendor.status?.toUpperCase()}
+                            </Badge>
+                            {vendor.status === 'inactive' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={CheckCircle}
+                                className="text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 !p-1"
+                                onClick={() => handleStatusChange(vendor.id, 'active')}
+                                title="Kích hoạt gian hàng"
+                              />
+                            )}
+                            {vendor.status === 'active' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={XCircle}
+                                className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 !p-1"
+                                onClick={() => handleStatusChange(vendor.id, 'inactive')}
+                                title="Đình chỉ / Tạm khóa"
+                              />
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <PaginationFooter
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            itemLabel="vendor"
+            onPageChange={setPage}
           />
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto">
-          {loading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-              <span className="ml-2 text-slate-500">Đang tải danh sách vendor...</span>
-            </div>
-          ) : vendors.length === 0 ? (
-            <div className="text-center py-20 text-slate-500 dark:text-slate-400">
-              Không tìm thấy cửa hàng đối tác nào phù hợp.
+        {/* SUB PANEL: Inline Vendor Detail */}
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)] flex flex-col overflow-hidden">
+          {!selectedVendor ? (
+            <div className="flex flex-col items-center justify-center py-24 text-slate-400 text-sm">
+              <Store className="w-10 h-10 mb-2 opacity-30" />
+              <span>Chọn một cửa hàng ở danh sách bên trái để xem chi tiết</span>
             </div>
           ) : (
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400">
-                  <th className="px-4 py-3 text-xs font-semibold uppercase">Mã cửa hàng</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase">Cửa hàng / Đối tác</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase">Email liên hệ</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase">Số điện thoại</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase">Trạng thái</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-200">
-                {vendors.map((vendor) => (
-                  <tr
-                    key={vendor.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                    onClick={() => handleOpenDetail(vendor)}
-                  >
-                    <td className="px-4 py-3.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => handleOpenDetail(vendor)}
-                        className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 transition-colors"
-                      >
-                        {vendor.vendorCode || vendor.storeCode || `VND-${vendor.id.slice(0, 8).toUpperCase()}`}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center">
-                        <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/50 flex items-center justify-center mr-3 font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
-                          {vendor.avatarUrl ? (
-                            <img src={vendor.avatarUrl} alt="" className="w-full h-full object-cover rounded-xl" />
-                          ) : (
-                            (vendor.storeName || vendor.fullName)?.charAt(0) || 'V'
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 hover:text-indigo-600 transition-colors">
-                            {vendor.storeName || vendor.fullName}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            {vendor.storeName && vendor.fullName !== vendor.storeName
-                              ? `Chủ: ${vendor.fullName}`
-                              : vendor.taxId
-                              ? `MST: ${vendor.taxId}`
-                              : 'Đối tác MIVA'}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-sm text-slate-600 dark:text-slate-400">{vendor.email}</td>
-                    <td className="px-4 py-3.5 text-sm text-slate-600 dark:text-slate-400">{vendor.phone || '—'}</td>
-                    <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
-                      <Badge variant={getStatusBadge(vendor.status)}>
-                        {vendor.status?.toUpperCase()}
+            <>
+              {/* Sticky Header */}
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950 flex items-center justify-center text-indigo-600 font-bold text-lg shrink-0">
+                    {selectedVendor.avatarUrl ? (
+                      <img src={selectedVendor.avatarUrl} alt="" className="w-full h-full object-cover rounded-xl" />
+                    ) : (
+                      <Store className="w-6 h-6" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="font-bold text-base text-slate-800 dark:text-slate-100 truncate">
+                        {selectedVendor.storeName || selectedVendor.fullName}
+                      </h2>
+                      <Badge variant={getStatusBadge(selectedVendor.status)}>
+                        {selectedVendor.status?.toUpperCase()}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={Eye}
-                          className="text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
-                          onClick={() => handleOpenDetail(vendor)}
-                          title="Xem chi tiết hồ sơ & kinh doanh"
-                        />
-                        {vendor.status === 'inactive' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={CheckCircle}
-                            className="text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
-                            onClick={() => handleStatusChange(vendor.id, 'active')}
-                            title="Kích hoạt gian hàng"
-                          />
-                        )}
-                        {vendor.status === 'active' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={XCircle}
-                            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                            onClick={() => handleStatusChange(vendor.id, 'inactive')}
-                            title="Đình chỉ / Tạm khóa"
-                          />
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {/* Pagination */}
-        <PaginationFooter
-          page={page}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          itemLabel="vendor"
-          onPageChange={setPage}
-        />
-      </div>
-
-      {/* Comprehensive Vendor Detail Modal */}
-      {detailModalOpen && selectedVendor && (
-        <Modal
-          isOpen={detailModalOpen}
-          onClose={() => setDetailModalOpen(false)}
-          title={`Chi tiết Hồ sơ Gian hàng: ${selectedVendor.storeName || selectedVendor.fullName}`}
-          maxWidth="max-w-5xl"
-        >
-          {loadingDetail ? (
-            <div className="flex flex-col items-center justify-center py-12 text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mb-2" />
-              <span>Đang tải thông tin chi tiết và số liệu kinh doanh...</span>
-            </div>
-          ) : (
-            <div className="space-y-6 text-sm">
-              {/* Header profile banner */}
-              <div className="flex items-center gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950 flex items-center justify-center text-indigo-600 font-bold text-xl shrink-0">
-                  {selectedVendor.avatarUrl ? (
-                    <img src={selectedVendor.avatarUrl} alt="" className="w-full h-full object-cover rounded-2xl" />
-                  ) : (
-                    <Store className="w-8 h-8" />
-                  )}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
-                      {selectedVendor.storeName || selectedVendor.fullName}
-                    </h3>
-                    <Badge variant={getStatusBadge(selectedVendor.status)}>
-                      {selectedVendor.status?.toUpperCase()}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
-                    <span className="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300">
-                      ID: {selectedVendor.id}
-                    </span>
-                    <span>MST: <strong className="text-slate-600 dark:text-slate-300">{selectedVendor.taxId || 'Chưa có'}</strong></span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Real Performance Metrics Strip (100% Real from dataset) */}
-              <div>
-                <div className="flex items-center justify-between mb-2.5">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                    Thống kê kinh doanh thực tế (Từ hệ thống)
-                  </h4>
-                  <span className="text-[11px] text-slate-400 italic">
-                    * Bấm vào từng mục để xem danh sách chi tiết trực tiếp bên dưới
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                    <div className="text-slate-400 text-xs flex items-center gap-1 mb-1">
-                      <DollarSign className="w-3.5 h-3.5 text-emerald-500" /> Tổng doanh số
                     </div>
-                    <div className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-                      {formatPrice(selectedVendor.totalRevenue)}
-                    </div>
-                  </div>
-
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      setActiveDetailTab(activeDetailTab === 'products' ? null : 'products');
-                      setDetailPage(1);
-                    }}
-                    className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
-                      activeDetailTab === 'products'
-                        ? 'bg-indigo-50/80 dark:bg-indigo-950/60 border-indigo-500 ring-2 ring-indigo-400 dark:ring-indigo-600 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-600'
-                    }`}
-                  >
-                    <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
-                      <span className="flex items-center gap-1">
-                        <Package className="w-3.5 h-3.5 text-indigo-500" /> Sản phẩm bán
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-0.5">
+                      <span className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-slate-600 dark:text-slate-300">
+                        {selectedVendor.vendorCode || selectedVendor.storeCode || `VND-${selectedVendor.id.slice(0, 8).toUpperCase()}`}
                       </span>
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                        activeDetailTab === 'products'
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}>
-                        {activeDetailTab === 'products' ? 'Đang xem' : 'Bấm xem'}
+                      <span>
+                        MST: <strong className="text-slate-600 dark:text-slate-300">{selectedVendor.taxId || 'Chưa có'}</strong>
                       </span>
                     </div>
-                    <div className="text-base font-bold text-slate-800 dark:text-slate-100">
-                      {selectedVendor.stats?.productCount ?? (selectedVendor.products?.length || 0)} <span className="text-xs font-normal text-slate-400">SP</span>
-                    </div>
-                  </div>
-
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      setActiveDetailTab(activeDetailTab === 'orders' ? null : 'orders');
-                      setDetailPage(1);
-                    }}
-                    className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
-                      activeDetailTab === 'orders'
-                        ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/60 border-[#2A5C4A] ring-2 ring-[#2A5C4A]/30 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-[#2A5C4A]/50'
-                    }`}
-                  >
-                    <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
-                      <span className="flex items-center gap-1">
-                        <ShoppingCart className="w-3.5 h-3.5 text-[#2A5C4A] dark:text-[#6BB392]" /> Đơn của shop
-                      </span>
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                        activeDetailTab === 'orders'
-                          ? 'bg-[#1A3A2C] text-white'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}>
-                        {activeDetailTab === 'orders' ? 'Đang xem' : 'Bấm xem'}
-                      </span>
-                    </div>
-                    <div className="text-base font-bold text-slate-800 dark:text-slate-100">
-                      {selectedVendor.stats?.orderCount ?? (selectedVendor.orders?.length || 0)} <span className="text-xs font-normal text-slate-400">đơn</span>
-                    </div>
-                  </div>
-
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      setActiveDetailTab(activeDetailTab === 'vouchers' ? null : 'vouchers');
-                      setDetailPage(1);
-                    }}
-                    className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
-                      activeDetailTab === 'vouchers'
-                        ? 'bg-amber-50/80 dark:bg-amber-950/60 border-amber-500 ring-2 ring-amber-400 dark:ring-amber-600 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-600'
-                    }`}
-                  >
-                    <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
-                      <span className="flex items-center gap-1">
-                        <Ticket className="w-3.5 h-3.5 text-amber-500" /> Khuyến mãi
-                      </span>
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                        activeDetailTab === 'vouchers'
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}>
-                        {activeDetailTab === 'vouchers' ? 'Đang xem' : 'Bấm xem'}
-                      </span>
-                    </div>
-                    <div className="text-base font-bold text-slate-800 dark:text-slate-100">
-                      {selectedVendor.stats?.voucherCount ?? (selectedVendor.vouchers?.length || 0)} <span className="text-xs font-normal text-slate-400">mã</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Dynamic Drilldown Detail Section (Products, Orders, Vouchers) */}
-              {(() => {
-                if (!activeDetailTab) return null;
-
-                const currentList =
-                  activeDetailTab === 'products'
-                    ? selectedVendor.products || []
-                    : activeDetailTab === 'orders'
-                    ? selectedVendor.orders || []
-                    : activeDetailTab === 'vouchers'
-                    ? selectedVendor.vouchers || []
-                    : [];
-
-                const ITEMS_PER_PAGE = 10;
-                const totalDetailItems = currentList.length;
-                const totalDetailPages = Math.ceil(totalDetailItems / ITEMS_PER_PAGE) || 1;
-                const paginatedDetailItems = currentList.slice(
-                  (detailPage - 1) * ITEMS_PER_PAGE,
-                  detailPage * ITEMS_PER_PAGE
-                );
-
-                return (
-                  <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3.5">
-                    {/* Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
-                      <div className="flex items-center gap-2">
-                        {activeDetailTab === 'products' && (
-                          <div className="p-1.5 rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400">
-                            <Package className="w-4 h-4" />
-                          </div>
-                        )}
-                        {activeDetailTab === 'orders' && (
-                          <div className="p-1.5 rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
-                            <ShoppingCart className="w-4 h-4" />
-                          </div>
-                        )}
-                        {activeDetailTab === 'vouchers' && (
-                          <div className="p-1.5 rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
-                            <Ticket className="w-4 h-4" />
-                          </div>
-                        )}
-                        <div>
-                          <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-                            {activeDetailTab === 'products' && `Danh sách Sản phẩm bán (${totalDetailItems})`}
-                            {activeDetailTab === 'orders' && `Danh sách Đơn của shop (${totalDetailItems})`}
-                            {activeDetailTab === 'vouchers' && `Danh sách Mã khuyến mãi (${totalDetailItems})`}
-                          </h4>
-                          <p className="text-[11px] text-slate-500">
-                            {activeDetailTab === 'products' && 'Hiển thị tất cả sản phẩm đang có của shop trên sàn'}
-                            {activeDetailTab === 'orders' && 'Danh sách các đơn hàng đã và đang phát sinh của gian hàng'}
-                            {activeDetailTab === 'vouchers' && 'Tất cả các voucher và mã giảm giá được shop tạo ra'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => setActiveDetailTab(null)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition-colors"
-                          title="Thu gọn danh sách"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Table View */}
-                    {activeDetailTab === 'products' && (
-                      currentList.length === 0 ? (
-                        <div className="py-8 text-center text-slate-400 text-xs">
-                          Gian hàng này chưa có sản phẩm nào được đăng tải.
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 uppercase font-semibold text-[11px] border-b border-slate-200 dark:border-slate-800">
-                              <tr>
-                                <th className="px-3 py-2.5">Sản phẩm</th>
-                                <th className="px-3 py-2.5">Danh mục</th>
-                                <th className="px-3 py-2.5">Giá niêm yết</th>
-                                <th className="px-3 py-2.5 text-center">Tồn kho</th>
-                                <th className="px-3 py-2.5 text-center">Phân loại</th>
-                                <th className="px-3 py-2.5">Ngày tạo</th>
-                                <th className="px-3 py-2.5 text-center">Trạng thái</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                              {paginatedDetailItems.map((prod) => {
-                                const badge = getProductStatusBadge(prod.status);
-                                const priceText = prod.minPrice === prod.maxPrice
-                                  ? formatPrice(prod.minPrice)
-                                  : `${formatPrice(prod.minPrice)} - ${formatPrice(prod.maxPrice)}`;
-                                return (
-                                  <tr key={prod.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                                    <td className="px-3 py-2.5">
-                                      <div className="flex items-center gap-2.5">
-                                        <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700">
-                                          {prod.thumbnail ? (
-                                            <img src={prod.thumbnail} alt="" className="w-full h-full object-cover" />
-                                          ) : (
-                                            <Package className="w-4 h-4 text-slate-400" />
-                                          )}
-                                        </div>
-                                        <div className="max-w-[200px]">
-                                          <div className="font-semibold text-slate-800 dark:text-slate-100 truncate" title={prod.name}>
-                                            {prod.name}
-                                          </div>
-                                          <div className="text-[10px] text-slate-400 font-mono">
-                                            #{prod.id?.slice(-8) || prod.id}
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </td>
-                                    <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
-                                      {prod.categoryName}
-                                    </td>
-                                    <td className="px-3 py-2.5 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                                      {priceText}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-center">
-                                      <span className={`font-semibold ${prod.totalStock <= 5 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>
-                                        {prod.totalStock}
-                                      </span>
-                                    </td>
-                                    <td className="px-3 py-2.5 text-center text-slate-500">
-                                      {prod.variantsCount || 1}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
-                                      {formatDate(prod.createdAt)}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-center">
-                                      <Badge variant={badge.variant}>{badge.label}</Badge>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      )
-                    )}
-
-                    {activeDetailTab === 'orders' && (
-                      currentList.length === 0 ? (
-                        <div className="py-8 text-center text-slate-400 text-xs">
-                          Gian hàng này chưa có đơn hàng nào phát sinh.
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 uppercase font-semibold text-[11px] border-b border-slate-200 dark:border-slate-800">
-                              <tr>
-                                <th className="px-3 py-2.5">Mã đơn hàng</th>
-                                <th className="px-3 py-2.5">Khách hàng</th>
-                                <th className="px-3 py-2.5">Sản phẩm đặt</th>
-                                <th className="px-3 py-2.5">PT Thanh toán</th>
-                                <th className="px-3 py-2.5 text-right">Tổng tiền</th>
-                                <th className="px-3 py-2.5">Ngày đặt</th>
-                                <th className="px-3 py-2.5 text-center">Trạng thái</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                              {paginatedDetailItems.map((ord) => {
-                                const badge = getOrderStatusBadge(ord.status);
-                                const firstItem = ord.items?.[0];
-                                const moreCount = ord.items?.length > 1 ? ord.items.length - 1 : 0;
-                                return (
-                                  <tr key={ord.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                                    <td className="px-3 py-2.5">
-                                      <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                                        {ord.orderCode || ord.id?.slice(-8)}
-                                      </div>
-                                    </td>
-                                    <td className="px-3 py-2.5">
-                                      <div className="font-semibold text-slate-800 dark:text-slate-100">
-                                        {ord.customerName}
-                                      </div>
-                                      {ord.customerPhone && (
-                                        <div className="text-[10px] text-slate-400 font-mono">
-                                          {ord.customerPhone}
-                                        </div>
-                                      )}
-                                    </td>
-                                    <td className="px-3 py-2.5">
-                                      <div className="max-w-[200px]">
-                                        {firstItem ? (
-                                          <div className="truncate text-slate-700 dark:text-slate-300" title={firstItem.productName}>
-                                            <span>{firstItem.productName}</span>
-                                            <span className="text-slate-400 ml-1">x{firstItem.quantity}</span>
-                                            {moreCount > 0 && (
-                                              <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 ml-1.5">
-                                                +{moreCount} món khác
-                                              </span>
-                                            )}
-                                          </div>
-                                        ) : (
-                                          <span className="text-slate-400">{ord.itemsCount || 0} sản phẩm</span>
-                                        )}
-                                      </div>
-                                    </td>
-                                    <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
-                                      <span className="uppercase text-[11px] font-medium bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                                        {ord.paymentMethod || 'COD'}
-                                      </span>
-                                    </td>
-                                    <td className="px-3 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                                      {formatPrice(ord.totalAmount)}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
-                                      {formatDate(ord.createdAt)}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-center">
-                                      <Badge variant={badge.variant}>{badge.label}</Badge>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      )
-                    )}
-
-                    {activeDetailTab === 'vouchers' && (
-                      currentList.length === 0 ? (
-                        <div className="py-8 text-center text-slate-400 text-xs">
-                          Gian hàng này chưa tạo mã khuyến mãi nào.
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 uppercase font-semibold text-[11px] border-b border-slate-200 dark:border-slate-800">
-                              <tr>
-                                <th className="px-3 py-2.5">Mã Voucher</th>
-                                <th className="px-3 py-2.5">Tên chương trình</th>
-                                <th className="px-3 py-2.5">Mức giảm</th>
-                                <th className="px-3 py-2.5">Đơn tối thiểu</th>
-                                <th className="px-3 py-2.5 text-center">Đã dùng / Giới hạn</th>
-                                <th className="px-3 py-2.5">Thời hạn</th>
-                                <th className="px-3 py-2.5 text-center">Trạng thái</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                              {paginatedDetailItems.map((v) => {
-                                const badge = getVoucherStatusBadge(v.status);
-                                const discountDesc =
-                                  v.discountType === 'percentage'
-                                    ? `${v.discountValue}%` + (v.maxDiscountAmount ? ` (Tối đa ${formatPrice(v.maxDiscountAmount)})` : '')
-                                    : formatPrice(v.discountValue);
-                                return (
-                                  <tr key={v.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                                    <td className="px-3 py-2.5">
-                                      <span className="font-mono font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800 text-[11px]">
-                                        {v.code}
-                                      </span>
-                                    </td>
-                                    <td className="px-3 py-2.5 font-medium text-slate-800 dark:text-slate-100">
-                                      {v.name || 'Khuyến mãi gian hàng'}
-                                    </td>
-                                    <td className="px-3 py-2.5 font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                                      {discountDesc}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                                      {v.minOrderAmount ? formatPrice(v.minOrderAmount) : '0 ₫'}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-center font-medium text-slate-700 dark:text-slate-300">
-                                      {v.usedQuantity || 0} / {v.quantity ?? '∞'}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
-                                      {formatDate(v.startDate)} - {formatDate(v.endDate)}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-center">
-                                      <Badge variant={badge.variant}>{badge.label}</Badge>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      )
-                    )}
-
-                    {/* Pagination: STRICTLY ONLY when items > 10 */}
-                    {totalDetailItems > 10 && (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-500">
-                        <div>
-                          Hiển thị <strong>{(detailPage - 1) * ITEMS_PER_PAGE + 1}</strong> - <strong>{Math.min(detailPage * ITEMS_PER_PAGE, totalDetailItems)}</strong> trong tổng số <strong>{totalDetailItems}</strong> mục
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            icon={ChevronLeft}
-                            disabled={detailPage <= 1}
-                            onClick={() => setDetailPage((p) => Math.max(1, p - 1))}
-                          >
-                            Trước
-                          </Button>
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            Trang {detailPage} / {totalDetailPages}
-                          </span>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            icon={ChevronRight}
-                            disabled={detailPage >= totalDetailPages}
-                            onClick={() => setDetailPage((p) => Math.min(totalDetailPages, p + 1))}
-                          >
-                            Sau
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* Subscription & Commission Card */}
-              <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-indigo-600" /> Gói kinh doanh & Phí sàn
-                  </span>
-                  <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300">
-                    {selectedVendor.subscriptionPlan === '2_years' ? 'Gói Tiêu chuẩn 2 Năm' : 'Gói Tiêu chuẩn 1 Năm'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Phí gói duy trì:</span>
-                    <strong className="text-slate-800 dark:text-slate-200">
-                      {formatPrice(selectedVendor.subscriptionFee || (selectedVendor.subscriptionPlan === '2_years' ? 2000000 : 1200000))}
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Chiết khấu sàn:</span>
-                    <strong className="text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
-                      <Percent className="w-3 h-3" />
-                      {selectedVendor.commissionRate || 8.0}% / đơn hoàn tất
-                    </strong>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Thời hạn kinh doanh:</span>
-                    <strong className="text-slate-800 dark:text-slate-200">
-                      {formatDate(selectedVendor.subscriptionExpiresAt)}
-                    </strong>
-                    {selectedVendor.daysRemaining !== null && (
-                      <span className={`block text-[10px] mt-0.5 ${selectedVendor.isExpired ? 'text-rose-500 font-bold' : 'text-slate-500'}`}>
-                        {selectedVendor.isExpired ? 'Đã quá hạn (Tạm khóa)' : `Còn ${selectedVendor.daysRemaining} ngày`}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Owner and Legal Information */}
-              <div>
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2.5">
-                  Thông tin Pháp lý & Liên hệ
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-1">
-                    <span className="text-slate-400 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> Người đại diện</span>
-                    <strong className="text-slate-800 dark:text-slate-200 text-sm block">{selectedVendor.fullName}</strong>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-1">
-                    <span className="text-slate-400 flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" /> Email đăng nhập</span>
-                    <strong className="text-slate-800 dark:text-slate-200 text-sm block">{selectedVendor.email}</strong>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-1">
-                    <span className="text-slate-400 flex items-center gap-1.5"><Phone className="w-3.5 h-3.5" /> Số điện thoại</span>
-                    <strong className="text-slate-800 dark:text-slate-200 text-sm block">{selectedVendor.phone || 'Chưa cập nhật'}</strong>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-1">
-                    <span className="text-slate-400 flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" /> Ngày gia nhập sàn</span>
-                    <strong className="text-slate-800 dark:text-slate-200 text-sm block">{formatDate(selectedVendor.createdAt)}</strong>
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl mt-3 text-xs">
-                  <span className="text-slate-400 flex items-center gap-1.5 mb-1"><MapPin className="w-3.5 h-3.5" /> Địa chỉ kinh doanh / kho lấy hàng</span>
-                  <div className="font-medium text-slate-700 dark:text-slate-300">{selectedVendor.address || 'Chưa cập nhật địa chỉ'}</div>
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
-                <div>
+                <div className="shrink-0">
                   {selectedVendor.status === 'active' ? (
                     <Button
                       variant="danger"
@@ -891,7 +392,7 @@ export default function VendorManagement() {
                       icon={XCircle}
                       onClick={() => handleStatusChange(selectedVendor.id, 'inactive')}
                     >
-                      Đình chỉ gian hàng
+                      Đình chỉ
                     </Button>
                   ) : (
                     <Button
@@ -900,19 +401,425 @@ export default function VendorManagement() {
                       icon={CheckCircle}
                       onClick={() => handleStatusChange(selectedVendor.id, 'active')}
                     >
-                      Kích hoạt gian hàng
+                      Kích hoạt
                     </Button>
                   )}
                 </div>
-
-                <Button variant="secondary" onClick={() => setDetailModalOpen(false)}>
-                  Đóng
-                </Button>
               </div>
-            </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-5 text-sm">
+                {loadingDetail ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-slate-400">
+                    <Loader2 className="w-7 h-7 animate-spin text-indigo-600 mb-2" />
+                    <span className="text-xs">Đang tải thông tin chi tiết và số liệu kinh doanh...</span>
+                  </div>
+                ) : (
+                  <>
+                    {/* Performance Metrics Strip */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                          Thống kê kinh doanh thực tế
+                        </h4>
+                        <span className="text-[11px] text-slate-400 italic">
+                          Bấm từng mục để xem danh sách bên dưới
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div className="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
+                          <div className="text-slate-400 text-xs flex items-center gap-1 mb-1">
+                            <DollarSign className="w-3.5 h-3.5 text-emerald-500" /> Doanh số
+                          </div>
+                          <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                            {formatPrice(selectedVendor.totalRevenue)}
+                          </div>
+                        </div>
+
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setActiveDetailTab(activeDetailTab === 'products' ? null : 'products');
+                            setDetailPage(1);
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                            activeDetailTab === 'products'
+                              ? 'bg-indigo-50/80 dark:bg-indigo-950/60 border-indigo-500 ring-2 ring-indigo-400/30 shadow-xs'
+                              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-indigo-300'
+                          }`}
+                        >
+                          <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
+                            <span className="flex items-center gap-1">
+                              <Package className="w-3.5 h-3.5 text-indigo-500" /> Sản phẩm
+                            </span>
+                          </div>
+                          <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                            {selectedVendor.stats?.productCount ?? (selectedVendor.products?.length || 0)}{' '}
+                            <span className="text-xs font-normal text-slate-400">SP</span>
+                          </div>
+                        </div>
+
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setActiveDetailTab(activeDetailTab === 'orders' ? null : 'orders');
+                            setDetailPage(1);
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                            activeDetailTab === 'orders'
+                              ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/60 border-[#2A5C4A] ring-2 ring-[#2A5C4A]/30 shadow-xs'
+                              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-[#2A5C4A]/50'
+                          }`}
+                        >
+                          <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
+                            <span className="flex items-center gap-1">
+                              <ShoppingCart className="w-3.5 h-3.5 text-[#2A5C4A] dark:text-[#6BB392]" /> Đơn hàng
+                            </span>
+                          </div>
+                          <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                            {selectedVendor.stats?.orderCount ?? (selectedVendor.orders?.length || 0)}{' '}
+                            <span className="text-xs font-normal text-slate-400">đơn</span>
+                          </div>
+                        </div>
+
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setActiveDetailTab(activeDetailTab === 'vouchers' ? null : 'vouchers');
+                            setDetailPage(1);
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                            activeDetailTab === 'vouchers'
+                              ? 'bg-amber-50/80 dark:bg-amber-950/60 border-amber-500 ring-2 ring-amber-400/30 shadow-xs'
+                              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-amber-300'
+                          }`}
+                        >
+                          <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
+                            <span className="flex items-center gap-1">
+                              <Ticket className="w-3.5 h-3.5 text-amber-500" /> Voucher
+                            </span>
+                          </div>
+                          <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                            {selectedVendor.stats?.voucherCount ?? (selectedVendor.vouchers?.length || 0)}{' '}
+                            <span className="text-xs font-normal text-slate-400">mã</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Dynamic Drilldown Section */}
+                    {(() => {
+                      if (!activeDetailTab) return null;
+
+                      const currentList =
+                        activeDetailTab === 'products'
+                          ? selectedVendor.products || []
+                          : activeDetailTab === 'orders'
+                            ? selectedVendor.orders || []
+                            : activeDetailTab === 'vouchers'
+                              ? selectedVendor.vouchers || []
+                              : [];
+
+                      const ITEMS_PER_PAGE = 8;
+                      const totalDetailItems = currentList.length;
+                      const totalDetailPages = Math.ceil(totalDetailItems / ITEMS_PER_PAGE) || 1;
+                      const paginatedDetailItems = currentList.slice(
+                        (detailPage - 1) * ITEMS_PER_PAGE,
+                        detailPage * ITEMS_PER_PAGE,
+                      );
+
+                      return (
+                        <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                            <h4 className="font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider">
+                              {activeDetailTab === 'products' && `Sản phẩm của shop (${totalDetailItems})`}
+                              {activeDetailTab === 'orders' && `Đơn hàng của shop (${totalDetailItems})`}
+                              {activeDetailTab === 'vouchers' && `Mã khuyến mãi của shop (${totalDetailItems})`}
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => setActiveDetailTab(null)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60"
+                              title="Thu gọn"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {activeDetailTab === 'products' &&
+                            (currentList.length === 0 ? (
+                              <div className="py-6 text-center text-slate-400 text-xs">
+                                Gian hàng này chưa có sản phẩm nào được đăng tải.
+                              </div>
+                            ) : (
+                              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
+                                <table className="w-full text-left text-xs">
+                                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 uppercase font-semibold text-[10px] border-b border-slate-200 dark:border-slate-800">
+                                    <tr>
+                                      <th className="px-3 py-2">Sản phẩm</th>
+                                      <th className="px-3 py-2">Loại sản phẩm</th>
+                                      <th className="px-3 py-2">Giá</th>
+                                      <th className="px-3 py-2 text-center">Kho</th>
+                                      <th className="px-3 py-2 text-center">Trạng thái</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                                    {paginatedDetailItems.map((prod) => {
+                                      const badge = getProductStatusBadge(prod.status);
+                                      const priceText =
+                                        prod.minPrice === prod.maxPrice
+                                          ? formatPrice(prod.minPrice)
+                                          : `${formatPrice(prod.minPrice)} - ${formatPrice(prod.maxPrice)}`;
+                                      return (
+                                        <tr key={prod.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                          <td className="px-3 py-2">
+                                            <div className="flex items-center gap-2">
+                                              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700">
+                                                {prod.thumbnail ? (
+                                                  <img src={prod.thumbnail} alt="" className="w-full h-full object-cover" />
+                                                ) : (
+                                                  <Package className="w-3.5 h-3.5 text-slate-400" />
+                                                )}
+                                              </div>
+                                              <span className="font-semibold text-slate-800 dark:text-slate-100 truncate max-w-[180px]" title={prod.name}>
+                                                {prod.name}
+                                              </span>
+                                            </div>
+                                          </td>
+                                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{prod.categoryName}</td>
+                                          <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">{priceText}</td>
+                                          <td className="px-3 py-2 text-center font-semibold">{prod.totalStock}</td>
+                                          <td className="px-3 py-2 text-center">
+                                            <Badge variant={badge.variant}>{badge.label}</Badge>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ))}
+
+                          {activeDetailTab === 'orders' &&
+                            (currentList.length === 0 ? (
+                              <div className="py-6 text-center text-slate-400 text-xs">
+                                Gian hàng này chưa có đơn hàng nào phát sinh.
+                              </div>
+                            ) : (
+                              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
+                                <table className="w-full text-left text-xs">
+                                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 uppercase font-semibold text-[10px] border-b border-slate-200 dark:border-slate-800">
+                                    <tr>
+                                      <th className="px-3 py-2">Mã đơn</th>
+                                      <th className="px-3 py-2">Khách hàng</th>
+                                      <th className="px-3 py-2 text-right">Tổng tiền</th>
+                                      <th className="px-3 py-2">Ngày đặt</th>
+                                      <th className="px-3 py-2 text-center">Trạng thái</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                                    {paginatedDetailItems.map((ord) => {
+                                      const badge = getOrderStatusBadge(ord.status);
+                                      return (
+                                        <tr key={ord.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                          <td className="px-3 py-2 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                            {ord.orderCode || ord.id?.slice(-8)}
+                                          </td>
+                                          <td className="px-3 py-2">
+                                            <div className="font-semibold text-slate-800 dark:text-slate-100">{ord.customerName}</div>
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-bold text-emerald-600 whitespace-nowrap">
+                                            {formatPrice(ord.totalAmount)}
+                                          </td>
+                                          <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{formatDate(ord.createdAt)}</td>
+                                          <td className="px-3 py-2 text-center">
+                                            <Badge variant={badge.variant}>{badge.label}</Badge>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ))}
+
+                          {activeDetailTab === 'vouchers' &&
+                            (currentList.length === 0 ? (
+                              <div className="py-6 text-center text-slate-400 text-xs">
+                                Gian hàng này chưa tạo mã khuyến mãi nào.
+                              </div>
+                            ) : (
+                              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
+                                <table className="w-full text-left text-xs">
+                                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 uppercase font-semibold text-[10px] border-b border-slate-200 dark:border-slate-800">
+                                    <tr>
+                                      <th className="px-3 py-2">Mã Voucher</th>
+                                      <th className="px-3 py-2">Mức giảm</th>
+                                      <th className="px-3 py-2 text-center">Lượt dùng</th>
+                                      <th className="px-3 py-2">HSD</th>
+                                      <th className="px-3 py-2 text-center">Trạng thái</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                                    {paginatedDetailItems.map((v) => {
+                                      const badge = getVoucherStatusBadge(v.status);
+                                      const discountDesc =
+                                        v.discountType === 'percentage'
+                                          ? `${v.discountValue}%`
+                                          : formatPrice(v.discountValue);
+                                      return (
+                                        <tr key={v.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                          <td className="px-3 py-2">
+                                            <span className="font-mono font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800 text-[11px]">
+                                              {v.code}
+                                            </span>
+                                          </td>
+                                          <td className="px-3 py-2 font-bold text-amber-600 whitespace-nowrap">{discountDesc}</td>
+                                          <td className="px-3 py-2 text-center">
+                                            {v.usedQuantity || 0} / {v.quantity ?? '∞'}
+                                          </td>
+                                          <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{formatDate(v.endDate)}</td>
+                                          <td className="px-3 py-2 text-center">
+                                            <Badge variant={badge.variant}>{badge.label}</Badge>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ))}
+
+                          {totalDetailItems > ITEMS_PER_PAGE && (
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700 text-xs text-slate-500">
+                              <span>
+                                Trang <strong>{detailPage}</strong> / {totalDetailPages} ({totalDetailItems} mục)
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  icon={ChevronLeft}
+                                  disabled={detailPage <= 1}
+                                  onClick={() => setDetailPage((p) => Math.max(1, p - 1))}
+                                >
+                                  Trước
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  icon={ChevronRight}
+                                  disabled={detailPage >= totalDetailPages}
+                                  onClick={() => setDetailPage((p) => Math.min(totalDetailPages, p + 1))}
+                                >
+                                  Sau
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Subscription & Commission Card */}
+                    <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-indigo-600" /> Gói kinh doanh &amp; Phí sàn
+                        </span>
+                        <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300">
+                          {selectedVendor.subscriptionPlan === '2_years' ? 'Gói 2 Năm' : 'Gói 1 Năm'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-3 text-xs">
+                        <div>
+                          <span className="text-slate-400 block mb-0.5">Phí duy trì:</span>
+                          <strong className="text-slate-800 dark:text-slate-200">
+                            {formatPrice(
+                              selectedVendor.subscriptionFee ||
+                                (selectedVendor.subscriptionPlan === '2_years' ? 2000000 : 1200000),
+                            )}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block mb-0.5">Chiết khấu sàn:</span>
+                          <strong className="text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-0.5">
+                            <Percent className="w-3 h-3" />
+                            {selectedVendor.commissionRate || 8.0}%
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block mb-0.5">Hạn kinh doanh:</span>
+                          <strong className="text-slate-800 dark:text-slate-200">
+                            {formatDate(selectedVendor.subscriptionExpiresAt)}
+                          </strong>
+                          {selectedVendor.daysRemaining !== null && selectedVendor.daysRemaining !== undefined && (
+                            <span
+                              className={`block text-[10px] mt-0.5 ${
+                                selectedVendor.isExpired ? 'text-rose-500 font-bold' : 'text-slate-500'
+                              }`}
+                            >
+                              {selectedVendor.isExpired ? 'Đã quá hạn' : `Còn ${selectedVendor.daysRemaining} ngày`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Legal & Contact Info */}
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                        Thông tin Pháp lý &amp; Liên hệ
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-0.5">
+                          <span className="text-slate-400 flex items-center gap-1.5">
+                            <Building2 className="w-3.5 h-3.5" /> Người đại diện
+                          </span>
+                          <strong className="text-slate-800 dark:text-slate-200 block">{selectedVendor.fullName}</strong>
+                        </div>
+                        <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-0.5">
+                          <span className="text-slate-400 flex items-center gap-1.5">
+                            <Mail className="w-3.5 h-3.5" /> Email đăng nhập
+                          </span>
+                          <strong className="text-slate-800 dark:text-slate-200 block truncate">{selectedVendor.email}</strong>
+                        </div>
+                        <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-0.5">
+                          <span className="text-slate-400 flex items-center gap-1.5">
+                            <Phone className="w-3.5 h-3.5" /> Số điện thoại
+                          </span>
+                          <strong className="text-slate-800 dark:text-slate-200 block">
+                            {selectedVendor.phone || 'Chưa cập nhật'}
+                          </strong>
+                        </div>
+                        <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl space-y-0.5">
+                          <span className="text-slate-400 flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5" /> Ngày gia nhập sàn
+                          </span>
+                          <strong className="text-slate-800 dark:text-slate-200 block">
+                            {formatDate(selectedVendor.createdAt)}
+                          </strong>
+                        </div>
+                      </div>
+                      <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl mt-2.5 text-xs">
+                        <span className="text-slate-400 flex items-center gap-1.5 mb-0.5">
+                          <MapPin className="w-3.5 h-3.5" /> Địa chỉ kinh doanh / kho lấy hàng
+                        </span>
+                        <div className="font-medium text-slate-700 dark:text-slate-300">
+                          {selectedVendor.address || 'Chưa cập nhật địa chỉ'}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
           )}
-        </Modal>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

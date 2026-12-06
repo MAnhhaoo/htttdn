@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Trash2, Loader2, Search, Package, ReceiptText } from 'lucide-react';
+import { Plus, Trash2, Loader2, Search, Package, ReceiptText, Check, Tags } from 'lucide-react';
 import { Modal, Button, Input, Select } from '../../components/ui';
-import { productsApi } from '../../api';
+import { categoriesApi, productsApi } from '../../api';
 import { formatCurrency } from '../../utils/formatHelpers';
 
 function toDateInput(value) {
@@ -48,6 +48,7 @@ function buildCampaignForm(campaignToEdit) {
     productDiscounts: (campaignToEdit.productDiscounts || []).map((pd) => ({
       productId: pd.productId,
       productName: pd.productName || 'Sản phẩm',
+      categoryName: pd.categoryName || '',
       originalPrice: pd.originalPrice || 0,
       discountType: pd.discountType || 'percentage',
       discountValue: pd.discountValue ?? 10,
@@ -69,9 +70,11 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
   const resetKey = isOpen ? (campaignToEdit?.id ?? 'new') : 'closed';
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
   const [form, setForm] = useState(() => buildCampaignForm(campaignToEdit));
-  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState([]);
+  const [productsByCategory, setProductsByCategory] = useState({});
   const [productSearch, setProductSearch] = useState('');
-  const [productsLoadedForKey, setProductsLoadedForKey] = useState('');
+  const [categoriesLoadedForKey, setCategoriesLoadedForKey] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -80,42 +83,127 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
     if (isOpen) {
       setError('');
       setProductSearch('');
+      setSelectedCategoryIds([]);
       setForm(buildCampaignForm(campaignToEdit));
     }
   }
 
-  const loadingProducts = isOpen && productsLoadedForKey !== resetKey;
+  const loadingCategories = isOpen && categoriesLoadedForKey !== resetKey;
+  const loadingCategoryProducts =
+    isOpen && selectedCategoryIds.some((catId) => productsByCategory[catId] === undefined);
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    productsApi
-      .getProducts({ page: 1, itemPerPage: 100 })
+    categoriesApi
+      .getCategories({ page: 1, itemPerPage: 100 })
       .then((res) => {
         if (!active) return;
         const raw = res?.data ?? res;
-        setProducts(Array.isArray(raw) ? raw : raw?.list || []);
+        const list = (Array.isArray(raw) ? raw : raw?.list || []).filter((c) => !c.deletedAt);
+        setCategories(list);
+
+        // Nếu đang chỉnh sửa chiến dịch đã có sản phẩm KM, tự động chọn sẵn các loại sản phẩm tương ứng
+        if (campaignToEdit?.productDiscounts?.length) {
+          const existingCatNames = new Set(
+            campaignToEdit.productDiscounts.map((pd) => pd.categoryName).filter(Boolean),
+          );
+          const preselected = list
+            .filter((c) => existingCatNames.has(c.name))
+            .map((c) => c.id);
+          if (preselected.length > 0) {
+            setSelectedCategoryIds(preselected);
+          }
+        }
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setProductsLoadedForKey(resetKey);
+        if (active) setCategoriesLoadedForKey(resetKey);
       });
     return () => {
       active = false;
     };
-  }, [isOpen, resetKey]);
+  }, [isOpen, resetKey, campaignToEdit]);
+
+  // Tải danh sách sản phẩm thuộc các loại sản phẩm đã chọn (có cache theo categoryId)
+  useEffect(() => {
+    if (!isOpen || selectedCategoryIds.length === 0) return;
+    const missingIds = selectedCategoryIds.filter((catId) => !productsByCategory[catId]);
+    if (missingIds.length === 0) return;
+
+    let active = true;
+    Promise.all(
+      missingIds.map(async (catId) => {
+        try {
+          const res = await productsApi.getProducts({ category: catId, page: 1, itemPerPage: 100 });
+          const raw = res?.data ?? res;
+          const list = Array.isArray(raw) ? raw : raw?.list || raw?.data?.list || [];
+          return [catId, list];
+        } catch {
+          return [catId, []];
+        }
+      }),
+    ).then((entries) => {
+      if (!active) return;
+      setProductsByCategory((prev) => {
+        const next = { ...prev };
+        for (const [catId, list] of entries) {
+          next[catId] = list;
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, selectedCategoryIds, productsByCategory]);
+
+  const categoryNameById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories],
+  );
 
   const selectedProductIds = useMemo(
     () => new Set(form.productDiscounts.map((pd) => pd.productId)),
     [form.productDiscounts],
   );
 
+  const productsInSelectedCategories = useMemo(() => {
+    const merged = [];
+    const seen = new Set();
+    for (const catId of selectedCategoryIds) {
+      const items = productsByCategory[catId] || [];
+      for (const p of items) {
+        if (!seen.has(p.id)) {
+          seen.add(p.id);
+          merged.push({
+            ...p,
+            _categoryName: p.category?.name || categoryNameById.get(catId) || '',
+          });
+        }
+      }
+    }
+    return merged;
+  }, [selectedCategoryIds, productsByCategory, categoryNameById]);
+
   const availableProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
-    return products
+    return productsInSelectedCategories
       .filter((p) => !selectedProductIds.has(p.id))
-      .filter((p) => !q || (p.name || '').toLowerCase().includes(q));
-  }, [products, selectedProductIds, productSearch]);
+      .filter(
+        (p) =>
+          !q ||
+          (p.name || '').toLowerCase().includes(q) ||
+          (p._categoryName || '').toLowerCase().includes(q),
+      );
+  }, [productsInSelectedCategories, selectedProductIds, productSearch]);
+
+  const toggleCategory = (catId) => {
+    setSelectedCategoryIds((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId],
+    );
+  };
 
   const handleAddProduct = (prod) => {
     setForm((prev) => ({
@@ -125,11 +213,31 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
         {
           productId: prod.id,
           productName: prod.name,
+          categoryName: prod._categoryName || prod.category?.name || '',
           originalPrice: Number(prod.minPrice || 0),
           discountType: 'percentage',
           discountValue: 15,
           maxDiscountAmount: '',
         },
+      ],
+    }));
+  };
+
+  const handleAddAllFromSelectedCategories = () => {
+    if (availableProducts.length === 0) return;
+    setForm((prev) => ({
+      ...prev,
+      productDiscounts: [
+        ...prev.productDiscounts,
+        ...availableProducts.map((prod) => ({
+          productId: prod.id,
+          productName: prod.name,
+          categoryName: prod._categoryName || prod.category?.name || '',
+          originalPrice: Number(prod.minPrice || 0),
+          discountType: 'percentage',
+          discountValue: 15,
+          maxDiscountAmount: '',
+        })),
       ],
     }));
   };
@@ -176,10 +284,7 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
           productId: pd.productId,
           discountType: pd.discountType,
           discountValue: Number(pd.discountValue),
-          maxDiscountAmount:
-            pd.maxDiscountAmount !== '' && pd.maxDiscountAmount !== null
-              ? Number(pd.maxDiscountAmount)
-              : null,
+          maxDiscountAmount: null,
         })),
         invoiceTiers: form.invoiceTiers.map((t) => ({
           tierName: t.tierName.trim(),
@@ -296,49 +401,117 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
           </div>
         </div>
 
-        {/* Tier 1: KM SP */}
+        {/* Khuyến mãi theo Loại sản phẩm & Sản phẩm */}
         <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                <Package className="w-4 h-4 text-emerald-600" />
-                Tầng 1: Khuyến mãi theo từng Sản phẩm ({form.productDiscounts.length} SP)
-              </h3>
-              <p className="text-xs text-slate-500">
-                Chỉ những sản phẩm được thêm vào danh sách bên dưới mới được giảm giá trong đợt này; các sản phẩm khác giữ nguyên giá gốc.
-              </p>
-            </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+              <Package className="w-4 h-4 text-emerald-600" />
+              Khuyến mãi theo Loại sản phẩm ({form.productDiscounts.length} SP)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Chọn các loại sản phẩm muốn áp dụng giảm giá, sau đó chọn từng sản phẩm cụ thể thuộc các loại sản phẩm đã chọn.
+            </p>
           </div>
 
-          {/* Product Picker */}
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2">
-            <div className="flex items-center bg-white dark:bg-slate-900 rounded-md px-2.5 py-1.5 border border-slate-200 dark:border-slate-700">
-              <Search className="w-4 h-4 text-slate-400 mr-2" />
-              <input
-                type="text"
-                placeholder="Tìm sản phẩm để thêm vào chương trình KM..."
-                value={productSearch}
-                onChange={(e) => setProductSearch(e.target.value)}
-                className="bg-transparent border-none outline-none text-xs w-full dark:text-slate-100"
-              />
+          {/* Bước 1: Chọn Loại sản phẩm */}
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <Tags className="w-3.5 h-3.5 text-emerald-600" />
+                Chọn loại sản phẩm ({selectedCategoryIds.length} loại đã chọn)
+              </span>
+              {selectedCategoryIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryIds([])}
+                  className="text-[11px] font-medium text-slate-500 hover:text-rose-600 transition-colors"
+                >
+                  Bỏ chọn tất cả loại
+                </button>
+              )}
             </div>
-            {loadingProducts ? (
-              <p className="text-xs text-slate-400">Đang tải danh sách sản phẩm...</p>
+
+            {loadingCategories ? (
+              <p className="text-xs text-slate-400">Đang tải danh sách loại sản phẩm...</p>
+            ) : categories.length === 0 ? (
+              <p className="text-xs text-slate-400">Chưa có loại sản phẩm nào trong hệ thống.</p>
             ) : (
-              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                {availableProducts.slice(0, 20).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleAddProduct(p)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 transition-colors"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span className="truncate max-w-[200px]">{p.name}</span>
-                  </button>
-                ))}
-                {availableProducts.length === 0 && (
-                  <span className="text-xs text-slate-400">Không còn sản phẩm phù hợp để thêm.</span>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {categories.map((cat) => {
+                  const active = selectedCategoryIds.includes(cat.id);
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => toggleCategory(cat.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                        active
+                          ? 'bg-[#1A3A2C] text-white border-[#1A3A2C] dark:bg-emerald-700 dark:border-emerald-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700'
+                      }`}
+                    >
+                      {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                      <span>{cat.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Bước 2: Hiện tùy chọn chọn từng sản phẩm thuộc các loại sản phẩm đã chọn */}
+            {selectedCategoryIds.length > 0 && (
+              <div className="pt-2.5 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center bg-white dark:bg-slate-900 rounded-md px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 flex-1 min-w-[220px]">
+                    <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+                    <input
+                      type="text"
+                      placeholder="Tìm sản phẩm trong các loại sản phẩm đã chọn..."
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      className="bg-transparent border-none outline-none text-xs w-full dark:text-slate-100"
+                    />
+                  </div>
+                  {availableProducts.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      icon={Plus}
+                      onClick={handleAddAllFromSelectedCategories}
+                    >
+                      Chọn tất cả ({availableProducts.length} SP)
+                    </Button>
+                  )}
+                </div>
+
+                {loadingCategoryProducts ? (
+                  <p className="text-xs text-slate-400 flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Đang tải sản phẩm thuộc loại sản phẩm đã chọn...
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                    {availableProducts.slice(0, 40).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleAddProduct(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 transition-colors"
+                      >
+                        <Plus className="w-3 h-3 shrink-0" />
+                        <span className="truncate max-w-[180px]">{p.name}</span>
+                        {p._categoryName && (
+                          <span className="text-[10px] text-slate-400">({p._categoryName})</span>
+                        )}
+                      </button>
+                    ))}
+                    {availableProducts.length === 0 && (
+                      <span className="text-xs text-slate-400">
+                        Không còn sản phẩm phù hợp để thêm trong các loại sản phẩm đã chọn.
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -349,16 +522,18 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
               {form.productDiscounts.map((pd, idx) => (
                 <div
                   key={pd.productId}
-                  className="grid grid-cols-12 gap-2 items-center p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs"
+                  className="grid grid-cols-12 gap-2 items-end p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs"
                 >
-                  <div className="col-span-4 truncate font-medium text-slate-800 dark:text-slate-100">
-                    <div>{pd.productName}</div>
-                    {pd.originalPrice > 0 && (
-                      <div className="text-[11px] text-slate-400">Giá gốc: {formatCurrency(pd.originalPrice)}</div>
-                    )}
+                  <div className="col-span-5 truncate font-medium text-slate-800 dark:text-slate-100 self-center">
+                    <div className="truncate">{pd.productName}</div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {pd.categoryName ? `${pd.categoryName} • ` : ''}
+                      {pd.originalPrice > 0 ? `Giá gốc: ${formatCurrency(pd.originalPrice)}` : ''}
+                    </div>
                   </div>
                   <div className="col-span-3">
                     <Select
+                      label="Kiểu giảm"
                       value={pd.discountType}
                       options={[
                         { value: 'percentage', label: 'Giảm %' },
@@ -371,8 +546,9 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                       }}
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-3">
                     <Input
+                      label="Mức tối đa"
                       type="number"
                       min="1"
                       max={pd.discountType === 'percentage' ? 100 : 999999999}
@@ -384,20 +560,7 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                       }}
                     />
                   </div>
-                  <div className="col-span-2">
-                    <Input
-                      type="number"
-                      min="0"
-                      placeholder="Trần giảm"
-                      value={pd.maxDiscountAmount}
-                      onChange={(e) => {
-                        const next = [...form.productDiscounts];
-                        next[idx] = { ...pd, maxDiscountAmount: e.target.value };
-                        setForm({ ...form, productDiscounts: next });
-                      }}
-                    />
-                  </div>
-                  <div className="col-span-1 text-right">
+                  <div className="col-span-1 text-right pb-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -417,16 +580,16 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
           )}
         </div>
 
-        {/* Tier 2: Invoice Tiers */}
+        {/* Khuyến mãi theo Mức tiền Hóa đơn */}
         <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                 <ReceiptText className="w-4 h-4 text-amber-600" />
-                Tầng 2: Mức loại &amp; Mức tiền Hóa đơn ({form.invoiceTiers.length} bậc)
+                Khuyến mãi theo Mức tiền Hóa đơn ({form.invoiceTiers.length} bậc)
               </h3>
               <p className="text-xs text-slate-500">
-                Tự động giảm theo tổng tiền hóa đơn sau KM SP (chọn bậc cao nhất đạt điều kiện).
+                Tự động giảm theo tổng tiền hóa đơn sau khuyến mãi sản phẩm (chọn bậc cao nhất đạt điều kiện).
               </p>
             </div>
             <Button type="button" size="sm" variant="outline" icon={Plus} onClick={handleAddInvoiceTier}>

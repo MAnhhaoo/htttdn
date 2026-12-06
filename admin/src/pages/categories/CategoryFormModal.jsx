@@ -17,7 +17,7 @@ export default function CategoryFormModal({ isOpen, onClose, categoryToEdit, onS
   const handleSubmit = async () => {
     const name = formData.name.trim();
     if (!name) {
-      toast.warning('Tên danh mục là bắt buộc');
+      toast.warning('Tên loại sản phẩm là bắt buộc');
       return;
     }
     setSaving(true);
@@ -34,7 +34,7 @@ export default function CategoryFormModal({ isOpen, onClose, categoryToEdit, onS
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={categoryToEdit ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}
+      title={categoryToEdit ? 'Chỉnh sửa loại sản phẩm' : 'Thêm loại sản phẩm mới'}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>Hủy</Button>
@@ -43,14 +43,14 @@ export default function CategoryFormModal({ isOpen, onClose, categoryToEdit, onS
               <span className="flex items-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin" /> Đang lưu...
               </span>
-            ) : 'Lưu danh mục'}
+            ) : 'Lưu loại sản phẩm'}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <Input
-          label="Tên danh mục *"
+          label="Tên loại sản phẩm *"
           placeholder="VD: Sneakers"
           value={formData.name}
           maxLength={255}

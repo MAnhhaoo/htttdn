@@ -187,13 +187,13 @@ export default function Header() {
             </Link>
             <div className="w-1 h-1 rounded-full bg-light-border dark:bg-dark-border" />
 
-            {/* Danh mục Dropdown */}
+            {/* Loại sản phẩm Dropdown */}
             <div className="relative group">
               <button
                 type="button"
                 className="hover:text-primary transition-colors whitespace-nowrap uppercase flex items-center gap-1"
               >
-                Danh mục
+                Loại sản phẩm
                 <ChevronDown className="w-4 h-4 transition-transform group-hover:rotate-180" />
               </button>
               <div className="absolute top-full left-1/2 -translate-x-1/2 pt-4 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 z-50 w-56">
@@ -209,7 +209,7 @@ export default function Header() {
                   ))}
                   {(!categories || categories.length === 0) && (
                     <div className="px-5 py-3 text-xs text-light-muted text-center uppercase font-bold">
-                      Không có danh mục
+                      Không có loại sản phẩm
                     </div>
                   )}
                 </div>
@@ -334,7 +334,7 @@ export default function Header() {
               {/* Mobile Categories */}
               <div className="p-4">
                 <h4 className="text-xs font-bold uppercase tracking-widest text-light-muted dark:text-dark-muted mb-2 px-2">
-                  Danh mục
+                  Loại sản phẩm
                 </h4>
                 <div className="space-y-1">
                   <Link

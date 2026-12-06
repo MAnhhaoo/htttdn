@@ -1,6 +1,15 @@
 import { formatShortOrderCode, formatVendorCode } from '@shared/utils/formatHelpers';
+import {
+  groupOrdersByCheckoutBatch,
+  computeBatchOrderFinancials,
+} from '@shared/utils/orderBatchHelpers';
 
-export { formatShortOrderCode, formatVendorCode };
+export {
+  formatShortOrderCode,
+  formatVendorCode,
+  groupOrdersByCheckoutBatch,
+  computeBatchOrderFinancials,
+};
 
 // Map real backend order to employee UI representation
 export const formatOrder = (item) => {
@@ -125,6 +134,7 @@ export const formatOrder = (item) => {
 
   return {
     id: item.id,
+    batchCode: item.batchCode || null,
     orderCode: item.orderCode || item.id,
     shortOrderCode: formatShortOrderCode(item.orderCode || item.id),
     clientId: item.clientId,

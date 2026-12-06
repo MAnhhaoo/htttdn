@@ -52,7 +52,18 @@ async function main() {
     console.log('PASS: parallel buyers cannot oversell; duplicate checkout from one cart creates one order');
   } finally {
     for (const context of contexts) await context.dispose();
-    if (clients.length) await prisma.order.deleteMany({ where: { clientId: { in: clients.map(value => value.id) }, notes: marker } });
+    if (clients.length) {
+      const clientIds = clients.map(value => value.id);
+      const testOrders = await prisma.order.findMany({
+        where: { clientId: { in: clientIds }, notes: marker },
+        select: { id: true },
+      });
+      if (testOrders.length) {
+        const orderIds = testOrders.map(o => o.id);
+        await prisma.surveyResponse.deleteMany({ where: { orderId: { in: orderIds } } });
+        await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
+      }
+    }
     if (product) await prisma.product.deleteMany({ where: { id: product.id, name: marker } });
     if (clients.length) await prisma.client.deleteMany({ where: { id: { in: clients.map(value => value.id) }, fullName: marker } });
     if (category) await prisma.category.deleteMany({ where: { id: category.id, products: { none: {} } } });

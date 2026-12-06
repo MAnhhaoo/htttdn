@@ -55,7 +55,7 @@ export default function About() {
           <FeatureCard
             icon={Layers}
             title="Đa dạng sản phẩm"
-            description="MIVA quy tụ nhiều danh mục sản phẩm phong phú từ nhiều nhà bán hàng khác nhau. Từ thời trang, làm đẹp đến đồ gia dụng và chăm sóc sức khỏe — tất cả đều có trên một nền tảng."
+            description="MIVA quy tụ nhiều loại sản phẩm phong phú từ nhiều nhà bán hàng khác nhau. Từ thời trang, làm đẹp đến đồ gia dụng và chăm sóc sức khỏe — tất cả đều có trên một nền tảng."
           />
           <FeatureCard
             icon={Users}

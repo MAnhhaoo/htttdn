@@ -105,7 +105,7 @@ export default function Vouchers() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="w-full space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -126,10 +126,10 @@ export default function Vouchers() {
         </Link>
       </div>
 
-      {/* Main-Sub Layout: 2/3 Main List + 1/3 Sub Detail */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* MAIN PANEL (2/3): Voucher List */}
-        <div className="lg:col-span-2 card-surface rounded-2xl p-4 sm:p-5 space-y-4">
+      {/* Main-Sub Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* MAIN PANEL: Voucher List */}
+        <div className="lg:col-span-8 card-surface rounded-2xl p-5 sm:p-6 space-y-4">
           {/* Search & Tabs */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-light-border dark:border-dark-border">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -277,8 +277,8 @@ export default function Vouchers() {
           )}
         </div>
 
-        {/* SUB PANEL (1/3): Voucher Detail */}
-        <div className="lg:col-span-1 card-surface rounded-2xl p-5 lg:sticky lg:top-24 min-h-[260px] flex flex-col">
+        {/* SUB PANEL: Voucher Detail */}
+        <div className="lg:col-span-4 card-surface rounded-2xl p-5 sm:p-6 lg:sticky lg:top-24 min-h-[280px] flex flex-col">
           <VoucherDetailPanel
             voucher={selectedVoucher}
             isCollected={selectedVoucher ? collectedIds.includes(selectedVoucher.id) : false}

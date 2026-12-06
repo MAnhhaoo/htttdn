@@ -26,8 +26,8 @@
   --color-dark-muted: #94A89E;
 
   /* ── Typography ── */
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Inter', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Be Vietnam Pro', 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 /* Enable class-based dark mode */
@@ -42,7 +42,7 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    @apply font-serif tracking-tight;
+    @apply font-sans tracking-tight;
   }
 
   /* Custom scrollbar */

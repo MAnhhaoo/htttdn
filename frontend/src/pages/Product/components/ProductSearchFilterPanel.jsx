@@ -35,7 +35,7 @@ export default function ProductSearchFilterPanel({
       {/* Section: Categories */}
       <div>
         <h4 className="text-xs font-bold uppercase tracking-widest text-light-muted dark:text-dark-muted mb-3 font-sans">
-          Danh mục
+          Loại sản phẩm
         </h4>
         <div className="space-y-1">
           <label className="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer hover:bg-light-surface dark:hover:bg-dark-surface transition-colors">
@@ -51,7 +51,7 @@ export default function ProductSearchFilterPanel({
                 !category ? 'font-semibold text-primary' : 'text-light-text dark:text-dark-text'
               }`}
             >
-              Tất cả danh mục
+              Tất cả loại sản phẩm
             </span>
           </label>
           {isLoadingCategories ? (

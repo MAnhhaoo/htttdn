@@ -10,7 +10,6 @@ import {
   categorizeEmployeesByDepartment,
 } from '../../utils/orderHelpers';
 import { ordersApi, employeesApi, shippingApi } from '../../api';
-import OrderMergedBatchSelector from './components/OrderMergedBatchSelector';
 import OrderItemsAndTotals from './components/OrderItemsAndTotals';
 import OrderFulfillmentControls from './components/OrderFulfillmentControls';
 import OrderDetailSummary from './components/OrderDetailSummary';
@@ -34,12 +33,14 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
   const [isCancelPromptOpen, setIsCancelPromptOpen] = useState(false);
   const [cancelReasonText, setCancelReasonText] = useState('');
   const [selectedSubIndex, setSelectedSubIndex] = useState(0);
+  const [selectedRowKey, setSelectedRowKey] = useState('0-0');
 
   const resetKey = `${rawOrder?.id || ''}|${isOpen}`;
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
   if (resetKey !== prevResetKey) {
     setPrevResetKey(resetKey);
     setSelectedSubIndex(0);
+    setSelectedRowKey('0-0');
     setIsCancelPromptOpen(false);
   }
 
@@ -53,25 +54,46 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
   const fullOrderCode = order.orderCode || order.id;
   const shortOrderCode = formatShortOrderCode(fullOrderCode);
 
-  const orderItems = (order.details || []).map((od) => {
-    const prodVendor = od.productVariant?.productColor?.product?.vendor;
-    const prodVendorId = prodVendor?.id || od.productVariant?.productColor?.product?.vendorId;
-    const matchedVendor =
-      orderVendors.find((v) => v.id === prodVendorId) || orderVendors[0] || null;
-    return {
-      ...od,
-      productName: od.productName || od.productVariant?.productColor?.product?.name || 'Sản phẩm',
-      colorName: od.colorName || od.productVariant?.productColor?.color || '',
-      size: od.sizeName || od.productVariant?.size || '',
-      image: od.imageUrl || od.productVariant?.productColor?.imageUrls?.[0] || '',
-      vendorName:
-        prodVendor?.storeName || prodVendor?.fullName || matchedVendor?.name || 'Hệ thống MIVA',
-      vendorCode: prodVendorId
-        ? formatVendorCode(prodVendorId, prodVendor?.vendorCode)
-        : matchedVendor?.vendorCode || null,
-    };
+  const allProductRows = subOrders.flatMap((so, subIdx) => {
+    const soVendors = extractOrderVendors(so);
+    const soShortCode = formatShortOrderCode(so.orderCode || so.id);
+    return (so.details || []).map((od, detailIdx) => {
+      const prodVendor = od.productVariant?.productColor?.product?.vendor;
+      const prodVendorId = prodVendor?.id || od.productVariant?.productColor?.product?.vendorId;
+      const matchedVendor =
+        soVendors.find((v) => v.id === prodVendorId) || soVendors[0] || null;
+      return {
+        ...od,
+        rowKey: `${subIdx}-${detailIdx}`,
+        subIndex: subIdx,
+        subOrderId: so.id,
+        subOrderShortCode: soShortCode,
+        subOrderStatus: so.status,
+        productName: od.productName || od.productVariant?.productColor?.product?.name || 'Sản phẩm',
+        colorName: od.colorName || od.productVariant?.productColor?.color || '',
+        size: od.sizeName || od.productVariant?.size || '',
+        image: od.imageUrl || od.productVariant?.productColor?.imageUrls?.[0] || '',
+        vendorName:
+          prodVendor?.storeName || prodVendor?.fullName || matchedVendor?.name || 'Hệ thống MIVA',
+        vendorCode: prodVendorId
+          ? formatVendorCode(prodVendorId, prodVendor?.vendorCode)
+          : matchedVendor?.vendorCode || null,
+      };
+    });
   });
 
+  const selectedProductRow =
+    allProductRows.find((r) => r.rowKey === selectedRowKey) ||
+    allProductRows.find((r) => r.subIndex === selectedSubIndex) ||
+    allProductRows[0] ||
+    null;
+
+  const handleSelectProductRow = (row) => {
+    setSelectedRowKey(row.rowKey);
+    setSelectedSubIndex(row.subIndex);
+  };
+
+  const orderItems = allProductRows.filter((r) => r.subIndex === selectedSubIndex);
   const totalQuantity = orderItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
   const appliedVouchers = order.voucherDetails || [];
   const batchFin = computeBatchOrderFinancials(subOrders);
@@ -196,7 +218,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
   };
 
   const modalTitle = isMergedGroup
-    ? `Chi tiết Hóa đơn gộp (${subOrders.length} đơn hàng) — Đang chọn Đơn #${selectedSubIndex + 1}: #${shortOrderCode}`
+    ? `Hóa đơn gộp (${subOrders.length} đơn) • Đơn #${selectedSubIndex + 1}: #${shortOrderCode}`
     : `Chi tiết hóa đơn #${shortOrderCode}`;
 
   const footerContent = (
@@ -210,7 +232,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
               className="bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white"
               onClick={() => onStatusChange(order.id, 'confirmed')}
             >
-              Duyệt đơn #{selectedSubIndex + 1} (Confirmed)
+              Duyệt đơn {isMergedGroup ? `#${selectedSubIndex + 1}` : ''}
             </Button>
           )}
           {order.status === 'shipping' && (
@@ -219,8 +241,8 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
               onClick={() => onStatusChange(order.id, 'completed', 'Admin xác nhận hoàn thành đơn hàng')}
             >
-              <CheckCircle2 className="w-4 h-4 mr-1.5 inline" />
-              Xác nhận giao thành công (Completed)
+              <CheckCircle2 className="w-4 h-4 mr-1 inline" />
+              Hoàn thành
             </Button>
           )}
           {order.status !== 'completed' && order.status !== 'cancelled' && (
@@ -231,7 +253,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                   value={cancelReasonText}
                   onChange={(e) => setCancelReasonText(e.target.value)}
                   placeholder="Nhập lý do hủy đơn & hoàn kho..."
-                  className="text-xs px-2.5 py-1 rounded border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-w-[220px] outline-none"
+                  className="text-xs px-2.5 py-1 rounded border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-w-[200px] outline-none"
                 />
                 <Button
                   variant="danger"
@@ -265,8 +287,8 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
                   setIsCancelPromptOpen(true);
                 }}
               >
-                <ShieldAlert className="w-4 h-4 mr-1.5 inline" />
-                Duyệt hủy đơn &amp; Hoàn kho (Cancel)
+                <ShieldAlert className="w-4 h-4 mr-1 inline" />
+                Hủy đơn
               </Button>
             )
           )}
@@ -296,15 +318,6 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
 
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4">
-            {isMergedGroup && (
-              <OrderMergedBatchSelector
-                subOrders={subOrders}
-                selectedSubIndex={selectedSubIndex}
-                onSelectSubIndex={setSelectedSubIndex}
-                batchFin={batchFin}
-              />
-            )}
-
             {showEscalationAlert && (
               <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl p-4 text-amber-900 dark:text-amber-200">
                 <div className="flex items-start gap-3">
@@ -329,7 +342,9 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
 
             <OrderItemsAndTotals
               order={order}
-              orderItems={orderItems}
+              allProductRows={allProductRows}
+              selectedProductRow={selectedProductRow}
+              onSelectProductRow={handleSelectProductRow}
               totalQuantity={totalQuantity}
               appliedVouchers={appliedVouchers}
               isMergedGroup={isMergedGroup}
@@ -338,34 +353,40 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
               batchFin={batchFin}
             />
 
-            <OrderFulfillmentControls
-              order={order}
-              shipments={shipments}
-              isMergedGroup={isMergedGroup}
-              selectedSubIndex={selectedSubIndex}
-              subOrdersCount={subOrders.length}
-              isEditable={isEditable}
-              assigning={assigning}
-              assignedHandling={assignedHandling}
-              assignedShipper={assignedShipper}
-              assignedException={assignedException}
-              showEscalationAlert={showEscalationAlert}
-              onOpenAssignModal={handleOpenAssignModal}
-              onAutoAssign={handleAutoAssign}
-            />
+            <div className="pt-2 border-t border-dashed border-slate-200 dark:border-slate-800 space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Thông tin bổ sung &amp; Điều phối
+              </p>
 
-            <OrderDetailSummary
-              rawOrder={rawOrder}
-              order={order}
-              orderVendors={orderVendors}
-              fullOrderCode={fullOrderCode}
-              shortOrderCode={shortOrderCode}
-              isMergedGroup={isMergedGroup}
-              selectedSubIndex={selectedSubIndex}
-              subOrdersCount={subOrders.length}
-            />
+              <OrderDetailSummary
+                rawOrder={rawOrder}
+                order={order}
+                orderVendors={orderVendors}
+                fullOrderCode={fullOrderCode}
+                shortOrderCode={shortOrderCode}
+                isMergedGroup={isMergedGroup}
+                selectedSubIndex={selectedSubIndex}
+                subOrdersCount={subOrders.length}
+              />
 
-            <OrderTimelinePanel statusHistory={order.statusHistory} />
+              <OrderFulfillmentControls
+                order={order}
+                shipments={shipments}
+                isMergedGroup={isMergedGroup}
+                selectedSubIndex={selectedSubIndex}
+                subOrdersCount={subOrders.length}
+                isEditable={isEditable}
+                assigning={assigning}
+                assignedHandling={assignedHandling}
+                assignedShipper={assignedShipper}
+                assignedException={assignedException}
+                showEscalationAlert={showEscalationAlert}
+                onOpenAssignModal={handleOpenAssignModal}
+                onAutoAssign={handleAutoAssign}
+              />
+
+              <OrderTimelinePanel statusHistory={order.statusHistory} />
+            </div>
           </div>
         </div>
 

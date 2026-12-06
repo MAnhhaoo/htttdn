@@ -31,7 +31,7 @@ export default function OrderDetailSummary({
   subOrdersCount,
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3.5 p-3.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-3.5 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
       <div>
         <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
           <User className="w-3.5 h-3.5" />
@@ -65,7 +65,7 @@ export default function OrderDetailSummary({
         </div>
       </div>
 
-      <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+      <div className="pt-3 border-t md:pt-0 md:border-t-0 md:pl-4 md:border-l border-slate-200 dark:border-slate-800">
         <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
           <FileText className="w-3.5 h-3.5" />
           Thông tin đơn hàng {isMergedGroup ? `(#${selectedSubIndex + 1} / ${subOrdersCount})` : ''}

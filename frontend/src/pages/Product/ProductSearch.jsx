@@ -233,7 +233,7 @@ export default function ProductSearch() {
             </span>
             {category && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                Danh mục: {activeCategoryName}
+                Loại sản phẩm: {activeCategoryName}
                 <button onClick={() => handleCategoryChange('')} className="hover:opacity-75">
                   <X className="w-3 h-3" />
                 </button>
@@ -351,7 +351,7 @@ export default function ProductSearch() {
                 gridClassName="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5"
                 emptyIcon={Search}
                 emptyTitle="Không tìm thấy sản phẩm"
-                emptyDescription="Thử thay đổi bộ lọc khoảng giá hoặc danh mục tìm kiếm"
+                emptyDescription="Thử thay đổi bộ lọc khoảng giá hoặc loại sản phẩm tìm kiếm"
                 emptyActionText={hasActiveFilters ? 'Xóa tất cả bộ lọc' : undefined}
                 onEmptyAction={hasActiveFilters ? handleResetFilters : undefined}
                 pagination={{

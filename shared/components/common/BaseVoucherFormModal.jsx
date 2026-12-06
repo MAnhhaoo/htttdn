@@ -30,6 +30,29 @@ const emptyForm = () => ({
   productIds: [],
 });
 
+function deriveVoucherFromCampaign(campaign) {
+  if (!campaign) return null;
+  const primaryTier = campaign.invoiceTiers?.[0] || null;
+  const primaryProduct = campaign.productDiscounts?.[0] || null;
+  const source = primaryTier || primaryProduct;
+  const campaignProductIds = (campaign.productDiscounts || [])
+    .map((pd) => pd.productId)
+    .filter(Boolean)
+    .slice(0, 100);
+
+  return {
+    discountType: source?.discountType || 'percentage',
+    discountValue: source?.discountValue ?? 10,
+    minOrderAmount: primaryTier?.minOrderAmount ?? '',
+    maxDiscountAmount: source?.maxDiscountAmount ?? '',
+    targetMode: campaignProductIds.length > 0 ? 'products' : 'all',
+    categoryIds: [],
+    productIds: campaignProductIds,
+    productCount: campaignProductIds.length,
+    tierCount: (campaign.invoiceTiers || []).length,
+  };
+}
+
 /**
  * Form Tạo / Chỉnh sửa Voucher dùng chung cho cả Admin (`mode="admin"`) và Vendor (`mode="vendor"`).
  */
@@ -63,6 +86,37 @@ export function BaseVoucherFormModal({
 
   const isVendorMode = mode === 'vendor';
   const isEditingVendorVoucherInAdmin = !isVendorMode && voucherToEdit?.scope === 'vendor';
+  const selectedCampaign = !isVendorMode
+    ? campaigns.find((c) => c.id === formData.campaignId) || null
+    : null;
+  const isLinkedToCampaign = !isVendorMode && Boolean(formData.campaignId);
+  const campaignDerived = selectedCampaign ? deriveVoucherFromCampaign(selectedCampaign) : null;
+
+  const handleCampaignChange = (nextCampaignId) => {
+    if (!nextCampaignId) {
+      setFormData((curr) => ({ ...curr, campaignId: '' }));
+      return;
+    }
+    const targetCampaign = campaigns.find((c) => c.id === nextCampaignId);
+    const derived = deriveVoucherFromCampaign(targetCampaign);
+    setFormData((curr) => ({
+      ...curr,
+      campaignId: nextCampaignId,
+      ...(derived
+        ? {
+            discountType: derived.discountType,
+            discountValue: derived.discountValue,
+            minOrderAmount: derived.minOrderAmount,
+            maxDiscountAmount: derived.maxDiscountAmount,
+            targetMode: derived.targetMode,
+            categoryIds: derived.categoryIds,
+            productIds: derived.productIds,
+          }
+        : {}),
+      startDate: curr.startDate || dateInputValue(targetCampaign?.startDate),
+      endDate: curr.endDate || dateInputValue(targetCampaign?.endDate),
+    }));
+  };
 
   useEffect(() => {
     setError('');
@@ -248,10 +302,23 @@ export function BaseVoucherFormModal({
     if (saving || (isVendorMode && (productsLoading || productsError))) return;
     setError('');
     try {
-      const payload = buildBaseVoucherPayload(formData, voucherToEdit);
+      const effectiveFormData =
+        isLinkedToCampaign && campaignDerived
+          ? {
+              ...formData,
+              discountType: campaignDerived.discountType,
+              discountValue: campaignDerived.discountValue,
+              minOrderAmount: campaignDerived.minOrderAmount,
+              maxDiscountAmount: campaignDerived.maxDiscountAmount,
+              targetMode: campaignDerived.targetMode,
+              categoryIds: campaignDerived.categoryIds,
+              productIds: campaignDerived.productIds,
+            }
+          : formData;
+      const payload = buildBaseVoucherPayload(effectiveFormData, voucherToEdit);
 
       if (isVendorMode) {
-        payload.productIds = formData.productIds;
+        payload.productIds = effectiveFormData.productIds;
         if (!payload.productIds.length) {
           throw new Error('Vui lòng chọn ít nhất một sản phẩm áp dụng.');
         }
@@ -264,16 +331,16 @@ export function BaseVoucherFormModal({
           );
         }
       } else if (!isEditingVendorVoucherInAdmin) {
-        if (formData.targetMode === 'categories') {
-          if (!formData.categoryIds.length) {
-            throw new Error('Vui lòng chọn ít nhất một danh mục áp dụng.');
+        if (effectiveFormData.targetMode === 'categories') {
+          if (!effectiveFormData.categoryIds.length) {
+            throw new Error('Vui lòng chọn ít nhất một loại sản phẩm áp dụng.');
           }
-          payload.categoryIds = formData.categoryIds;
-        } else if (formData.targetMode === 'products') {
-          if (!formData.productIds.length) {
+          payload.categoryIds = effectiveFormData.categoryIds;
+        } else if (effectiveFormData.targetMode === 'products') {
+          if (!effectiveFormData.productIds.length) {
             throw new Error('Vui lòng chọn ít nhất một sản phẩm áp dụng.');
           }
-          payload.productIds = formData.productIds;
+          payload.productIds = effectiveFormData.productIds;
         } else if (voucherToEdit?.categoryIds?.length > 0 || voucherToEdit?.details?.length > 0) {
           payload.productIds = [];
         }
@@ -349,28 +416,6 @@ export function BaseVoucherFormModal({
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           />
-          <Select
-            label="Loại giảm giá"
-            aria-label="Discount Type"
-            options={[
-              { value: 'percentage', label: 'Phần trăm (%)' },
-              { value: 'fixed_amount', label: 'Số tiền cố định (VNĐ)' },
-            ]}
-            value={formData.discountType}
-            onChange={(e) => setFormData({ ...formData, discountType: e.target.value })}
-          />
-          <Input
-            label="Giá trị giảm *"
-            aria-label="Discount Value"
-            type="number"
-            required
-            min="0.01"
-            step="0.01"
-            max={formData.discountType === 'percentage' ? 100 : 9999999999.99}
-            placeholder="VD: 20"
-            value={formData.discountValue}
-            onChange={(e) => setFormData({ ...formData, discountValue: e.target.value })}
-          />
           <Input
             label="Ngày bắt đầu *"
             aria-label="Start Date"
@@ -387,6 +432,91 @@ export function BaseVoucherFormModal({
             value={formData.endDate}
             onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
           />
+
+          {!isVendorMode && campaigns.length > 0 && (
+            <div className="md:col-span-2 space-y-2">
+              <Select
+                label="Thuộc chương trình KM năm (tuỳ chọn)"
+                aria-label="Promotion Campaign"
+                options={[
+                  { value: '', label: '— Độc lập (không gắn chương trình) —' },
+                  ...campaigns.map((c) => ({
+                    value: c.id,
+                    label: `[${c.year}] ${c.code} — ${c.name}`,
+                  })),
+                ]}
+                value={formData.campaignId}
+                onChange={(e) => handleCampaignChange(e.target.value)}
+              />
+              {isLinkedToCampaign && selectedCampaign && campaignDerived && (
+                <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/20 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 space-y-1">
+                  <p className="font-semibold text-emerald-800 dark:text-emerald-300">
+                    Đang áp dụng tự động theo chương trình [{selectedCampaign.year}] {selectedCampaign.code} — {selectedCampaign.name}
+                  </p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                    <span>
+                      Giảm:{' '}
+                      <strong>
+                        {campaignDerived.discountType === 'percentage'
+                          ? `${campaignDerived.discountValue}%`
+                          : formatCurrency(campaignDerived.discountValue)}
+                      </strong>
+                    </span>
+                    <span>
+                      Đơn tối thiểu:{' '}
+                      <strong>
+                        {campaignDerived.minOrderAmount
+                          ? formatCurrency(campaignDerived.minOrderAmount)
+                          : 'Không giới hạn'}
+                      </strong>
+                    </span>
+                    {campaignDerived.maxDiscountAmount ? (
+                      <span>
+                        Giảm tối đa:{' '}
+                        <strong>{formatCurrency(campaignDerived.maxDiscountAmount)}</strong>
+                      </span>
+                    ) : null}
+                    <span>
+                      Phạm vi:{' '}
+                      <strong>
+                        {campaignDerived.productCount > 0
+                          ? `${campaignDerived.productCount} sản phẩm trong chương trình`
+                          : 'Toàn sàn theo chương trình'}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!isLinkedToCampaign && (
+            <>
+              <Select
+                label="Loại giảm giá"
+                aria-label="Discount Type"
+                options={[
+                  { value: 'percentage', label: 'Phần trăm (%)' },
+                  { value: 'fixed_amount', label: 'Số tiền cố định (VNĐ)' },
+                ]}
+                value={formData.discountType}
+                onChange={(e) => setFormData({ ...formData, discountType: e.target.value })}
+              />
+              <Input
+                label="Giá trị giảm *"
+                aria-label="Discount Value"
+                type="number"
+                required
+                min="0.01"
+                step="0.01"
+                max={formData.discountType === 'percentage' ? 100 : 9999999999.99}
+                placeholder="VD: 20"
+                value={formData.discountValue}
+                onChange={(e) => setFormData({ ...formData, discountValue: e.target.value })}
+              />
+            </>
+          )}
+
           <Input
             label="Giới hạn lượt dùng *"
             aria-label="Quantity Limit"
@@ -410,26 +540,32 @@ export function BaseVoucherFormModal({
             value={formData.perUserLimit}
             onChange={(e) => setFormData({ ...formData, perUserLimit: e.target.value })}
           />
-          <Input
-            label="Đơn tối thiểu (VNĐ)"
-            aria-label="Min Order Amount"
-            type="number"
-            min="0"
-            step="1000"
-            placeholder="VD: 200000 (bỏ trống = không giới hạn)"
-            value={formData.minOrderAmount}
-            onChange={(e) => setFormData({ ...formData, minOrderAmount: e.target.value })}
-          />
-          <Input
-            label="Giảm tối đa (VNĐ)"
-            aria-label="Max Discount Amount"
-            type="number"
-            min="1"
-            step="1000"
-            placeholder="VD: 100000 (áp dụng cho giảm %)"
-            value={formData.maxDiscountAmount}
-            onChange={(e) => setFormData({ ...formData, maxDiscountAmount: e.target.value })}
-          />
+
+          {!isLinkedToCampaign && (
+            <>
+              <Input
+                label="Đơn tối thiểu (VNĐ)"
+                aria-label="Min Order Amount"
+                type="number"
+                min="0"
+                step="1000"
+                placeholder="VD: 200000 (bỏ trống = không giới hạn)"
+                value={formData.minOrderAmount}
+                onChange={(e) => setFormData({ ...formData, minOrderAmount: e.target.value })}
+              />
+              <Input
+                label="Giảm tối đa (VNĐ)"
+                aria-label="Max Discount Amount"
+                type="number"
+                min="1"
+                step="1000"
+                placeholder="VD: 100000 (áp dụng cho giảm %)"
+                value={formData.maxDiscountAmount}
+                onChange={(e) => setFormData({ ...formData, maxDiscountAmount: e.target.value })}
+              />
+            </>
+          )}
+
           <Select
             label="Trạng thái"
             aria-label="Status"
@@ -442,21 +578,6 @@ export function BaseVoucherFormModal({
             value={formData.status}
             onChange={(e) => setFormData({ ...formData, status: e.target.value })}
           />
-          {!isVendorMode && campaigns.length > 0 && (
-            <Select
-              label="Thuộc chương trình KM năm (tuỳ chọn)"
-              aria-label="Promotion Campaign"
-              options={[
-                { value: '', label: '— Độc lập (không gắn chương trình) —' },
-                ...campaigns.map((c) => ({
-                  value: c.id,
-                  label: `[${c.year}] ${c.code} — ${c.name}`,
-                })),
-              ]}
-              value={formData.campaignId}
-              onChange={(e) => setFormData({ ...formData, campaignId: e.target.value })}
-            />
-          )}
 
           {isVendorMode && (
             <section className="md:col-span-2 space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800" aria-label="Sản phẩm áp dụng">
@@ -587,7 +708,7 @@ export function BaseVoucherFormModal({
           )}
         </fieldset>
 
-        {!isVendorMode && (
+        {!isVendorMode && !isLinkedToCampaign && (
           <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
               Phạm vi áp dụng sản phẩm
@@ -633,8 +754,8 @@ export function BaseVoucherFormModal({
                   >
                     <Layers className="w-4 h-4 shrink-0" />
                     <div>
-                      <div className="text-sm font-semibold">Theo danh mục</div>
-                      <div className="text-xs opacity-75">Chọn danh mục</div>
+                      <div className="text-sm font-semibold">Theo loại sản phẩm</div>
+                      <div className="text-xs opacity-75">Chọn loại sản phẩm</div>
                     </div>
                   </button>
 
@@ -720,7 +841,7 @@ export function BaseVoucherFormModal({
                         <strong className="text-[#1A3A2C] dark:text-[#8BBAA1]">
                           {formData.categoryIds.length}
                         </strong>{' '}
-                        / {categories.length} danh mục
+                        / {categories.length} loại sản phẩm
                       </span>
                       {categories.length > 0 && (
                         <button
@@ -737,9 +858,9 @@ export function BaseVoucherFormModal({
                     </div>
 
                     {loadingCategories ? (
-                      <p className="text-xs text-slate-500 py-2">Đang tải danh sách danh mục...</p>
+                      <p className="text-xs text-slate-500 py-2">Đang tải danh sách loại sản phẩm...</p>
                     ) : categories.length === 0 ? (
-                      <p className="text-xs text-amber-600 py-2">Chưa có danh mục nào.</p>
+                      <p className="text-xs text-amber-600 py-2">Chưa có loại sản phẩm nào.</p>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
                         {categories.map((cat) => {
