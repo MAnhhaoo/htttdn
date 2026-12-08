@@ -271,11 +271,10 @@ export default function VendorManagement() {
                       <tr
                         key={vendor.id}
                         onClick={() => handleSelectVendor(vendor)}
-                        className={`transition-colors cursor-pointer border-l-[3px] ${
-                          isSelected
-                            ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
-                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                        }`}
+                        className={`transition-colors cursor-pointer border-l-[3px] ${isSelected
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
+                          : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          }`}
                       >
                         <td className="px-3 py-3">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -443,11 +442,10 @@ export default function VendorManagement() {
                             setActiveDetailTab(activeDetailTab === 'products' ? null : 'products');
                             setDetailPage(1);
                           }}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
-                            activeDetailTab === 'products'
-                              ? 'bg-indigo-50/80 dark:bg-indigo-950/60 border-indigo-500 ring-2 ring-indigo-400/30 shadow-xs'
-                              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-indigo-300'
-                          }`}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${activeDetailTab === 'products'
+                            ? 'bg-indigo-50/80 dark:bg-indigo-950/60 border-indigo-500 ring-2 ring-indigo-400/30 shadow-xs'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-indigo-300'
+                            }`}
                         >
                           <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
                             <span className="flex items-center gap-1">
@@ -467,11 +465,10 @@ export default function VendorManagement() {
                             setActiveDetailTab(activeDetailTab === 'orders' ? null : 'orders');
                             setDetailPage(1);
                           }}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
-                            activeDetailTab === 'orders'
-                              ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/60 border-[#2A5C4A] ring-2 ring-[#2A5C4A]/30 shadow-xs'
-                              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-[#2A5C4A]/50'
-                          }`}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${activeDetailTab === 'orders'
+                            ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/60 border-[#2A5C4A] ring-2 ring-[#2A5C4A]/30 shadow-xs'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-[#2A5C4A]/50'
+                            }`}
                         >
                           <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
                             <span className="flex items-center gap-1">
@@ -491,11 +488,10 @@ export default function VendorManagement() {
                             setActiveDetailTab(activeDetailTab === 'vouchers' ? null : 'vouchers');
                             setDetailPage(1);
                           }}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
-                            activeDetailTab === 'vouchers'
-                              ? 'bg-amber-50/80 dark:bg-amber-950/60 border-amber-500 ring-2 ring-amber-400/30 shadow-xs'
-                              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-amber-300'
-                          }`}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${activeDetailTab === 'vouchers'
+                            ? 'bg-amber-50/80 dark:bg-amber-950/60 border-amber-500 ring-2 ring-amber-400/30 shadow-xs'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-amber-300'
+                            }`}
                         >
                           <div className="text-slate-400 text-xs flex items-center justify-between gap-1 mb-1">
                             <span className="flex items-center gap-1">
@@ -740,7 +736,7 @@ export default function VendorManagement() {
                           <strong className="text-slate-800 dark:text-slate-200">
                             {formatPrice(
                               selectedVendor.subscriptionFee ||
-                                (selectedVendor.subscriptionPlan === '2_years' ? 2000000 : 1200000),
+                              (selectedVendor.subscriptionPlan === '2_years' ? 2000000 : 1200000),
                             )}
                           </strong>
                         </div>
@@ -758,9 +754,8 @@ export default function VendorManagement() {
                           </strong>
                           {selectedVendor.daysRemaining !== null && selectedVendor.daysRemaining !== undefined && (
                             <span
-                              className={`block text-[10px] mt-0.5 ${
-                                selectedVendor.isExpired ? 'text-rose-500 font-bold' : 'text-slate-500'
-                              }`}
+                              className={`block text-[10px] mt-0.5 ${selectedVendor.isExpired ? 'text-rose-500 font-bold' : 'text-slate-500'
+                                }`}
                             >
                               {selectedVendor.isExpired ? 'Đã quá hạn' : `Còn ${selectedVendor.daysRemaining} ngày`}
                             </span>

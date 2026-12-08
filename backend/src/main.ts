@@ -1,52 +1,55 @@
-import { Logger } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { join } from 'node:path';
+import { createServer } from 'node:http';
+import { createApp } from './app';
+import { getEnv } from './config/env.config';
+import { AppLogger } from './config/logger.config';
 
-import { AppModule } from './app/app.module';
-import { initApp } from './init';
-import { LoggerModule } from './logger/logger.module';
-
-// Bootstrap backend application
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    logger: LoggerModule.createLogger(),
+  const env = getEnv();
+  const logger = new AppLogger(env.APP_NAME);
+
+  const { app, container } = createApp();
+  await container.prisma.connect();
+
+  const httpServer = createServer(app);
+  const io = container.realtimeGateway.attach(httpServer);
+
+  const listenHost = process.env.HOST || '0.0.0.0';
+  const listenPort = env.PORT;
+
+  await new Promise<void>((resolve) => {
+    httpServer.listen(listenPort, listenHost, () => resolve());
   });
 
-  const {
-    PORT = 3000,
-    HOST = '0.0.0.0',
-    APP_PREFIX = '/api',
-    APP_NAME = 'nestjs_ecommerce',
-    NODE_ENV = 'development',
-  } = process.env;
-
-  // Cho phép truy cập file trong thư mục uploads kèm header chống thực thi script (XSS)
-  app.useStaticAssets(join(process.cwd(), 'uploads'), {
-    prefix: '/uploads/',
-    setHeaders: (res) => {
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader(
-        'Content-Security-Policy',
-        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-      );
-    },
-  });
-
-  if (NODE_ENV !== 'production') {
-    app.getHttpAdapter().getInstance().set('json spaces', 2);
-  }
-
-  initApp(app);
-
-  await app.listen(PORT, HOST);
-
-  const protocol = NODE_ENV === 'production' ? 'https' : 'http';
-
-  Logger.log(
-    `Service is running at ${protocol}://${HOST}:${PORT}${APP_PREFIX}`,
-    APP_NAME,
+  const protocol = env.NODE_ENV === 'production' ? 'https' : 'http';
+  logger.log(
+    `Express MVC service is running at ${protocol}://${listenHost}:${listenPort}${env.APP_PREFIX}`,
   );
+
+  let isShuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    logger.log(`Received ${signal}, shutting down gracefully...`);
+
+    await new Promise<void>((resolve) => {
+      void io.close(() => {
+        httpServer.close(() => resolve());
+      });
+    });
+
+    await container.prisma.disconnect();
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
 
-void bootstrap();
+void bootstrap().catch((error: unknown) => {
+  const logger = new AppLogger('Bootstrap');
+  logger.error(
+    error instanceof Error ? error.message : String(error),
+    error instanceof Error ? error.stack : undefined,
+  );
+  process.exit(1);
+});

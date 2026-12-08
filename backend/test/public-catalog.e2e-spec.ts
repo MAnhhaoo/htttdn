@@ -1,16 +1,12 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { Server } from 'node:http';
+import type { Express } from 'express';
 import request from 'supertest';
-
-import { AppModule } from '../src/app/app.module';
-import { CategoryService } from '../src/app/categories/category.service';
-import { ProductService } from '../src/app/products/products.service';
-import { PrismaService } from '../src/common/prisma/prisma.service';
-import { initApp } from '../src/init';
+import { createApp } from '../src/app';
+import type { PrismaService } from '../src/config/database.config';
+import type { CategoryService } from '../src/services/categories/category.service';
+import type { ProductService } from '../src/services/products/products.service';
 
 describe('Public catalog (HTTP integration)', () => {
-  let app: INestApplication;
+  let app: Express;
 
   const productId = '33333333-3333-4333-8333-333333333333';
   const productService = {
@@ -36,59 +32,51 @@ describe('Public catalog (HTTP integration)', () => {
     }),
   };
 
-  beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(PrismaService)
-      .useValue({
+  beforeAll(() => {
+    const created = createApp({
+      prisma: {
         extended: { $queryRaw: jest.fn().mockResolvedValue([{ result: 1 }]) },
         $queryRaw: jest.fn().mockResolvedValue([{ result: 1 }]),
-      })
-      .overrideProvider(ProductService)
-      .useValue(productService)
-      .overrideProvider(CategoryService)
-      .useValue(categoryService)
-      .compile();
-
-    app = module.createNestApplication();
-    app.useLogger(false);
-    initApp(app);
-    await app.init();
+      } as unknown as PrismaService,
+      productService: productService as unknown as ProductService,
+      categoryService: categoryService as unknown as CategoryService,
+      enableLogging: false,
+    });
+    app = created.app;
   });
 
-  afterAll(async () => app?.close());
-
-  const server = (): Server => app.getHttpServer() as Server;
-
   it('allows anonymous users to list and read products', async () => {
-    await request(server()).get('/api/products').expect(200);
-    await request(server()).get('/api/products/category/shoes').expect(200);
-    await request(server()).get(`/api/products/${productId}`).expect(200);
+    await request(app).get('/api/products').expect(200);
+    await request(app).get('/api/products/category/shoes').expect(200);
+    await request(app).get(`/api/products/${productId}`).expect(200);
   });
 
   it('allows anonymous users to list categories', async () => {
-    const response = await request(server()).get('/api/categories').expect(200);
+    const response = await request(app).get('/api/categories').expect(200);
 
     expect(response.body.list[0].slug).toBe('shoes');
   });
 
   it('rejects unsupported public catalog filters', async () => {
-    const response = await request(server()).get('/api/products?status=inactive').expect(400);
+    const response = await request(app)
+      .get('/api/products?status=inactive')
+      .expect(400);
     expect(response.body.message).toBe(response.body.errors[0].message);
     expect(response.body.message).not.toBe('ERROR');
-    await request(server()).get('/api/products?page=0').expect(400);
-    await request(server()).get('/api/categories?itemPerPage=101').expect(400);
+    await request(app).get('/api/products?page=0').expect(400);
+    await request(app).get('/api/categories?itemPerPage=101').expect(400);
   });
 
   it('exposes health and Swagger without authentication', async () => {
-    const health = await request(server()).get('/api/health').expect(200);
+    const health = await request(app).get('/api/health').expect(200);
 
     expect(health.body).toMatchObject({ status: 'ok', database: 'up' });
-    await request(server()).get('/docs').expect(200);
+    await request(app).get('/docs').expect(200);
   });
 
   it('still protects catalog write operations', async () => {
-    await request(server()).post('/api/products').send({}).expect(401);
-    await request(server()).post('/api/categories').send({}).expect(401);
-    await request(server()).get('/api/products/vendor/mine').expect(401);
+    await request(app).post('/api/products').send({}).expect(401);
+    await request(app).post('/api/categories').send({}).expect(401);
+    await request(app).get('/api/products/vendor/mine').expect(401);
   });
 });

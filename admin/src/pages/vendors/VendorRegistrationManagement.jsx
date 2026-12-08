@@ -228,19 +228,17 @@ export default function VendorRegistrationManagement() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                  isActive
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${isActive
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${isActive
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
                 >
                   {tab.count}
                 </span>
@@ -296,11 +294,10 @@ export default function VendorRegistrationManagement() {
                       <tr
                         key={vendor.id}
                         onClick={() => setSelectedVendorId(vendor.id)}
-                        className={`transition-colors cursor-pointer border-l-[3px] ${
-                          isSelected
-                            ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
-                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                        }`}
+                        className={`transition-colors cursor-pointer border-l-[3px] ${isSelected
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
+                          : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          }`}
                       >
                         <td className="py-3 px-3">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -329,13 +326,12 @@ export default function VendorRegistrationManagement() {
                             {renderStatusPill(vendor)}
                             {vendor.subscriptionExpiresAt && (
                               <span
-                                className={`text-[10px] ${
-                                  vendor.isExpired
-                                    ? 'text-rose-500 font-semibold'
-                                    : vendor.daysRemaining <= 30
-                                      ? 'text-amber-500 font-semibold'
-                                      : 'text-slate-400'
-                                }`}
+                                className={`text-[10px] ${vendor.isExpired
+                                  ? 'text-rose-500 font-semibold'
+                                  : vendor.daysRemaining <= 30
+                                    ? 'text-amber-500 font-semibold'
+                                    : 'text-slate-400'
+                                  }`}
                               >
                                 HSD: {formatDate(vendor.subscriptionExpiresAt)}
                               </span>
@@ -561,11 +557,10 @@ export default function VendorRegistrationManagement() {
               <div className="grid grid-cols-2 gap-3">
                 <div
                   onClick={() => setApprovePlan('1_year')}
-                  className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${
-                    approvePlan === '1_year'
-                      ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50 shadow-xs'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-600'
-                  }`}
+                  className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${approvePlan === '1_year'
+                    ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50 shadow-xs'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
                 >
                   <div className="font-bold text-sm text-slate-900 dark:text-white">Gói 1 Năm</div>
                   <div className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mt-1">1.200.000 ₫</div>
@@ -573,11 +568,10 @@ export default function VendorRegistrationManagement() {
 
                 <div
                   onClick={() => setApprovePlan('2_years')}
-                  className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${
-                    approvePlan === '2_years'
-                      ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50 shadow-xs'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-600'
-                  }`}
+                  className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${approvePlan === '2_years'
+                    ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50 shadow-xs'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
                 >
                   <div className="font-bold text-sm text-slate-900 dark:text-white">Gói 2 Năm</div>
                   <div className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mt-1">2.000.000 ₫</div>
