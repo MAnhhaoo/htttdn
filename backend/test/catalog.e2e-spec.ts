@@ -1,6 +1,5 @@
 // @ts-nocheck
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { Express } from 'express';
 import {
   Prisma,
   Product,
@@ -9,15 +8,12 @@ import {
 } from '@prisma/client';
 import { hashSync } from 'bcrypt';
 import { readdir } from 'node:fs/promises';
-import { Server } from 'node:http';
 import { join } from 'node:path';
 import request from 'supertest';
-import { AppModule } from '../src/app/app.module';
-import { PrismaService } from '../src/common/prisma/prisma.service';
-import { initApp } from '../src/init';
+import { createApp } from '../src/app';
 
 describe('Product detail and variants (HTTP integration)', () => {
-  let app: INestApplication;
+  let app: Express;
   let users: any[];
   let products: Product[];
   let colors: ProductColor[];
@@ -33,12 +29,21 @@ describe('Product detail and variants (HTTP integration)', () => {
     deletedVariant: '66666666-6666-4666-8666-666666666666',
   };
 
-  const accountDelegate = (role: 'client' | 'vendor' | 'admin' | 'employee') => ({
-    findFirst: jest.fn(({ where }) => users.find(item =>
-      item.role === role && item.email.toLowerCase() === where.email.equals.toLowerCase(),
-    ) ?? null),
+  const accountDelegate = (
+    role: 'client' | 'vendor' | 'admin' | 'employee',
+  ) => ({
+    findFirst: jest.fn(
+      ({ where }) =>
+        users.find(
+          (item) =>
+            item.role === role &&
+            item.email.toLowerCase() === where.email.equals.toLowerCase(),
+        ) ?? null,
+    ),
     findUnique: jest.fn(({ where, select, omit }) => {
-      const user = users.find(item => item.role === role && item.id === where.id);
+      const user = users.find(
+        (item) => item.role === role && item.id === where.id,
+      );
       if (!user) return null;
       return Object.fromEntries(
         Object.entries(user).filter(([key]) =>
@@ -164,7 +169,9 @@ describe('Product detail and variants (HTTP integration)', () => {
   };
 
   const rawColorDelegate = {
-    findUnique: jest.fn(({ where }) => colors.find(color => color.id === where.id) ?? null),
+    findUnique: jest.fn(
+      ({ where }) => colors.find((color) => color.id === where.id) ?? null,
+    ),
     findFirst: jest.fn(({ where }) =>
       colors.find(
         (color) =>
@@ -183,8 +190,12 @@ describe('Product detail and variants (HTTP integration)', () => {
     findUnique: jest.fn(({ where }) => {
       const key = where.productColorId_size;
       return key
-        ? variants.find((variant) => variant.productColorId === key.productColorId && variant.size === key.size) ?? null
-        : variants.find((variant) => variant.id === where.id) ?? null;
+        ? (variants.find(
+            (variant) =>
+              variant.productColorId === key.productColorId &&
+              variant.size === key.size,
+          ) ?? null)
+        : (variants.find((variant) => variant.id === where.id) ?? null);
     }),
     findFirst: jest.fn(({ where }) =>
       variants.find((variant) => {
@@ -245,19 +256,26 @@ describe('Product detail and variants (HTTP integration)', () => {
     }),
   };
 
-  beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(PrismaService)
-      .useValue({
+  beforeAll(() => {
+    const created = createApp({
+      prisma: {
         ...accountDelegates,
         product: productDelegate,
         productColor: rawColorDelegate,
         productVariant: variantDelegate,
         $transaction: jest.fn((callback) =>
-          callback({ product: productDelegate, productColor: rawColorDelegate, productVariant: variantDelegate }),
+          callback({
+            product: productDelegate,
+            productColor: rawColorDelegate,
+            productVariant: variantDelegate,
+          }),
         ),
         extendedTransaction: jest.fn((callback) =>
-          callback({ product: productDelegate, productColor: colorDelegate, productVariant: variantDelegate }),
+          callback({
+            product: productDelegate,
+            productColor: colorDelegate,
+            productVariant: variantDelegate,
+          }),
         ),
         extended: {
           ...accountDelegates,
@@ -265,19 +283,22 @@ describe('Product detail and variants (HTTP integration)', () => {
           productColor: colorDelegate,
           productVariant: variantDelegate,
         },
-      })
-      .compile();
-    app = module.createNestApplication();
-    app.useLogger(false);
-    initApp(app);
-    await app.init();
+      },
+      enableLogging: false,
+    });
+    app = created.app;
   });
 
   beforeEach(() => {
     const now = new Date();
     users = (['vendor', 'vendorB', 'customer'] as const).map((identity) => ({
       id: ids[identity],
-      role: identity === 'vendorB' ? 'vendor' : identity === 'customer' ? 'client' : identity,
+      role:
+        identity === 'vendorB'
+          ? 'vendor'
+          : identity === 'customer'
+            ? 'client'
+            : identity,
       email: `${identity.toLowerCase()}@example.com`,
       fullName: identity,
       password: hashSync('Test-password-123!', 4),
@@ -340,12 +361,8 @@ describe('Product detail and variants (HTTP integration)', () => {
     jest.clearAllMocks();
   });
 
-  afterAll(async () => app?.close());
-
-  const server = (): Server => app.getHttpServer() as Server;
-
   const token = async (role: 'vendor' | 'vendorB' | 'customer') => {
-    const response = await request(server())
+    const response = await request(app)
       .post('/api/auth/sign-in')
       .send({ email: `${role}@example.com`, password: 'Test-password-123!' })
       .expect(201);
@@ -353,7 +370,7 @@ describe('Product detail and variants (HTTP integration)', () => {
   };
 
   it('returns product detail with only active colors and variants', async () => {
-    const response = await request(server())
+    const response = await request(app)
       .get(`/api/products/${ids.product}`)
       .expect(200);
     expect(response.body.category.slug).toBe('shoes');
@@ -380,11 +397,11 @@ describe('Product detail and variants (HTTP integration)', () => {
 
   it('returns 404 for removed standalone productColors and productVariant endpoints', async () => {
     const accessToken = await token('vendor');
-    await request(server())
+    await request(app)
       .get(`/api/productVariant/productColor/${ids.color}`)
       .auth(accessToken, { type: 'bearer' })
       .expect(404);
-    await request(server())
+    await request(app)
       .patch(`/api/productColors/${ids.color}`)
       .auth(accessToken, { type: 'bearer' })
       .send({ color: 'Blue' })
@@ -393,13 +410,13 @@ describe('Product detail and variants (HTTP integration)', () => {
 
   it('enforces vendor permissions and rejects deleted products', async () => {
     const customerToken = await token('customer');
-    await request(server())
+    await request(app)
       .patch(`/api/products/${ids.product}`)
       .auth(customerToken, { type: 'bearer' })
       .send({ name: 'Blocked Update' })
       .expect(403);
     products[0].deletedAt = new Date();
-    await request(server())
+    await request(app)
       .get(`/api/products/${ids.product}`)
       .auth(customerToken, { type: 'bearer' })
       .expect(404);
@@ -407,7 +424,7 @@ describe('Product detail and variants (HTTP integration)', () => {
 
   it('assigns a new product to the signed-in vendor and rejects owner spoofing', async () => {
     const accessToken = await token('vendorB');
-    await request(server())
+    await request(app)
       .post('/api/products')
       .auth(accessToken, { type: 'bearer' })
       .send({
@@ -417,7 +434,7 @@ describe('Product detail and variants (HTTP integration)', () => {
       })
       .expect(400);
 
-    const response = await request(server())
+    const response = await request(app)
       .post('/api/products')
       .auth(accessToken, { type: 'bearer' })
       .send({
@@ -426,53 +443,53 @@ describe('Product detail and variants (HTTP integration)', () => {
       })
       .expect(201);
     expect(response.body.vendorId).toBe(ids.vendorB);
-    expect(productDelegate.create.mock.calls[0][0].data.vendor.connect.id).toBe(
-      ids.vendorB,
-    );
+    expect(
+      productDelegate.create.mock.calls[0][0].data.vendor.connect.id,
+    ).toBe(ids.vendorB);
   });
 
   it('blocks vendor B from changing vendor A products, colors and variants', async () => {
     const accessToken = await token('vendorB');
-    await request(server())
+    await request(app)
       .patch(`/api/products/${ids.product}`)
       .auth(accessToken, { type: 'bearer' })
       .send({ name: 'Hijacked' })
       .expect(404);
-    await request(server())
+    await request(app)
       .delete(`/api/products/${ids.product}`)
       .auth(accessToken, { type: 'bearer' })
       .expect(404);
-    await request(server())
+    await request(app)
       .post('/api/productColors')
       .auth(accessToken, { type: 'bearer' })
       .send({ productId: ids.product, color: 'White' })
       .expect(404);
-    await request(server())
+    await request(app)
       .patch(`/api/productColors/${ids.color}`)
       .auth(accessToken, { type: 'bearer' })
       .send({ color: 'White' })
       .expect(404);
-    await request(server())
+    await request(app)
       .delete(`/api/productColors/${ids.color}`)
       .auth(accessToken, { type: 'bearer' })
       .expect(404);
     colors[0].deletedAt = new Date();
-    await request(server())
+    await request(app)
       .patch(`/api/productColors/${ids.color}/restore`)
       .auth(accessToken, { type: 'bearer' })
       .expect(404);
     colors[0].deletedAt = null;
-    await request(server())
+    await request(app)
       .post('/api/productVariant')
       .auth(accessToken, { type: 'bearer' })
       .send({ productColorId: ids.color, size: 'S', price: 100 })
       .expect(404);
-    await request(server())
+    await request(app)
       .patch(`/api/productVariant/${ids.variant}`)
       .auth(accessToken, { type: 'bearer' })
       .send({ stock: 10 })
       .expect(404);
-    await request(server())
+    await request(app)
       .delete(`/api/productVariant/${ids.variant}`)
       .auth(accessToken, { type: 'bearer' })
       .expect(404);
@@ -485,12 +502,12 @@ describe('Product detail and variants (HTTP integration)', () => {
   it('keeps legacy products without an owner read-only for vendors', async () => {
     products[0].vendorId = null;
     const accessToken = await token('vendor');
-    await request(server())
+    await request(app)
       .patch(`/api/products/${ids.product}`)
       .auth(accessToken, { type: 'bearer' })
       .send({ name: 'Updated Sneaker' })
       .expect(404);
-    await request(server())
+    await request(app)
       .post('/api/productColors')
       .auth(accessToken, { type: 'bearer' })
       .send({ productId: ids.product, color: 'White' })
@@ -501,7 +518,7 @@ describe('Product detail and variants (HTTP integration)', () => {
     const accessToken = await token('vendorB');
     const uploadDirectory = join(process.cwd(), 'uploads', 'products');
     const before = await readdir(uploadDirectory);
-    await request(server())
+    await request(app)
       .post(`/api/productColors/${ids.color}/images`)
       .auth(accessToken, { type: 'bearer' })
       .attach('images', Buffer.from('test image'), {
@@ -514,7 +531,7 @@ describe('Product detail and variants (HTTP integration)', () => {
 
   it('allows the owner to update a product', async () => {
     const accessToken = await token('vendor');
-    await request(server())
+    await request(app)
       .patch(`/api/products/${ids.product}`)
       .auth(accessToken, { type: 'bearer' })
       .send({ name: 'Updated Sneaker' })

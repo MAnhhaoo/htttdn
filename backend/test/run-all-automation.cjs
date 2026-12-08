@@ -47,14 +47,14 @@ const SERVICES = [
   },
   {
     id: 'backend',
-    name: 'NestJS Backend API',
+    name: 'Express MVC Backend API',
     port: 3000,
     cwd: BACKEND_DIR,
     healthUrl: 'http://localhost:3000/api/health',
     autoStart: true,
     startCmd: fs.existsSync(path.join(BACKEND_DIR, 'dist/main.js'))
       ? ['node', ['dist/main.js']]
-      : ['npx', ['nest', 'start']],
+      : ['npx', ['ts-node', 'src/main.ts']],
   },
   {
     id: 'frontend',
