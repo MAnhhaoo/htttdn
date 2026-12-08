@@ -236,6 +236,24 @@ export function printInvoicePdf(order, options = {}) {
 export function printAnalyticsReportPdf(reportData, options = {}) {
   if (!reportData) return;
   const year = reportData.year || new Date().getFullYear();
+  const periodLabel =
+    reportData.period === 'all'
+      ? 'Toàn bộ thời gian'
+      : reportData.period === 'year'
+        ? `Cả năm ${year}`
+        : reportData.period === 'quarter'
+          ? reportData.quarter === 'all'
+            ? `Cả 4 quý năm ${year}`
+            : `Quý ${reportData.quarter ?? 3}/${year}`
+          : reportData.period === 'month'
+            ? reportData.month
+              ? `Tháng ${reportData.month}/${year}`
+              : `Theo tháng (${year})`
+            : reportData.period === 'week'
+              ? `Tuần gần nhất (${year})`
+              : reportData.period === 'custom' && reportData.dateRange
+                ? `${formatDateTime(reportData.dateRange.startDate)} - ${formatDateTime(reportData.dateRange.endDate)}`
+                : reportData.period || 'Toàn bộ thời gian';
   const s = reportData.summary || {};
   const top5Q = reportData.top5ProductsByQuarter?.products || [];
   const byQuarter = reportData.statisticsTables?.byQuarter || [];
@@ -289,7 +307,7 @@ export function printAnalyticsReportPdf(reportData, options = {}) {
       </div>
       <div class="doc-title">
         <h1>Báo cáo năm ${escapeHtml(year)}</h1>
-        <div>Kỳ lọc: ${escapeHtml(reportData.period || 'month')}</div>
+        <div>Kỳ lọc: ${escapeHtml(periodLabel)}</div>
         <div>Ngày xuất: ${escapeHtml(formatDateTime(new Date()))}</div>
       </div>
     </div>

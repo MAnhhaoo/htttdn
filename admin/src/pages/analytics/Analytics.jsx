@@ -133,8 +133,8 @@ export default function Analytics() {
       .getAnalytics({
         period,
         year: selectedYear,
-        month: selectedMonth,
-        quarter: selectedQuarter,
+        month: period === 'month' ? selectedMonth : undefined,
+        quarter: period === 'quarter' ? selectedQuarter : undefined,
         startDate: period === 'custom' ? startDate : undefined,
         endDate: period === 'custom' ? endDate : undefined,
         vendorRegistrationFee: financeConfig.vendorRegistrationFee,
@@ -233,10 +233,12 @@ export default function Analytics() {
       const res = await excelApi.exportAnalytics({
         period,
         year: selectedYear,
-        month: selectedMonth,
-        quarter: selectedQuarter,
+        month: period === 'month' ? selectedMonth : undefined,
+        quarter: period === 'quarter' ? selectedQuarter : undefined,
         startDate: period === 'custom' ? startDate : undefined,
         endDate: period === 'custom' ? endDate : undefined,
+        vendorRegistrationFee: financeConfig.vendorRegistrationFee,
+        commissionTaxRate: financeConfig.commissionTaxRate,
       });
       await downloadBlobResponse(res, `MIVA_ThongKe_${selectedYear}.xlsx`);
       toast.success('Đã xuất file Excel thống kê thành công');
@@ -284,6 +286,12 @@ export default function Analytics() {
         summary={summary}
       />
 
+      <AnalyticsKpiGrid
+        summary={summary}
+        financeConfig={financeConfig}
+        period={period}
+      />
+
       <AnalyticsRevenueCharts
         period={period}
         startDate={startDate}
@@ -292,12 +300,6 @@ export default function Analytics() {
         chartData={chartData}
         topVendors={topVendors}
         topProducts={topProducts}
-      />
-
-      <AnalyticsKpiGrid
-        summary={summary}
-        financeConfig={financeConfig}
-        period={period}
       />
 
       <AnalyticsPeriodTables

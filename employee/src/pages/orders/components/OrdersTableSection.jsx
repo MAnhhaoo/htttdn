@@ -1,6 +1,33 @@
 import { Package, AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { formatShortOrderCode, computeBatchOrderFinancials } from '../../../utils/orderFormat';
 
+const STATUS_PILL = {
+  pending: {
+    label: 'Chờ xác nhận',
+    cls: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+  },
+  confirmed: {
+    label: 'Đã xác nhận',
+    cls: 'bg-[#EEF5F1] text-[#1A3A2C] dark:bg-[#1A3A2C]/50 dark:text-[#8BBAA1]',
+  },
+  processing: {
+    label: 'Đang chuẩn bị',
+    cls: 'bg-[#FBF7EC] text-[#8C6B1F] dark:bg-[#C9A84C]/15 dark:text-[#DEC47E]',
+  },
+  shipping: {
+    label: 'Đang giao',
+    cls: 'bg-teal-100 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300',
+  },
+  completed: {
+    label: 'Hoàn tất',
+    cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
+  },
+  cancelled: {
+    label: 'Đã hủy',
+    cls: 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300',
+  },
+};
+
 export default function OrdersTableSection({
   orders,
   loading,
@@ -26,13 +53,14 @@ export default function OrdersTableSection({
               <tr>
                 <th className="py-2.5 px-3">Mã đơn &amp; Thời gian</th>
                 <th className="py-2.5 px-3">Sản phẩm</th>
+                <th className="py-2.5 px-3 text-center">Trạng thái</th>
                 <th className="py-2.5 px-3 text-right">Tổng tiền</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {loading ? (
                 <tr>
-                  <td colSpan={3} className="py-14 text-center text-slate-400">
+                  <td colSpan={4} className="py-14 text-center text-slate-400">
                     <Loader2 className="w-7 h-7 animate-spin mx-auto text-[#1A3A2C] dark:text-[#DEC47E] mb-2" />
                     <p className="font-medium text-slate-600 dark:text-slate-300">
                       Đang tải danh sách đơn hàng...
@@ -41,7 +69,7 @@ export default function OrdersTableSection({
                 </tr>
               ) : orders.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="py-14 text-center text-slate-400">
+                  <td colSpan={4} className="py-14 text-center text-slate-400">
                     <Package className="w-9 h-9 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
                     <p className="font-medium text-slate-600 dark:text-slate-300">
                       Không tìm thấy đơn hàng nào phù hợp
@@ -99,7 +127,7 @@ export default function OrdersTableSection({
                         )}
                       </td>
 
-                      <td className="py-3 px-3 max-w-[220px]">
+                      <td className="py-3 px-3 max-w-[240px]">
                         <p className="font-medium text-slate-800 dark:text-slate-100 truncate">
                           {firstDetail?.productName || 'Sản phẩm'}
                         </p>
@@ -108,6 +136,22 @@ export default function OrdersTableSection({
                             ? `+ ${allDetails.length - 1} sản phẩm khác`
                             : `${firstDetail?.colorName || ''}${firstDetail?.sizeName ? ` • Size ${firstDetail.sizeName}` : ''}`}
                         </p>
+                      </td>
+
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        {(() => {
+                          const pill = STATUS_PILL[order.status] || {
+                            label: order.status || '—',
+                            cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                          };
+                          return (
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${pill.cls}`}
+                            >
+                              {pill.label}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       <td className="py-3 px-3 text-right whitespace-nowrap">

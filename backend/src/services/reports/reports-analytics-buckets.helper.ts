@@ -47,6 +47,16 @@ export function buildAnalyticsPeriodBuckets(
   }
 
   if (period === 'quarter') {
+    if (query.quarter === 'all') {
+      return {
+        startDate: new Date(Date.UTC(targetYear, 0, 1, 0, 0, 0, 0)),
+        endDate: new Date(Date.UTC(targetYear, 11, 31, 23, 59, 59, 999)),
+        chartBuckets: [1, 2, 3, 4].map((q) =>
+          emptyBucket(`${targetYear}-Q${q}`, `Quý ${q}`),
+        ),
+      };
+    }
+
     const quarter = query.quarter ? Number(query.quarter) : 3;
     const startMonth = (quarter - 1) * 3;
     const endMonth = startMonth + 2;
@@ -178,7 +188,15 @@ export function buildAnalyticsPeriodBuckets(
   };
 }
 
-export function resolveBucketKey(orderDate: Date, period: string): string {
+export function resolveBucketKey(
+  orderDate: Date,
+  period: string,
+  quarter?: number | 'all',
+): string {
+  if (period === 'quarter' && quarter === 'all') {
+    const q = Math.floor(orderDate.getUTCMonth() / 3) + 1;
+    return `${orderDate.getUTCFullYear()}-Q${q}`;
+  }
   if (period === 'year' || period === 'quarter') {
     return `${orderDate.getUTCFullYear()}-${String(orderDate.getUTCMonth() + 1).padStart(2, '0')}`;
   }

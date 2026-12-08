@@ -8,22 +8,44 @@ import {
   RefreshCw,
   Package,
   X,
-  Filter,
+  SlidersHorizontal,
   FileSpreadsheet,
-  Printer,
+  ChevronDown,
 } from 'lucide-react';
 import { ordersApi, employeesApi, excelApi, downloadBlobResponse } from '../../api';
 import { printInvoicePdf } from '@shared/utils/printPdfUtil';
-import { formatCurrency, formatDate } from '../../utils/formatHelpers';
+import { formatCurrency } from '../../utils/formatHelpers';
 import {
   computeBatchOrderFinancials,
   extractOrderEmployees,
   formatShortOrderCode,
+  getOrderStatusBadgeVariant,
+  getOrderStatusLabel,
   groupOrdersByCheckoutBatch,
 } from '../../utils/orderHelpers';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
-import { Button, Select, useToast } from '../../components/ui';
+import { Badge, Button, Select, useToast } from '../../components/ui';
 import OrderDetailModal from './OrderDetailModal';
+
+function formatCompactDateTime(dateInput) {
+  if (!dateInput) return '—';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '—';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yy = String(d.getFullYear()).slice(-2);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yy} ${hh}:${min}`;
+}
+
+function getPaymentMethodLabel(order) {
+  const method = order?.payment?.method || order?.paymentMethod || 'cod';
+  if (method === 'momo') return 'Ví MoMo';
+  if (method === 'vnpay') return 'VNPay';
+  if (method === 'bank_transfer') return 'Chuyển khoản';
+  return 'Tiền mặt (COD)';
+}
 
 export default function OrderManagement() {
   const { toast } = useToast();
@@ -47,7 +69,7 @@ export default function OrderManagement() {
         const list = res?.data?.list || res?.list || (Array.isArray(res) ? res : []);
         setEmployeeList(list);
       })
-      .catch(() => { });
+      .catch(() => {});
   }, []);
 
   const employeeOptions = useMemo(() => {
@@ -56,6 +78,7 @@ export default function OrderManagement() {
       label: `${emp.fullName} (${emp.employeeCode || 'NV'}) - ${emp.department || 'Nhân viên'}`,
     }));
   }, [employeeList]);
+
   const [selectedOrder, setSelectedOrder] = useState(null);
 
   const extraParams = useMemo(
@@ -71,7 +94,7 @@ export default function OrderManagement() {
       ...(maxTotal !== '' ? { maxTotal } : {}),
       ...(hasDiscountOnly ? { hasDiscount: true } : {}),
     }),
-    [statusFilter, employeeFilter, sortOrder, paymentFilter, fromDate, toDate, minTotal, maxTotal, hasDiscountOnly]
+    [statusFilter, employeeFilter, sortOrder, paymentFilter, fromDate, toDate, minTotal, maxTotal, hasDiscountOnly],
   );
 
   // [YÊU CẦU 3 & 4 - ĐỌC DANH SÁCH HÓA ĐƠN & TÁI SỬ DỤNG BỘ NHỚ ĐỆM DÙNG CHUNG]:
@@ -137,23 +160,38 @@ export default function OrderManagement() {
   };
 
   // Gộp các đơn hàng cùng 1 lượt checkout của cùng khách hàng thành 1 dòng hiển thị
-  const rawGrouped = useMemo(() => groupOrdersByCheckoutBatch(orders), [orders]);
+  const groupedOrders = useMemo(() => groupOrdersByCheckoutBatch(orders), [orders]);
 
-  // Dữ liệu đã được lọc chính xác theo employeeId ở phía server qua extraParams
-  const groupedOrders = rawGrouped;
+  // Mặc định hiển thị đơn đầu tiên ở Sub panel cho giao diện Main-Sub luôn đầy đặn, gọn gàng
+  const activeOrder = useMemo(() => {
+    if (selectedOrder) {
+      const freshMatch = groupedOrders.find((o) => o.id === selectedOrder.id);
+      if (freshMatch) {
+        const userName =
+          freshMatch.client?.fullName || freshMatch.receiverName || freshMatch.user?.fullName || 'Khách hàng';
+        return { ...freshMatch, userName };
+      }
+      return selectedOrder;
+    }
+    const first = groupedOrders[0];
+    if (!first) return null;
+    const userName = first.client?.fullName || first.receiverName || first.user?.fullName || 'Khách hàng';
+    return { ...first, userName };
+  }, [selectedOrder, groupedOrders]);
 
   const handleStatusChange = async (orderId, newStatus, note) => {
     try {
       await ordersApi.updateOrderStatus(orderId, newStatus, note);
       await fetchOrders(true);
       setSelectedOrder((prev) => {
-        if (!prev) return prev;
-        const updatedSubs = (prev.subOrders || [prev]).map((so) =>
-          so.id === orderId ? { ...so, status: newStatus } : so
+        const base = prev || activeOrder;
+        if (!base) return null;
+        const updatedSubs = (base.subOrders || [base]).map((so) =>
+          so.id === orderId ? { ...so, status: newStatus } : so,
         );
         return {
-          ...prev,
-          status: prev.id === orderId ? newStatus : prev.status,
+          ...base,
+          status: base.id === orderId ? newStatus : base.status,
           subOrders: updatedSubs,
         };
       });
@@ -163,34 +201,38 @@ export default function OrderManagement() {
     }
   };
 
+  const activeAdvancedCount = [
+    employeeFilter !== 'all',
+    sortOrder !== 'desc',
+    paymentFilter !== 'all',
+    Boolean(fromDate),
+    Boolean(toDate),
+    minTotal !== '',
+    maxTotal !== '',
+    hasDiscountOnly,
+  ].filter(Boolean).length;
+
   const isFiltered = Boolean(
-    search.trim() ||
-    statusFilter !== 'all' ||
-    employeeFilter !== 'all' ||
-    paymentFilter !== 'all' ||
-    fromDate ||
-    toDate ||
-    minTotal !== '' ||
-    maxTotal !== '' ||
-    hasDiscountOnly ||
-    sortOrder !== 'desc' ||
-    page !== 1
+    search.trim() || statusFilter !== 'all' || activeAdvancedCount > 0 || page !== 1,
   );
 
   return (
     <div>
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Page Header */}
+      <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Quản lý đơn hàng &amp; Hóa đơn</h1>
+            <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+              Quản lý đơn hàng &amp; Hóa đơn
+            </h1>
             {reusedFromCache && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
                 ⚡ Tái sử dụng DS gốc (Cache)
               </span>
             )}
           </div>
-          <p className="text-slate-500 dark:text-slate-400">
-            {totalItems} hóa đơn trong hệ thống • Tự động gộp các đơn cùng lượt đặt và tách chi tiết từng đơn khi bấm xem
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {totalItems} hóa đơn trong hệ thống • Bấm chọn hóa đơn bên trái để xem chi tiết và điều phối
           </p>
         </div>
 
@@ -204,7 +246,7 @@ export default function OrderManagement() {
               title="Khôi phục danh sách gốc từ bộ nhớ đệm mà không cần truy vấn lại CSDL"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Bỏ tìm kiếm (Dùng lại DS gốc)
+              Đặt lại bộ lọc
             </Button>
           )}
 
@@ -216,20 +258,8 @@ export default function OrderManagement() {
             className="flex items-center gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            {exportingExcel ? 'Đang xuất...' : 'Xuất Excel (2 Sheet)'}
+            {exportingExcel ? 'Đang xuất...' : 'Xuất Excel'}
           </Button>
-
-          {selectedOrder && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => printInvoicePdf(selectedOrder, { onBlocked: (m) => toast.warning(m) })}
-              className="flex items-center gap-1.5 text-indigo-700 border-indigo-200 hover:bg-indigo-50"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              In / Xuất PDF Hóa đơn
-            </Button>
-          )}
 
           <Button
             variant="outline"
@@ -239,188 +269,240 @@ export default function OrderManagement() {
             title="Chủ động đọc lại danh sách mới nhất từ CSDL PostgreSQL"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Tải lại từ CSDL
+            Tải lại
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-3">
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 flex-1">
-              <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
-              <input
-                type="text"
-                placeholder="Tìm theo mã đơn (#...), tên khách hàng, số điện thoại, hoặc tên sản phẩm..."
-                value={search}
-                onChange={e => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                className="bg-transparent border-none outline-none text-sm w-full text-slate-800 dark:text-slate-100"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={handleResetAndReuseList}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 ml-1"
-                  title="Xóa tìm kiếm và dùng lại danh sách đã tải"
+      {/* MAIN - SUB SPLIT LAYOUT (Main ~62% > Sub ~38%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[13fr_8fr] gap-5 items-start">
+        {/* MAIN PANEL: Compact Toolbar + Wide 5-Column Orders Table */}
+        <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          {/* Compact Single-Row Filter Bar */}
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Combined Status + Search Pill */}
+              <div className="flex items-center flex-1 min-w-[260px] bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-[#2A5C4A]/25 focus-within:border-[#2A5C4A]">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Lọc trạng thái đơn"
+                  className="bg-transparent text-xs font-semibold text-[#1A3A2C] dark:text-[#DEC47E] pr-2 mr-2 border-r border-slate-200 dark:border-slate-700 outline-none cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Select
-                options={[
-                  { value: 'all', label: 'Tất cả trạng thái' },
-                  { value: 'pending', label: 'Chờ xử lý (Pending)' },
-                  { value: 'confirmed', label: 'Đã xác nhận (Confirmed)' },
-                  { value: 'processing', label: 'Vendor đang xử lý (Processing)' },
-                  { value: 'shipping', label: 'Đang vận chuyển (Shipping)' },
-                  { value: 'completed', label: 'Hoàn tất (Completed)' },
-                  { value: 'cancelled', label: 'Đã hủy (Cancelled)' }
-                ]}
-                value={statusFilter}
-                onChange={e => {
-                  setStatusFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full"
-              />
+                  <option value="all">Tất cả</option>
+                  <option value="pending">Chờ xử lý</option>
+                  <option value="confirmed">Đã xác nhận</option>
+                  <option value="processing">Đang chuẩn bị</option>
+                  <option value="shipping">Đang giao</option>
+                  <option value="completed">Hoàn tất</option>
+                  <option value="cancelled">Đã hủy</option>
+                </select>
+                <Search className="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0" />
+                <input
+                  type="text"
+                  placeholder="Tìm mã đơn, khách hàng, SĐT, sản phẩm..."
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  className="bg-transparent border-none outline-none text-xs w-full text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setPage(1);
+                    }}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 ml-1 shrink-0"
+                    title="Xóa từ khóa tìm kiếm"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-              <Select
-                options={[
-                  { value: 'all', label: 'Tất cả nhân viên phụ trách' },
-                  ...employeeOptions
-                ]}
-                value={employeeFilter}
-                onChange={e => {
-                  setEmployeeFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full"
-              />
-
-              <Select
-                options={[
-                  { value: 'desc', label: 'Sắp xếp: Mới nhất (DESC)' },
-                  { value: 'asc', label: 'Sắp xếp: Cũ nhất (ASC)' },
-                ]}
-                value={sortOrder}
-                onChange={e => {
-                  setSortOrder(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full"
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
+              {/* Filter Drawer Toggle Button */}
               <button
                 type="button"
                 onClick={() => setShowAdvanced((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${
+                  showAdvanced || activeAdvancedCount > 0
+                    ? 'bg-[#EEF5F1] dark:bg-[#1A3A2C]/50 text-[#1A3A2C] dark:text-[#DEC47E] border-[#2A5C4A]/30'
+                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/70'
+                }`}
               >
-                <Filter className="w-3.5 h-3.5" />
-                {showAdvanced ? 'Ẩn tìm kiếm nâng cao' : 'Tìm kiếm nâng cao (Ngày, PTTT, Khoảng tiền, KM)'}
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Bộ lọc</span>
+                {activeAdvancedCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-[#1A3A2C] text-white font-bold">
+                    {activeAdvancedCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`}
+                />
               </button>
+
+              <span className="text-xs text-slate-400 dark:text-slate-500 ml-auto whitespace-nowrap">
+                Hiển thị <strong className="text-slate-600 dark:text-slate-300">{totalItems}</strong> đơn
+              </span>
             </div>
 
+            {/* Collapsible Advanced Filters */}
             {showAdvanced && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                <Select
-                  value={paymentFilter}
-                  onChange={(e) => { setPaymentFilter(e.target.value); setPage(1); }}
-                  options={[
-                    { value: 'all', label: 'Tất cả PTTT' },
-                    { value: 'cod', label: 'COD (Tiền mặt)' },
-                    { value: 'momo', label: 'MoMo' },
-                  ]}
-                />
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
-                  title="Từ ngày"
-                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => { setToDate(e.target.value); setPage(1); }}
-                  title="Đến ngày"
-                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="Tiền từ (VNĐ)"
-                  value={minTotal}
-                  onChange={(e) => { setMinTotal(e.target.value); setPage(1); }}
-                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-                <div className="flex items-center gap-2">
+              <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <Select
+                    options={[
+                      { value: 'all', label: 'Tất cả nhân viên phụ trách' },
+                      ...employeeOptions,
+                    ]}
+                    value={employeeFilter}
+                    onChange={(e) => {
+                      setEmployeeFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    className="w-full"
+                  />
+                  <Select
+                    value={paymentFilter}
+                    onChange={(e) => {
+                      setPaymentFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: 'all', label: 'Tất cả thanh toán' },
+                      { value: 'cod', label: 'COD (Tiền mặt)' },
+                      { value: 'momo', label: 'Ví MoMo' },
+                    ]}
+                    className="w-full"
+                  />
+                  <Select
+                    options={[
+                      { value: 'desc', label: 'Sắp xếp: Mới nhất' },
+                      { value: 'asc', label: 'Sắp xếp: Cũ nhất' },
+                    ]}
+                    value={sortOrder}
+                    onChange={(e) => {
+                      setSortOrder(e.target.value);
+                      setPage(1);
+                    }}
+                    className="w-full"
+                  />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => {
+                      setFromDate(e.target.value);
+                      setPage(1);
+                    }}
+                    title="Từ ngày"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  />
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => {
+                      setToDate(e.target.value);
+                      setPage(1);
+                    }}
+                    title="Đến ngày"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Tiền từ (VNĐ)"
+                    value={minTotal}
+                    onChange={(e) => {
+                      setMinTotal(e.target.value);
+                      setPage(1);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  />
                   <input
                     type="number"
                     min="0"
                     placeholder="Đến (VNĐ)"
                     value={maxTotal}
-                    onChange={(e) => { setMaxTotal(e.target.value); setPage(1); }}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    onChange={(e) => {
+                      setMaxTotal(e.target.value);
+                      setPage(1);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                   />
-                  <label className="flex items-center gap-1 whitespace-nowrap cursor-pointer">
+                  <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 whitespace-nowrap cursor-pointer">
                     <input
                       type="checkbox"
                       checked={hasDiscountOnly}
-                      onChange={(e) => { setHasDiscountOnly(e.target.checked); setPage(1); }}
+                      onChange={(e) => {
+                        setHasDiscountOnly(e.target.checked);
+                        setPage(1);
+                      }}
                     />
-                    Có KM
+                    <span>Có KM / Voucher</span>
                   </label>
                 </div>
               </div>
             )}
           </div>
 
+          {/* Wide 5-Column Orders Table */}
           <div className="overflow-x-auto">
             {loading ? (
               <div className="flex items-center justify-center py-20">
-                <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-                <span className="ml-2 text-slate-500">Đang tải...</span>
+                <Loader2 className="w-6 h-6 animate-spin text-[#1A3A2C] dark:text-[#DEC47E]" />
+                <span className="ml-2 text-sm text-slate-500">Đang tải danh sách đơn hàng...</span>
               </div>
             ) : groupedOrders.length === 0 ? (
               <div className="text-center py-20 text-slate-500 dark:text-slate-400">
-                Không tìm thấy đơn hàng nào.
+                Không tìm thấy đơn hàng nào phù hợp.
               </div>
             ) : (
               <table className="w-full text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase whitespace-nowrap">Mã đơn hàng</th>
-                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase whitespace-nowrap">Ngày tạo</th>
-                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right whitespace-nowrap">Tổng tiền</th>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    <th className="px-3.5 py-2.5 whitespace-nowrap">Mã đơn</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Ngày đặt</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Tổng tiền</th>
+                    <th className="px-3 py-2.5 text-center whitespace-nowrap">Trạng thái</th>
+                    <th className="px-3.5 py-2.5 whitespace-nowrap">Thanh toán</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {groupedOrders.map(order => {
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {groupedOrders.map((order) => {
                     const subOrders = order.subOrders || [order];
                     const isMerged = subOrders.length > 1;
                     const fin = computeBatchOrderFinancials(subOrders);
-                    const userName = order.client?.fullName || order.receiverName || order.user?.fullName || 'Khách hàng';
+                    const userName =
+                      order.client?.fullName || order.receiverName || order.user?.fullName || 'Khách hàng';
                     const fullOrderCode = order.orderCode || order.id;
                     const displayOrderCode = `#${formatShortOrderCode(fullOrderCode)}`;
-                    const isSelected = selectedOrder?.id === order.id;
+                    const isSelected = activeOrder?.id === order.id;
+                    const paymentLabel = getPaymentMethodLabel(order);
+                    const paymentStatus = order.payment?.status;
 
                     return (
                       <tr
                         key={order.id}
                         onClick={() => setSelectedOrder({ ...order, userName })}
-                        className={`border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer ${isSelected
-                          ? 'bg-blue-50/80 dark:bg-blue-950/35'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
-                          }`}
+                        className={`transition-colors cursor-pointer border-l-[3px] ${
+                          isSelected
+                            ? 'bg-[#EEF5F1]/90 dark:bg-[#1A3A2C]/35 border-l-[#1A3A2C] dark:border-l-[#C9A84C]'
+                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
                       >
-                        <td className="px-3 py-3 text-sm font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap" title={fullOrderCode}>
+                        <td
+                          className="px-3.5 py-3 text-xs font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E] whitespace-nowrap"
+                          title={fullOrderCode}
+                        >
                           <div className="flex items-center gap-1.5">
                             <span>{displayOrderCode}</span>
                             {isMerged && (
@@ -431,36 +513,48 @@ export default function OrderManagement() {
                           </div>
                         </td>
                         <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {formatDate(order.createdAt)}
+                          {formatCompactDateTime(order.createdAt)}
                         </td>
-                        <td className="px-3 py-3 text-sm text-right whitespace-nowrap">
+                        <td className="px-3 py-3 text-xs text-right whitespace-nowrap">
                           {fin.isPartiallyCancelled ? (
                             <div className="leading-tight">
                               <span className="font-bold text-slate-900 dark:text-slate-100 block">
                                 {formatCurrency(fin.activeTotalAmount)}
                               </span>
-                              <span className="text-[11px] text-slate-400 line-through">
+                              <span className="text-[10px] text-slate-400 line-through">
                                 {formatCurrency(fin.originalTotalAmount)}
-                              </span>
-                              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
-                                • Hủy {fin.cancelledCount}/{fin.totalSubCount}
                               </span>
                             </div>
                           ) : fin.isAllCancelled ? (
                             <div className="leading-tight">
-                              <span className="font-bold text-slate-400 dark:text-slate-500 block">
-                                0 ₫
-                              </span>
-                              <span className="text-[11px] text-slate-400 line-through">
+                              <span className="font-bold text-slate-400 block">0 ₫</span>
+                              <span className="text-[10px] text-slate-400 line-through">
                                 {formatCurrency(fin.originalTotalAmount)}
-                              </span>
-                              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
-                                • {isMerged ? `Đã hủy ${fin.totalSubCount}/${fin.totalSubCount}` : 'Đã hủy'}
                               </span>
                             </div>
                           ) : (
                             <span className="font-bold text-slate-900 dark:text-slate-100">
                               {formatCurrency(fin.activeTotalAmount)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          <Badge variant={getOrderStatusBadgeVariant(order.status)} className="text-[11px]">
+                            {getOrderStatusLabel(order.status)}
+                          </Badge>
+                        </td>
+                        <td className="px-3.5 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          <div className="truncate max-w-[140px]" title={paymentLabel}>
+                            {paymentLabel}
+                          </div>
+                          {paymentStatus === 'paid' && (
+                            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                              Đã thanh toán
+                            </span>
+                          )}
+                          {paymentStatus === 'refunded' && (
+                            <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                              Đã hoàn tiền
                             </span>
                           )}
                         </td>
@@ -474,42 +568,46 @@ export default function OrderManagement() {
 
           {/* Server Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800">
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Trang {page} / {totalPages}
+            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Trang <strong className="text-slate-700 dark:text-slate-200">{page}</strong> / {totalPages}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Button
                   variant="outline"
                   size="sm"
                   icon={ChevronLeft}
                   disabled={page <= 1}
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
                 />
                 <Button
                   variant="outline"
                   size="sm"
                   icon={ChevronRight}
                   disabled={page >= totalPages}
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 />
               </div>
             </div>
           )}
         </div>
 
-        <div className="lg:col-span-7">
-          {selectedOrder ? (
+        {/* SUB PANEL: Compact Order Receipt & Detail Switcher (~38%) */}
+        <div className="min-w-0">
+          {activeOrder ? (
             <OrderDetailModal
               inline
               isOpen
-              onClose={() => setSelectedOrder(null)}
-              order={selectedOrder}
+              onPrint={() =>
+                printInvoicePdf(activeOrder, { onBlocked: (m) => toast.warning(m) })
+              }
+              order={activeOrder}
               onStatusChange={handleStatusChange}
               onOrderUpdated={(updated, meta = {}) => {
                 setSelectedOrder((prev) => {
-                  if (!prev) return updated;
-                  const existingSubs = prev.subOrders || [prev];
+                  const base = prev || activeOrder;
+                  if (!base) return updated;
+                  const existingSubs = base.subOrders || [base];
                   if (existingSubs.length <= 1) return updated;
                   const updatedHandlingHist = extractOrderEmployees(updated).handlingHistory;
                   const nextSubs = existingSubs.map((so) => {
@@ -523,8 +621,8 @@ export default function OrderManagement() {
                     return so;
                   });
                   return {
-                    ...prev,
-                    ...(prev.id === updated.id ? updated : {}),
+                    ...base,
+                    ...(base.id === updated.id ? updated : {}),
                     subOrders: nextSubs,
                   };
                 });
@@ -532,13 +630,13 @@ export default function OrderManagement() {
               }}
             />
           ) : (
-            <div className="bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[520px] flex flex-col items-center justify-center p-6 text-center text-slate-400 dark:text-slate-500">
+            <div className="bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[460px] flex flex-col items-center justify-center p-6 text-center text-slate-400 dark:text-slate-500">
               <Package className="w-10 h-10 mb-2.5 opacity-40" />
               <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                Chưa chọn đơn hàng
+                Chưa có đơn hàng nào
               </p>
               <p className="text-xs mt-1 max-w-[240px]">
-                Bấm vào một hóa đơn ở danh sách bên trái để xem sản phẩm, điều phối nhân sự &amp; vận chuyển.
+                Chọn một hóa đơn ở danh sách bên trái để xem chi tiết sản phẩm và thanh toán.
               </p>
             </div>
           )}

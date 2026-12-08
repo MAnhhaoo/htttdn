@@ -350,8 +350,8 @@ export const OrdersPage = () => {
             onSelectTab={(tabKey) => updateUrlParams({ status: tabKey, page: '1' })}
           />
 
-          {/* MAIN - SUB SPLIT LAYOUT (45% / 55%) */}
-          <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
+          {/* MAIN - SUB SPLIT LAYOUT (Main ~62% / Sub ~38%) */}
+          <div className="grid grid-cols-1 lg:grid-cols-[13fr_8fr] gap-5 items-start">
             <div className="min-w-0">
               <OrdersTableSection
                 orders={mergedFilteredOrders}

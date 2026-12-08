@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Table2, Search, Database } from 'lucide-react';
+import { Table2, Search } from 'lucide-react';
 import { Badge } from '../../../components/ui';
 import { formatVND } from '../../../utils/formatHelpers';
 
@@ -112,25 +112,16 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-      <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/40">
-        <div>
-          <div className="flex items-center gap-2">
-            <Table2 className="w-5 h-5 text-indigo-600" />
-            <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
-              Bảng Thống Kê Tổng Tiền Hóa Đơn Đa Chiều
-            </h3>
-            <Badge variant="outline" className="text-[11px] border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-              <Database className="w-3 h-3 mr-1 inline" />
-              Tối ưu SQL GROUP BY
-            </Badge>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Tổng hợp trực tiếp từ CSDL theo Tháng, Quý, Năm / Các năm, theo Nhân viên phụ trách, và theo Sản phẩm
-          </p>
+      <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/40">
+        <div className="flex items-center gap-2 shrink-0">
+          <Table2 className="w-5 h-5 text-indigo-600 shrink-0" />
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+            Bảng Thống Kê Tổng Tiền Hóa Đơn Đa Chiều
+          </h3>
         </div>
 
         {/* 5 Tabs Selector */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+        <div className="flex flex-nowrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto w-fit max-w-full">
           {[
             { id: 'month', label: `Theo Tháng (${selectedYear})` },
             { id: 'quarter', label: `Theo Quý (${selectedYear})` },
@@ -145,7 +136,7 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
                 setStatsTab(tab.id);
                 setStatsQuickFilter('');
               }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
                 statsTab === tab.id
                   ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'

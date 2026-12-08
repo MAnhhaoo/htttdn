@@ -1,6 +1,14 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, ShieldAlert, X } from 'lucide-react';
-import { Button, useToast, useConfirm } from '../../components/ui';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  ListOrdered,
+  Printer,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
+import { Badge, Button, useToast, useConfirm } from '../../components/ui';
 import {
   computeBatchOrderFinancials,
   extractOrderEmployees,
@@ -8,6 +16,8 @@ import {
   formatShortOrderCode,
   formatVendorCode,
   categorizeEmployeesByDepartment,
+  getOrderStatusBadgeVariant,
+  getOrderStatusLabel,
 } from '../../utils/orderHelpers';
 import { ordersApi, employeesApi, shippingApi } from '../../api';
 import OrderItemsAndTotals from './components/OrderItemsAndTotals';
@@ -16,7 +26,14 @@ import OrderDetailSummary from './components/OrderDetailSummary';
 import OrderTimelinePanel from './components/OrderTimelinePanel';
 import OrderAssignStaffModal from './components/OrderAssignStaffModal';
 
-export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onStatusChange, onOrderUpdated }) {
+export default function OrderDetailModal({
+  isOpen,
+  onClose,
+  onPrint,
+  order: rawOrder,
+  onStatusChange,
+  onOrderUpdated,
+}) {
   const { toast } = useToast();
   const confirm = useConfirm();
 
@@ -34,6 +51,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
   const [cancelReasonText, setCancelReasonText] = useState('');
   const [selectedSubIndex, setSelectedSubIndex] = useState(0);
   const [selectedRowKey, setSelectedRowKey] = useState('0-0');
+  const [showFullDetails, setShowFullDetails] = useState(false);
 
   const resetKey = `${rawOrder?.id || ''}|${isOpen}`;
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
@@ -42,6 +60,7 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
     setSelectedSubIndex(0);
     setSelectedRowKey('0-0');
     setIsCancelPromptOpen(false);
+    setShowFullDetails(false);
   }
 
   if (!rawOrder) return null;
@@ -217,129 +236,107 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
     }
   };
 
-  const modalTitle = isMergedGroup
-    ? `Hóa đơn gộp (${subOrders.length} đơn) • Đơn #${selectedSubIndex + 1}: #${shortOrderCode}`
-    : `Chi tiết hóa đơn #${shortOrderCode}`;
-
-  const footerContent = (
-    <>
-      <Button variant="ghost" size="sm" onClick={onClose}>Đóng</Button>
-      {onStatusChange && (
-        <div className="flex flex-wrap gap-2 ml-auto">
-          {order.status === 'pending' && (
-            <Button
-              size="sm"
-              className="bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white"
-              onClick={() => onStatusChange(order.id, 'confirmed')}
-            >
-              Duyệt đơn {isMergedGroup ? `#${selectedSubIndex + 1}` : ''}
-            </Button>
-          )}
-          {order.status === 'shipping' && (
-            <Button
-              size="sm"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={() => onStatusChange(order.id, 'completed', 'Admin xác nhận hoàn thành đơn hàng')}
-            >
-              <CheckCircle2 className="w-4 h-4 mr-1 inline" />
-              Hoàn thành
-            </Button>
-          )}
-          {order.status !== 'completed' && order.status !== 'cancelled' && (
-            isCancelPromptOpen ? (
-              <div className="flex flex-wrap items-center gap-2 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-lg px-2.5 py-1.5">
-                <input
-                  type="text"
-                  value={cancelReasonText}
-                  onChange={(e) => setCancelReasonText(e.target.value)}
-                  placeholder="Nhập lý do hủy đơn & hoàn kho..."
-                  className="text-xs px-2.5 py-1 rounded border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-w-[200px] outline-none"
-                />
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => {
-                    if (!cancelReasonText.trim()) {
-                      toast.warning('Vui lòng nhập lý do hủy đơn hàng');
-                      return;
-                    }
-                    onStatusChange(order.id, 'cancelled', cancelReasonText.trim());
-                    setIsCancelPromptOpen(false);
-                  }}
-                >
-                  Xác nhận hủy
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setIsCancelPromptOpen(false)}>
-                  Đóng
-                </Button>
-              </div>
-            ) : (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  const defaultReason = escalationLog?.note
-                    ? `Phê duyệt sự cố từ Shipper: ${escalationLog.note}`
-                    : hasFailedShipment
-                      ? 'Giao hàng thất bại / Khách từ chối nhận'
-                      : 'Admin hủy đơn và hoàn kho';
-                  setCancelReasonText(defaultReason);
-                  setIsCancelPromptOpen(true);
-                }}
-              >
-                <ShieldAlert className="w-4 h-4 mr-1 inline" />
-                Hủy đơn
-              </Button>
-            )
-          )}
-        </div>
-      )}
-    </>
-  );
+  const hasFooterActions =
+    Boolean(onStatusChange) &&
+    (order.status === 'pending' ||
+      order.status === 'shipping' ||
+      (order.status !== 'completed' && order.status !== 'cancelled'));
 
   return (
     <>
-      <div className="bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)]">
-        <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <h2 className="text-sm font-semibold text-slate-800 dark:text-white leading-snug">
-            {modalTitle}
-          </h2>
-          {onClose && (
+      <div className="bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)] overflow-hidden">
+        {/* Compact Sticky Subform Header */}
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2
+              className="text-sm font-mono font-bold text-slate-900 dark:text-white truncate"
+              title={fullOrderCode}
+            >
+              #{shortOrderCode}
+            </h2>
+            <Badge
+              variant={getOrderStatusBadgeVariant(order.status)}
+              className="text-[11px] shrink-0"
+            >
+              {getOrderStatusLabel(order.status)}
+            </Badge>
+            {isMergedGroup && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                #{selectedSubIndex + 1}/{subOrders.length}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onPrint && (
+              <button
+                type="button"
+                onClick={onPrint}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="In / Xuất PDF hóa đơn"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>In</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors shrink-0"
-              title="Đóng chi tiết đơn hàng"
+              onClick={() => setShowFullDetails((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                showFullDetails
+                  ? 'bg-[#1A3A2C] text-white border-[#1A3A2C]'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+              title={showFullDetails ? 'Quay lại danh sách sản phẩm & thanh toán' : 'Xem thông tin khách, điều phối nhân sự & lịch sử'}
             >
-              <X className="w-4 h-4" />
+              {showFullDetails ? (
+                <>
+                  <ListOrdered className="w-3.5 h-3.5" />
+                  <span>Sản phẩm</span>
+                </>
+              ) : (
+                <>
+                  <span>Chi tiết</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </>
+              )}
             </button>
-          )}
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                title="Đóng chi tiết đơn hàng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="space-y-4">
-            {showEscalationAlert && (
-              <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl p-4 text-amber-900 dark:text-amber-200">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="font-semibold text-sm">
-                      Cảnh báo sự cố vận chuyển cần Admin xem xét phê duyệt:
+        {/* Subform Body */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+          {showEscalationAlert && (
+            <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl p-3 text-amber-900 dark:text-amber-200">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold">Cảnh báo sự cố vận chuyển cần xử lý</p>
+                  {escalationLog ? (
+                    <p className="bg-white/70 dark:bg-black/30 p-2 rounded-lg border border-amber-200 dark:border-amber-900 font-mono text-[11px]">
+                      {escalationLog.note}
                     </p>
-                    {escalationLog ? (
-                      <p className="text-xs bg-white/70 dark:bg-black/30 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900 font-mono">
-                        {escalationLog.note}
-                      </p>
-                    ) : (
-                      <p className="text-xs">
-                        Kiện hàng đã chuyển sang trạng thái <strong>Giao thất bại / Đã hoàn hàng</strong>. Bạn có thể nhấn <strong>&ldquo;Duyệt hủy đơn &amp; Hoàn kho&rdquo;</strong> bên dưới để hoàn tất quy trình xử lý dừng đơn.
-                      </p>
-                    )}
-                  </div>
+                  ) : (
+                    <p>
+                      Kiện hàng giao thất bại / hoàn hàng. Admin có thể bấm <strong>Hủy đơn</strong> bên dưới để hoàn kho.
+                    </p>
+                  )}
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
+          {!showFullDetails ? (
             <OrderItemsAndTotals
               order={order}
               allProductRows={allProductRows}
@@ -352,12 +349,8 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
               subOrdersCount={subOrders.length}
               batchFin={batchFin}
             />
-
-            <div className="pt-2 border-t border-dashed border-slate-200 dark:border-slate-800 space-y-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Thông tin bổ sung &amp; Điều phối
-              </p>
-
+          ) : (
+            <div className="space-y-3.5">
               <OrderDetailSummary
                 rawOrder={rawOrder}
                 order={order}
@@ -387,12 +380,86 @@ export default function OrderDetailModal({ isOpen, onClose, order: rawOrder, onS
 
               <OrderTimelinePanel statusHistory={order.statusHistory} />
             </div>
-          </div>
+          )}
         </div>
 
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 rounded-b-xl flex flex-wrap items-center justify-end gap-2 shrink-0">
-          {footerContent}
-        </div>
+        {/* Footer Action Bar (only shown when order has actionable transitions) */}
+        {hasFooterActions && (
+          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 flex flex-wrap items-center justify-end gap-2 shrink-0">
+            {order.status === 'pending' && (
+              <Button
+                size="sm"
+                className="bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white"
+                onClick={() => onStatusChange(order.id, 'confirmed')}
+              >
+                Duyệt đơn {isMergedGroup ? `#${selectedSubIndex + 1}` : ''}
+              </Button>
+            )}
+            {order.status === 'shipping' && (
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={() =>
+                  onStatusChange(order.id, 'completed', 'Admin xác nhận hoàn thành đơn hàng')
+                }
+              >
+                <CheckCircle2 className="w-4 h-4 mr-1 inline" />
+                Hoàn thành
+              </Button>
+            )}
+            {order.status !== 'completed' &&
+              order.status !== 'cancelled' &&
+              (isCancelPromptOpen ? (
+                <div className="flex flex-wrap items-center gap-1.5 w-full bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-lg p-2">
+                  <input
+                    type="text"
+                    value={cancelReasonText}
+                    onChange={(e) => setCancelReasonText(e.target.value)}
+                    placeholder="Nhập lý do hủy đơn & hoàn kho..."
+                    className="flex-1 min-w-[160px] text-xs px-2.5 py-1 rounded border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 outline-none"
+                  />
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      if (!cancelReasonText.trim()) {
+                        toast.warning('Vui lòng nhập lý do hủy đơn hàng');
+                        return;
+                      }
+                      onStatusChange(order.id, 'cancelled', cancelReasonText.trim());
+                      setIsCancelPromptOpen(false);
+                    }}
+                  >
+                    Xác nhận
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsCancelPromptOpen(false)}
+                  >
+                    Đóng
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    const defaultReason = escalationLog?.note
+                      ? `Phê duyệt sự cố từ Shipper: ${escalationLog.note}`
+                      : hasFailedShipment
+                        ? 'Giao hàng thất bại / Khách từ chối nhận'
+                        : 'Admin hủy đơn và hoàn kho';
+                    setCancelReasonText(defaultReason);
+                    setIsCancelPromptOpen(true);
+                  }}
+                >
+                  <ShieldAlert className="w-4 h-4 mr-1 inline" />
+                  Hủy đơn
+                </Button>
+              ))}
+          </div>
+        )}
       </div>
 
       <OrderAssignStaffModal

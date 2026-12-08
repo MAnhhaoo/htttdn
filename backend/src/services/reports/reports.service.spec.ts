@@ -1,4 +1,5 @@
 import { PrismaService } from '../../config/database.config';
+import { AnalyticsReportQuerySchema } from '../../validators/report.validator';
 import { ReportsService } from './reports.service';
 
 describe('ReportsService', () => {
@@ -162,6 +163,72 @@ describe('ReportsService', () => {
         netAmount: 2800000,
       }),
     ]);
+  });
+
+  it('supports viewing all 4 quarters when period=quarter and quarter=all', async () => {
+    const parsed = AnalyticsReportQuerySchema.parse({
+      period: 'quarter',
+      year: '2026',
+      quarter: 'all',
+    });
+    expect(parsed.quarter).toBe('all');
+
+    const prisma = {
+      order: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'ord-q1',
+            createdAt: new Date('2026-02-15T10:00:00.000Z'),
+            status: 'completed',
+            subtotalAmount: 1_000_000,
+            discountAmount: 0,
+            totalAmount: 1_000_000,
+            client: { id: 'c1', fullName: 'KH 1', email: 'c1@test.com' },
+            payment: { status: 'paid', method: 'momo', amount: 1_000_000 },
+            details: [],
+          },
+          {
+            id: 'ord-q4',
+            createdAt: new Date('2026-11-20T10:00:00.000Z'),
+            status: 'completed',
+            subtotalAmount: 2_000_000,
+            discountAmount: 0,
+            totalAmount: 2_000_000,
+            client: { id: 'c2', fullName: 'KH 2', email: 'c2@test.com' },
+            payment: { status: 'paid', method: 'momo', amount: 2_000_000 },
+            details: [],
+          },
+        ]),
+        count: jest.fn().mockResolvedValue(2),
+        aggregate: jest.fn().mockResolvedValue({
+          _min: { createdAt: new Date('2026-01-01T00:00:00.000Z') },
+          _max: { createdAt: new Date('2026-12-01T00:00:00.000Z') },
+        }),
+      },
+      vendor: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+      client: { count: jest.fn().mockResolvedValue(2) },
+      product: { count: jest.fn().mockResolvedValue(5) },
+      employee: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    Object.assign(prisma, { extended: prisma });
+
+    const service = new ReportsService(prisma as unknown as PrismaService);
+    const result = await service.analyticsOverview(parsed);
+
+    expect(result.period).toBe('quarter');
+    expect(result.quarter).toBe('all');
+    expect(result.chartData.map((b) => b.label)).toEqual([
+      'Quý 1',
+      'Quý 2',
+      'Quý 3',
+      'Quý 4',
+    ]);
+    expect(result.chartData[0].gmv).toBe(1_000_000);
+    expect(result.chartData[1].gmv).toBe(0);
+    expect(result.chartData[3].gmv).toBe(2_000_000);
   });
 
   it('customerReport avoids unbounded clientId IN (...) in platform view and aggregates accurately', async () => {

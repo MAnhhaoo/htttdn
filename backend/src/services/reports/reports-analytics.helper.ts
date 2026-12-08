@@ -176,7 +176,7 @@ export async function buildAnalyticsOverview(
 
   for (const order of orders) {
     const bucket = bucketMap.get(
-      resolveBucketKey(new Date(order.createdAt), period),
+      resolveBucketKey(new Date(order.createdAt), period, query.quarter),
     );
     if (bucket) bucket.orders += 1;
 
@@ -309,6 +309,8 @@ export async function buildAnalyticsOverview(
   return {
     period,
     year: targetYear,
+    quarter: period === 'quarter' ? (query.quarter ?? 3) : undefined,
+    month: period === 'month' ? query.month : undefined,
     availableYears,
     dateRange: {
       startDate: startDate.toISOString(),

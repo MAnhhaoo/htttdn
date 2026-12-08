@@ -106,9 +106,9 @@ export default function OrdersSlaView({
         </div>
       </div>
 
-      {/* Main - Sub Split Layout (45% / 55%) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
-        {/* MAIN PANEL (45%): SLA Orders List */}
+      {/* Main - Sub Split Layout (60% Main / 40% Sub) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-5 items-start">
+        {/* MAIN PANEL (60%): SLA Orders List */}
         <div className="min-w-0 bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
           <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2">
             <div className="relative">

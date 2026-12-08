@@ -217,10 +217,10 @@ export default function VendorManagement() {
         </div>
       </div>
 
-      {/* Main - Sub Split Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* Main - Sub Split Layout (60% Main / 40% Sub) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-5 items-start">
         {/* MAIN PANEL: Vendor List */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           {/* Filter Bar */}
           <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
             <div className="relative">
@@ -345,7 +345,7 @@ export default function VendorManagement() {
         </div>
 
         {/* SUB PANEL: Inline Vendor Detail */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)] flex flex-col overflow-hidden">
+        <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm lg:sticky lg:top-0 lg:max-h-[calc(100vh-8rem)] flex flex-col overflow-hidden">
           {!selectedVendor ? (
             <div className="flex flex-col items-center justify-center py-24 text-slate-400 text-sm">
               <Store className="w-10 h-10 mb-2 opacity-30" />

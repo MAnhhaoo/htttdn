@@ -248,9 +248,13 @@ export default function AnalyticsHeaderBar({
               <span className="text-xs text-slate-500">Quý:</span>
               <select
                 value={selectedQuarter}
-                onChange={(e) => onSelectedQuarterChange(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onSelectedQuarterChange(val === 'all' ? 'all' : Number(val));
+                }}
                 className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
+                <option value="all">Cả 4 quý (Q1 - Q4)</option>
                 <option value={1}>Quý 1 (T1 - T3)</option>
                 <option value={2}>Quý 2 (T4 - T6)</option>
                 <option value={3}>Quý 3 (T7 - T9)</option>
@@ -266,7 +270,9 @@ export default function AnalyticsHeaderBar({
                 : period === 'year'
                 ? `Cả năm ${selectedYear} (${summary.totalOrdersCount} / ${summary.totalSystemOrdersCount ?? 0} đơn toàn sàn)`
                 : period === 'quarter'
-                ? `Quý ${selectedQuarter}/${selectedYear} (${summary.totalOrdersCount} đơn)`
+                ? selectedQuarter === 'all'
+                  ? `Cả 4 quý năm ${selectedYear} (${summary.totalOrdersCount} đơn)`
+                  : `Quý ${selectedQuarter}/${selectedYear} (${summary.totalOrdersCount} đơn)`
                 : period === 'month'
                 ? `Tháng ${selectedMonth}/${selectedYear} (${summary.totalOrdersCount} đơn)`
                 : period === 'week'

@@ -60,7 +60,31 @@ describe('Excel Import/Export Helpers', () => {
       'TheoNam',
       'Top5SP_TheoQuy',
       'TopKhachHang',
+      'TopGianHang',
+      'TheoNhanVien',
+      'TheoSanPham',
     ]);
+    const overviewSheet = wb.getWorksheet('TongQuan');
+    const overviewTexts = overviewSheet
+      ?.getSheetValues()
+      .flat()
+      .filter((v): v is string => typeof v === 'string');
+    expect(
+      overviewTexts?.some((t) => t.includes('MIVA FASHION — BÁO CÁO THỐNG KÊ')),
+    ).toBe(true);
+    expect(
+      overviewTexts?.some((t) => t.includes('2. THỐNG KÊ THEO QUÝ NĂM 2026')),
+    ).toBe(true);
+    expect(
+      overviewTexts?.some((t) =>
+        t.includes('3. TOP 5 SẢN PHẨM — TỔNG TIỀN THEO QUÝ NĂM 2026'),
+      ),
+    ).toBe(true);
+    expect(
+      overviewTexts?.some((t) =>
+        t.includes('4. TOP 10 KHÁCH HÀNG THEO TỔNG CHI TIÊU & TỔNG MUA'),
+      ),
+    ).toBe(true);
   });
 
   it('round-trips stock import template and validates valid/invalid rows cleanly', async () => {

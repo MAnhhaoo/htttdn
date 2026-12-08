@@ -20,7 +20,7 @@ import {
   AlertTriangle,
   Loader2,
   ArrowRight,
-  BarChart3,
+  Calendar,
 } from 'lucide-react';
 import { getOrderStatusLabel, getOrderStatusBadgeVariant } from '@shared/utils/statusConfig';
 import { useAuth } from '../../contexts/useAuth';
@@ -30,10 +30,126 @@ import { reviewService } from '../../services/reviewService';
 import { formatCurrency, formatShortOrderCode } from '../../utils/formatHelpers';
 import { Badge, useToast } from '../../components/ui';
 
-const DAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const WEEK_DAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 function toLocalDateKey(dateObj) {
   return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+}
+
+function buildVendorPeriodBuckets({
+  period,
+  selectedYear,
+  selectedMonth,
+  selectedQuarter,
+  startDate,
+  endDate,
+  availableYears,
+  latestOrderDateInYear,
+}) {
+  const chartDataMap = new Map();
+  const addBucket = (key, name) => {
+    chartDataMap.set(key, { name, revenue: 0, orderIds: new Set() });
+  };
+
+  if (period === 'year') {
+    for (let m = 1; m <= 12; m++) {
+      addBucket(`${selectedYear}-${String(m).padStart(2, '0')}`, `Tháng ${m}`);
+    }
+    return {
+      chartDataMap,
+      resolveKey: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+    };
+  }
+
+  if (period === 'quarter') {
+    if (selectedQuarter === 'all') {
+      [1, 2, 3, 4].forEach((q) => addBucket(`${selectedYear}-Q${q}`, `Quý ${q}`));
+      return {
+        chartDataMap,
+        resolveKey: (d) => `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`,
+      };
+    }
+    const qNum = Number(selectedQuarter) || 1;
+    const startMonth = (qNum - 1) * 3 + 1;
+    for (let offset = 0; offset < 3; offset++) {
+      const m = startMonth + offset;
+      addBucket(`${selectedYear}-${String(m).padStart(2, '0')}`, `Tháng ${m}`);
+    }
+    return {
+      chartDataMap,
+      resolveKey: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+    };
+  }
+
+  if (period === 'month') {
+    const mNum = Number(selectedMonth) || 1;
+    const lastDay = new Date(selectedYear, mNum, 0).getDate();
+    const mStr = String(mNum).padStart(2, '0');
+    for (let day = 1; day <= lastDay; day++) {
+      const dStr = String(day).padStart(2, '0');
+      addBucket(`${selectedYear}-${mStr}-${dStr}`, `${dStr}/${mStr}`);
+    }
+    return {
+      chartDataMap,
+      resolveKey: (d) => toLocalDateKey(d),
+    };
+  }
+
+  if (period === 'week') {
+    const now = new Date();
+    const refDate =
+      latestOrderDateInYear ||
+      (selectedYear === now.getFullYear() ? now : new Date(selectedYear, 8, 20));
+    const dayOfWeek = refDate.getDay();
+    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(
+      refDate.getFullYear(),
+      refDate.getMonth(),
+      refDate.getDate() + diffToMonday,
+    );
+    for (let i = 0; i < 7; i++) {
+      const cur = new Date(monday);
+      cur.setDate(monday.getDate() + i);
+      addBucket(
+        toLocalDateKey(cur),
+        `${WEEK_DAY_LABELS[i]} (${cur.getDate()}/${cur.getMonth() + 1})`,
+      );
+    }
+    return {
+      chartDataMap,
+      resolveKey: (d) => toLocalDateKey(d),
+    };
+  }
+
+  if (period === 'custom') {
+    const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date();
+    const end = endDate ? new Date(`${endDate}T00:00:00`) : new Date();
+    if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && start <= end) {
+      const cursor = new Date(start);
+      let guard = 0;
+      while (cursor <= end && guard < 366) {
+        addBucket(
+          toLocalDateKey(cursor),
+          `${String(cursor.getDate()).padStart(2, '0')}/${String(cursor.getMonth() + 1).padStart(2, '0')}`,
+        );
+        cursor.setDate(cursor.getDate() + 1);
+        guard++;
+      }
+    }
+    return {
+      chartDataMap,
+      resolveKey: (d) => toLocalDateKey(d),
+    };
+  }
+
+  // 'all' — toàn bộ thời gian theo từng năm (giống Admin)
+  [...availableYears].reverse().forEach((yr) => {
+    addBucket(`${yr}`, `Năm ${yr}`);
+  });
+  return {
+    chartDataMap,
+    resolveKey: (d) => `${d.getFullYear()}`,
+  };
 }
 
 function StatCard({ title, value, icon: Icon, color, subtitle }) {
@@ -64,10 +180,19 @@ export default function Dashboard() {
   const { isDark } = useTheme();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
-  const [timeRange, setTimeRange] = useState('all');
+  const now = useMemo(() => new Date(), []);
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth() + 1;
+  const currentQuarter = Math.ceil(currentMonth / 3);
+
+  // Kỳ phân tích đồng bộ với Admin: 'all' | 'custom' | 'year' | 'quarter' | 'month' | 'week'
+  const [period, setPeriod] = useState('all');
+  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [selectedQuarter, setSelectedQuarter] = useState(currentQuarter);
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
-    d.setDate(d.getDate() - 6);
+    d.setDate(d.getDate() - 29);
     return toLocalDateKey(d);
   });
   const [endDate, setEndDate] = useState(() => toLocalDateKey(new Date()));
@@ -160,6 +285,23 @@ export default function Dashboard() {
     };
   }, [applyDashboardPayload, fetchDashboardData, toast]);
 
+  const availableYears = useMemo(() => {
+    let minYear = currentYear;
+    let maxYear = currentYear;
+    allVendorOrderDetails.forEach((od) => {
+      if (!od.order?.createdAt) return;
+      const y = new Date(od.order.createdAt).getFullYear();
+      if (!Number.isNaN(y)) {
+        if (y < minYear) minYear = y;
+        if (y > maxYear) maxYear = y;
+      }
+    });
+    const years = [];
+    for (let y = maxYear; y >= minYear; y--) years.push(y);
+    if (years.length === 1) years.push(years[0] - 1);
+    return years;
+  }, [allVendorOrderDetails, currentYear]);
+
   const { overviewStats, revenueData, topProductsData, recentOrderDetails } = useMemo(() => {
     let totalStock = 0;
     let lowStockCount = 0;
@@ -173,51 +315,27 @@ export default function Dashboard() {
       });
     });
 
-    const rangeConfig = {
-      '7d': { days: 7, type: 'day' },
-      '1m': { days: 30, type: 'day' },
-      '6m': { months: 6, type: 'month' },
-      '1y': { months: 12, type: 'month' },
-      all: { months: 12, type: 'month' },
-      custom: { type: 'custom' },
-    };
-    const config = rangeConfig[timeRange] || rangeConfig['7d'];
-    const chartDataMap = new Map();
-
-    if (config.type === 'custom') {
-      const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date();
-      const end = endDate ? new Date(`${endDate}T00:00:00`) : new Date();
-      if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && start <= end) {
-        const cursor = new Date(start);
-        let guard = 0;
-        while (cursor <= end && guard < 366) {
-          const dateStr = toLocalDateKey(cursor);
-          const name = `${String(cursor.getDate()).padStart(2, '0')}/${String(cursor.getMonth() + 1).padStart(2, '0')}`;
-          chartDataMap.set(dateStr, { name, revenue: 0, orderIds: new Set() });
-          cursor.setDate(cursor.getDate() + 1);
-          guard++;
+    let latestOrderDateInYear = null;
+    allVendorOrderDetails.forEach((od) => {
+      if (!od.order?.createdAt) return;
+      const d = new Date(od.order.createdAt);
+      if (d.getFullYear() === selectedYear) {
+        if (!latestOrderDateInYear || d > latestOrderDateInYear) {
+          latestOrderDateInYear = d;
         }
       }
-    } else if (config.type === 'day') {
-      for (let i = config.days - 1; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const dateStr = toLocalDateKey(d);
-        const name =
-          config.days === 7
-            ? DAY_LABELS[d.getDay()]
-            : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-        chartDataMap.set(dateStr, { name, revenue: 0, orderIds: new Set() });
-      }
-    } else {
-      for (let i = config.months - 1; i >= 0; i--) {
-        const d = new Date();
-        d.setMonth(d.getMonth() - i);
-        const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        const name = `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(-2)}`;
-        chartDataMap.set(monthStr, { name, revenue: 0, orderIds: new Set() });
-      }
-    }
+    });
+
+    const { chartDataMap, resolveKey } = buildVendorPeriodBuckets({
+      period,
+      selectedYear,
+      selectedMonth,
+      selectedQuarter,
+      startDate,
+      endDate,
+      availableYears,
+      latestOrderDateInYear,
+    });
 
     let totalRevenueAllTime = 0;
     let periodRevenue = 0;
@@ -230,32 +348,31 @@ export default function Dashboard() {
     allVendorOrderDetails.forEach((od) => {
       const orderId = od.order?.id;
       const status = od.order?.status;
+      const isCompletedPaid =
+        status === 'completed' && od.order?.payment?.status !== 'refunded';
       allVendorOrderSet.add(orderId);
 
       if (status === 'pending' || status === 'confirmed' || status === 'processing') {
         pendingOrderSet.add(orderId);
       }
-      if (status === 'completed') {
+      if (isCompletedPaid) {
         totalRevenueAllTime += od.itemNetRevenue;
       }
 
       const orderDate = new Date(od.order?.createdAt || 0);
-      const matchKey =
-        config.type === 'day' || config.type === 'custom'
-          ? toLocalDateKey(orderDate)
-          : `${orderDate.getFullYear()}-${String(orderDate.getMonth() + 1).padStart(2, '0')}`;
+      const matchKey = resolveKey(orderDate);
 
       if (chartDataMap.has(matchKey)) {
         const bucket = chartDataMap.get(matchKey);
         bucket.orderIds.add(orderId);
-        if (status === 'completed') {
+        if (isCompletedPaid) {
           bucket.revenue += od.itemNetRevenue;
         }
       }
 
-      if (timeRange === 'all' || chartDataMap.has(matchKey)) {
+      if (period === 'all' || chartDataMap.has(matchKey)) {
         periodOrderSet.add(orderId);
-        if (status === 'completed') {
+        if (isCompletedPaid) {
           periodRevenue += od.itemNetRevenue;
           periodCompletedOrderSet.add(orderId);
           const pName = od.productName || 'Sản phẩm khác';
@@ -282,7 +399,7 @@ export default function Dashboard() {
 
     return {
       overviewStats: {
-        revenue: timeRange === 'all' ? totalRevenueAllTime : periodRevenue,
+        revenue: period === 'all' ? totalRevenueAllTime : periodRevenue,
         totalRevenueAllTime,
         totalOrders: allVendorOrderSet.size,
         periodOrders,
@@ -297,7 +414,17 @@ export default function Dashboard() {
       topProductsData: topProds,
       recentOrderDetails: allVendorOrderDetails.slice(0, 8),
     };
-  }, [allProducts, allVendorOrderDetails, timeRange, startDate, endDate]);
+  }, [
+    allProducts,
+    allVendorOrderDetails,
+    period,
+    selectedYear,
+    selectedMonth,
+    selectedQuarter,
+    startDate,
+    endDate,
+    availableYears,
+  ]);
 
   if (loading) {
     return (
@@ -309,50 +436,209 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-            Tổng quan &amp; Phân tích Doanh thu
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Xin chào, <span className="font-semibold text-slate-700 dark:text-slate-200">{user?.storeName || user?.fullName || 'Đối tác MIVA'}</span> — theo dõi hiệu quả kinh doanh gian hàng theo thời gian thực.
-          </p>
+      <div>
+        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+          Tổng quan &amp; Phân tích Doanh thu
+        </h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+          Xin chào, <span className="font-semibold text-slate-700 dark:text-slate-200">{user?.storeName || user?.fullName || 'Đối tác MIVA'}</span> — theo dõi hiệu quả kinh doanh gian hàng theo thời gian thực.
+        </p>
+      </div>
+
+      {/* Period Selector Bar (đồng bộ theo Tuần / Tháng / Quý / Năm / Tùy Chọn / Toàn Bộ như Admin) */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            Kỳ phân tích:
+          </span>
+          <div className="flex flex-wrap items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+            {[
+              { id: 'all', label: 'Toàn Bộ' },
+              { id: 'custom', label: 'Tùy Chọn Ngày' },
+              { id: 'year', label: 'Theo Năm' },
+              { id: 'quarter', label: 'Theo Quý' },
+              { id: 'month', label: 'Theo Tháng' },
+              { id: 'week', label: 'Theo Tuần' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriod(p.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                  period === p.id
+                    ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Kỳ thống kê:</span>
-          {timeRange === 'custom' && (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="date"
-                value={startDate}
-                max={endDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-              <span className="text-xs text-slate-400">-</span>
-              <input
-                type="date"
-                value={endDate}
-                min={startDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+        {/* Dynamic Period Dropdowns & Custom Date Inputs */}
+        <div className="flex flex-wrap items-center gap-3">
+          {period === 'custom' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-slate-500 font-medium">Từ:</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  max={endDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-slate-500 font-medium">Đến:</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  min={startDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const today = new Date();
+                    const from = new Date(today);
+                    from.setDate(today.getDate() - 6);
+                    setStartDate(toLocalDateKey(from));
+                    setEndDate(toLocalDateKey(today));
+                    setPeriod('custom');
+                  }}
+                  className="text-[11px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 font-medium transition"
+                >
+                  7 ngày qua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const today = new Date();
+                    const from = new Date(today);
+                    from.setDate(today.getDate() - 29);
+                    setStartDate(toLocalDateKey(from));
+                    setEndDate(toLocalDateKey(today));
+                    setPeriod('custom');
+                  }}
+                  className="text-[11px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 font-medium transition"
+                >
+                  30 ngày qua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const today = new Date();
+                    const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+                    setStartDate(toLocalDateKey(firstOfMonth));
+                    setEndDate(toLocalDateKey(today));
+                    setPeriod('custom');
+                  }}
+                  className="text-[11px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 font-medium transition"
+                >
+                  Tháng này
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const today = new Date();
+                    const firstOfYear = new Date(today.getFullYear(), 0, 1);
+                    setStartDate(toLocalDateKey(firstOfYear));
+                    setEndDate(toLocalDateKey(today));
+                    setPeriod('custom');
+                  }}
+                  className="text-[11px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 font-medium transition"
+                >
+                  Năm nay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriod('all')}
+                  className="text-[11px] px-2.5 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 font-semibold transition border border-indigo-200 dark:border-indigo-800"
+                >
+                  Tất cả
+                </button>
+              </div>
             </div>
           )}
-          <select
-            value={timeRange}
-            onChange={(e) => setTimeRange(e.target.value)}
-            className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-indigo-500"
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500">Năm:</span>
+            <select
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {period === 'month' && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500">Tháng:</span>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>
+                    Tháng {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {period === 'quarter' && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500">Quý:</span>
+              <select
+                value={selectedQuarter}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedQuarter(val === 'all' ? 'all' : Number(val));
+                }}
+                className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              >
+                <option value="all">Cả 4 quý (Q1 - Q4)</option>
+                <option value={1}>Quý 1 (T1 - T3)</option>
+                <option value={2}>Quý 2 (T4 - T6)</option>
+                <option value={3}>Quý 3 (T7 - T9)</option>
+                <option value={4}>Quý 4 (T10 - T12)</option>
+              </select>
+            </div>
+          )}
+
+          <Badge
+            variant="outline"
+            className="border-indigo-100 bg-indigo-50/50 text-indigo-700 text-xs px-2.5 py-1"
           >
-            <option value="7d">7 ngày qua</option>
-            <option value="1m">30 ngày qua</option>
-            <option value="6m">6 tháng gần nhất</option>
-            <option value="1y">12 tháng gần nhất</option>
-            <option value="all">Toàn thời gian</option>
-            <option value="custom">Tùy chọn ngày (Từ - Đến)</option>
-          </select>
+            Đang lọc:{' '}
+            {period === 'custom'
+              ? `Từ ${startDate} đến ${endDate} (${overviewStats.periodOrders} đơn)`
+              : period === 'year'
+                ? `Cả năm ${selectedYear} (${overviewStats.periodOrders} / ${overviewStats.totalOrders} đơn toàn shop)`
+                : period === 'quarter'
+                  ? selectedQuarter === 'all'
+                    ? `Cả 4 quý năm ${selectedYear} (${overviewStats.periodOrders} đơn)`
+                    : `Quý ${selectedQuarter}/${selectedYear} (${overviewStats.periodOrders} đơn)`
+                  : period === 'month'
+                    ? `Tháng ${selectedMonth}/${selectedYear} (${overviewStats.periodOrders} đơn)`
+                    : period === 'week'
+                      ? `Tuần gần nhất (${selectedYear}) (${overviewStats.periodOrders} đơn)`
+                      : `Toàn bộ thời gian (${overviewStats.periodOrders} đơn)`}
+          </Badge>
         </div>
       </div>
 
