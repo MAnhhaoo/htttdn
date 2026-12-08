@@ -19,9 +19,18 @@ function CancelVendorOrderModalContent({
 }) {
   const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
   const [cancelNote, setCancelNote] = useState('');
+  const [noteError, setNoteError] = useState('');
+
+  const isOtherReason = cancelReason === 'Khác';
 
   const handleConfirm = () => {
-    const fullNote = `${cancelReason}${cancelNote.trim() ? `: ${cancelNote.trim()}` : ''}`;
+    const trimmed = cancelNote.trim();
+    if (isOtherReason && !trimmed) {
+      setNoteError('Vui lòng nhập lý do hủy chi tiết khi chọn mục "Khác".');
+      return;
+    }
+    setNoteError('');
+    const fullNote = `${cancelReason}${trimmed ? `: ${trimmed}` : ''}`;
     onConfirm(fullNote);
   };
 
@@ -50,19 +59,26 @@ function CancelVendorOrderModalContent({
     >
       <div className="space-y-4 text-xs">
         <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-lg text-amber-800 dark:text-amber-300 flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <span>
             Khi hủy kiện hàng này, số lượng tồn kho của các sản phẩm bên trong sẽ được tự động cộng trả lại kho của shop.
           </span>
         </div>
 
         <div>
-          <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+          <label
+            htmlFor="cancel-vendor-order-reason"
+            className="font-semibold text-slate-700 dark:text-slate-300 block mb-1"
+          >
             Lý do hủy kiện hàng:
           </label>
           <select
+            id="cancel-vendor-order-reason"
             value={cancelReason}
-            onChange={(e) => setCancelReason(e.target.value)}
+            onChange={(e) => {
+              setCancelReason(e.target.value);
+              if (noteError) setNoteError('');
+            }}
             disabled={loading}
             className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           >
@@ -75,17 +91,45 @@ function CancelVendorOrderModalContent({
         </div>
 
         <div>
-          <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-            Ghi chú bổ sung (tùy chọn):
+          <label
+            htmlFor="cancel-vendor-order-note"
+            className="font-semibold text-slate-700 dark:text-slate-300 block mb-1"
+          >
+            {isOtherReason ? (
+              <>
+                Lý do cụ thể <span className="text-rose-500">*</span>:
+              </>
+            ) : (
+              'Ghi chú bổ sung (tùy chọn):'
+            )}
           </label>
           <textarea
+            id="cancel-vendor-order-note"
             rows={3}
             value={cancelNote}
-            onChange={(e) => setCancelNote(e.target.value)}
+            required={isOtherReason}
+            aria-invalid={Boolean(noteError)}
+            onChange={(e) => {
+              setCancelNote(e.target.value);
+              if (noteError) setNoteError('');
+            }}
             disabled={loading}
-            placeholder="Nhập thông tin chi tiết giải trình cho Admin/Khách hàng..."
-            className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            placeholder={
+              isOtherReason
+                ? 'Vui lòng mô tả rõ lý do hủy kiện hàng...'
+                : 'Nhập thông tin chi tiết giải trình cho Admin/Khách hàng...'
+            }
+            className={`w-full p-2.5 rounded-lg border bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${
+              noteError
+                ? 'border-rose-400 dark:border-rose-500 focus:ring-rose-500/20'
+                : 'border-slate-300 dark:border-slate-700 focus:ring-indigo-500/20'
+            }`}
           />
+          {noteError && (
+            <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400 font-medium">
+              {noteError}
+            </p>
+          )}
         </div>
       </div>
     </Modal>

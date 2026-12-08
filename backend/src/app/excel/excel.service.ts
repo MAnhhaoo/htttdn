@@ -10,6 +10,7 @@ import { PrismaService } from 'src/common/prisma/prisma.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { GetPromotionsQueryDto } from '../promotions/dto/promotion.dto';
 import { AnalyticsReportQueryDto } from '../reports/dto/analytics-report.dto';
+import { TopProductsPeriodQueryDto } from '../reports/dto/top-products-period.dto';
 import { ReportsService } from '../reports/reports.service';
 import {
   buildAnalyticsWorkbook,
@@ -17,6 +18,7 @@ import {
   buildProductsWorkbook,
   buildPromotionsWorkbook,
   buildStockTemplateWorkbook,
+  buildTopProductsPeriodWorkbook,
   type VariantExportRow,
 } from './excel-export.helper';
 import { parseStockImportExcel } from './excel-import.helper';
@@ -32,6 +34,14 @@ export class ExcelService {
   async exportAnalytics(query: AnalyticsReportQueryDto): Promise<Buffer> {
     const data = await this.reportsService.analyticsOverview(query);
     return buildAnalyticsWorkbook(data);
+  }
+
+  async exportTopProductsPeriod(
+    user: UserInfo,
+    query: TopProductsPeriodQueryDto,
+  ): Promise<Buffer> {
+    const report = await this.reportsService.topProductsByPeriod(user, query);
+    return buildTopProductsPeriodWorkbook(report, query.productId);
   }
 
   async exportOrders(

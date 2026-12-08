@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
   Edit,
@@ -11,12 +11,33 @@ import {
   AlertTriangle,
   Eye,
 } from 'lucide-react';
+import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { ExtendEndDateModal } from '@shared/components/common/ExtendEndDateModal';
 import { VoucherDetailModal } from '@shared/components/common/VoucherDetailModal';
 import { voucherService } from '../../services/voucherService';
 import { formatCurrency, formatDate } from '../../utils/formatHelpers';
-import { Button, Input, Badge, Modal, useToast, useConfirm } from '../../components/ui';
+import { Button, Input, Select, Badge, Modal, useToast, useConfirm } from '../../components/ui';
 import VoucherFormModal from './VoucherFormModal';
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả trạng thái' },
+  { value: 'active', label: 'Đang chạy' },
+  { value: 'draft', label: 'Nháp' },
+  { value: 'inactive', label: 'Đã khóa' },
+  { value: 'expired', label: 'Hết hạn' },
+];
+
+function getVoucherEffectiveStatus(voucher) {
+  if (voucher.status === 'inactive') return 'inactive';
+  if (voucher.status === 'draft') return 'draft';
+  if (
+    voucher.status === 'expired' ||
+    (voucher.endDate && new Date(voucher.endDate) < new Date())
+  ) {
+    return 'expired';
+  }
+  return 'active';
+}
 
 export default function VoucherManagement() {
   const { toast } = useToast();
@@ -24,6 +45,8 @@ export default function VoucherManagement() {
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 250);
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [voucherToEdit, setVoucherToEdit] = useState(null);
@@ -67,11 +90,18 @@ export default function VoucherManagement() {
     };
   }, [toast]);
 
-  const filtered = vouchers.filter(
-    (v) =>
-      (v.code || '').toLowerCase().includes(search.toLowerCase()) ||
-      (v.name || '').toLowerCase().includes(search.toLowerCase()),
-  );
+  const filtered = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase();
+    return vouchers.filter((v) => {
+      const matchSearch =
+        !q ||
+        (v.code || '').toLowerCase().includes(q) ||
+        (v.name || '').toLowerCase().includes(q);
+      if (!matchSearch) return false;
+      if (statusFilter === 'all') return true;
+      return getVoucherEffectiveStatus(v) === statusFilter;
+    });
+  }, [vouchers, debouncedSearch, statusFilter]);
 
   const handleAddClick = () => {
     setVoucherToEdit(null);
@@ -144,7 +174,7 @@ export default function VoucherManagement() {
   if (loading) {
     return (
       <div className="flex h-[50vh] items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+        <Loader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-indigo-400" />
       </div>
     );
   }
@@ -170,14 +200,23 @@ export default function VoucherManagement() {
       </div>
 
       <div className="bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1 max-w-md relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
             <Input
               placeholder="Tìm theo mã hoặc tên chương trình voucher..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 focus:ring-indigo-500 focus:border-indigo-500"
+              inputClassName="pl-9 focus:ring-indigo-500 focus:border-indigo-500"
+            />
+          </div>
+          <div className="w-full sm:w-52">
+            <Select
+              aria-label="Lọc theo trạng thái voucher"
+              options={STATUS_FILTER_OPTIONS}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full"
             />
           </div>
         </div>
@@ -264,9 +303,10 @@ export default function VoucherManagement() {
                             variant="ghost"
                             size="sm"
                             icon={Eye}
-                            className="text-slate-400 hover:text-blue-600"
+                            className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
                             onClick={() => setVoucherToView(v)}
                             title="Xem chi tiết & lịch sử sử dụng"
+                            aria-label="Xem chi tiết & lịch sử sử dụng"
                           />
                           <Button
                             variant="ghost"
@@ -274,8 +314,8 @@ export default function VoucherManagement() {
                             icon={CalendarPlus}
                             className={
                               isExpired
-                                ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100'
-                                : 'text-slate-400 hover:text-indigo-600'
+                                ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60'
+                                : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400'
                             }
                             onClick={() => handleOpenExtendModal(v)}
                             title={
@@ -283,14 +323,20 @@ export default function VoucherManagement() {
                                 ? 'Voucher đã hết hạn - Bấm để gia hạn'
                                 : 'Gia hạn thời hạn voucher'
                             }
+                            aria-label={
+                              isExpired
+                                ? 'Gia hạn voucher đã hết hạn'
+                                : 'Gia hạn thời hạn voucher'
+                            }
                           />
                           <Button
                             variant="ghost"
                             size="sm"
                             icon={Edit}
-                            className="text-slate-400 hover:text-indigo-600"
+                            className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400"
                             onClick={() => handleEditClick(v)}
                             title="Chỉnh sửa voucher"
+                            aria-label="Chỉnh sửa voucher"
                           />
                           <Button
                             variant="ghost"
@@ -298,19 +344,21 @@ export default function VoucherManagement() {
                             icon={isLocked ? Unlock : Lock}
                             className={
                               isLocked
-                                ? 'text-slate-400 hover:text-emerald-600'
-                                : 'text-slate-400 hover:text-amber-600'
+                                ? 'text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400'
+                                : 'text-slate-400 hover:text-amber-600 dark:hover:text-amber-400'
                             }
                             onClick={() => handleToggleStatus(v)}
                             title={isLocked ? 'Mở khóa voucher' : 'Khóa voucher'}
+                            aria-label={isLocked ? 'Mở khóa voucher' : 'Khóa voucher'}
                           />
                           <Button
                             variant="ghost"
                             size="sm"
                             icon={Trash2}
-                            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                             onClick={() => setVoucherToDelete(v)}
                             title="Xóa mềm voucher gian hàng"
+                            aria-label="Xóa mềm voucher gian hàng"
                           />
                         </div>
                       </td>

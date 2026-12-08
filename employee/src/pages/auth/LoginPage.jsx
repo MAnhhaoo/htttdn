@@ -21,7 +21,6 @@ export const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
@@ -71,6 +70,7 @@ export const LoginPage = () => {
         type="button"
         onClick={toggleTheme}
         title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+        aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
         className="absolute top-6 right-6 z-20 p-2.5 rounded-full bg-[#0E2219]/85 hover:bg-[#142F23] border border-[#C9A84C]/25 text-[#DEC47E] backdrop-blur-xl transition cursor-pointer"
       >
         {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -105,7 +105,10 @@ export const LoginPage = () => {
           <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#1A3A2C] via-[#C9A84C] to-[#2A5C4A]" />
 
           {error && (
-            <div className="mb-5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-start space-x-2.5">
+            <div
+              role="alert"
+              className="mb-5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-start space-x-2.5"
+            >
               <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <span className="font-medium">{error}</span>
             </div>
@@ -114,12 +117,16 @@ export const LoginPage = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Email Field */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+              <label
+                htmlFor="employee-login-email"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5"
+              >
                 Email nhân viên nội bộ
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
+                  id="employee-login-email"
                   type="email"
                   required
                   autoComplete="username"
@@ -133,12 +140,16 @@ export const LoginPage = () => {
 
             {/* Password Field */}
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+              <label
+                htmlFor="employee-login-password"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1.5"
+              >
                 Mật khẩu
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
+                  id="employee-login-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
@@ -149,9 +160,9 @@ export const LoginPage = () => {
                 />
                 <button
                   type="button"
-                  tabIndex={-1}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition p-0.5"
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition p-0.5 cursor-pointer"
                   title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -159,23 +170,13 @@ export const LoginPage = () => {
               </div>
             </div>
 
-            {/* Remember Me & Help */}
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center space-x-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 accent-[#1A3A2C] dark:accent-[#C9A84C] border-slate-300 dark:border-slate-700 rounded focus:ring-[#2A5C4A]"
-                />
-                <span>Ghi nhớ đăng nhập</span>
-              </label>
-
+            {/* Help note */}
+            <div className="flex items-center justify-end pt-1">
               <span
                 className="text-xs text-slate-400 dark:text-slate-500 cursor-default"
                 title="Liên hệ Quản trị viên để đặt lại mật khẩu"
               >
-                Quên mật khẩu?
+                Quên mật khẩu? Liên hệ Quản trị viên
               </span>
             </div>
 

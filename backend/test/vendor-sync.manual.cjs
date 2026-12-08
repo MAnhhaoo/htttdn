@@ -81,7 +81,7 @@ async function main() {
     adminOrders.on('pageerror', (error) => errors.push(error.message));
     await loginAdminUI(adminOrders, undefined, undefined, abase);
     await adminOrders.goto(`${abase}/orders`);
-    await adminOrders.getByRole('table').waitFor();
+    await adminOrders.getByRole('table').first().waitFor();
 
     const customerOrders = await clientContext.newPage();
     customerOrders.on('pageerror', (error) => errors.push(error.message));
@@ -89,7 +89,7 @@ async function main() {
     await customerOrders.goto(`${cbase}/orders`);
 
     const vendorProducts = await pageAt(vendorContext, `${vbase}/products`);
-    await vendorProducts.getByRole('table').waitFor();
+    await vendorProducts.getByRole('table').first().waitFor();
     const renamedCategory = `${prefix}-CATEGORY`;
     trackNavigation(vendorProducts);
     await checked(

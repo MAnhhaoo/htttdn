@@ -106,6 +106,8 @@ export async function downloadBlobResponse(response, fallbackFilename) {
 export const excelApi = {
   exportAnalytics: (params = {}) =>
     axiosClient.get('/excel/export/analytics', { params, responseType: 'blob' }),
+  exportTopProductsPeriod: (params = {}) =>
+    axiosClient.get('/excel/export/top-products-period', { params, responseType: 'blob' }),
   exportOrders: (params = {}) =>
     axiosClient.get('/excel/export/orders', { params, responseType: 'blob' }),
   exportProducts: () =>
@@ -134,6 +136,8 @@ export const reviewsApi = {
 
 export const reportsApi = {
   getAnalytics: (params = {}) => axiosClient.get('/admin/reports/analytics', { params }),
+  getTopProductsPeriod: (params = {}) =>
+    axiosClient.get('/admin/reports/top-products-period', { params }),
   getCustomerReport: (params = {}) => axiosClient.get('/admin/reports/customers', { params }),
   getCustomerAnalytics: (params = {}) => axiosClient.get('/admin/reports/customer-analytics', { params }),
   getFinanceConfig: () => axiosClient.get('/admin/reports/finance-config'),

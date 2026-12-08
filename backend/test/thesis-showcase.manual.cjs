@@ -324,8 +324,9 @@ async function main() {
     }
     const vendorRegRow = adminPage.locator('tr').filter({ hasText: storeName }).first();
     await vendorRegRow.waitFor({ timeout: 15000 });
+    await vendorRegRow.click();
     await spotlightAndClick(
-      vendorRegRow.locator('button[title="Phê duyệt hồ sơ / gia hạn"]'),
+      adminPage.getByRole('button', { name: 'Phê duyệt', exact: true }).first(),
       'Mở hộp thoại Phê duyệt',
     );
 
@@ -380,12 +381,12 @@ async function main() {
       detail: `Tạo danh mục "${categoryName}" tại Admin -> Trang chủ Khách hàng tự cập nhật không cần F5.`,
     });
 
-    await spotlightAndClick(adminPage.getByRole('button', { name: 'Thêm danh mục' }), 'Thêm danh mục');
-    await spotlightAndFill(adminPage.getByPlaceholder('VD: Sneakers'), categoryName, 'Tên danh mục mới');
+    await spotlightAndClick(adminPage.getByRole('button', { name: /Thêm (danh mục|loại sản phẩm)/i }), 'Thêm loại sản phẩm');
+    await spotlightAndFill(adminPage.getByPlaceholder('VD: Sneakers'), categoryName, 'Tên loại sản phẩm mới');
     const createCatWait = adminPage.waitForResponse(
       (res) => res.request().method() === 'POST' && new URL(res.url()).pathname === '/api/categories',
     );
-    await spotlightAndClick(adminPage.getByRole('button', { name: 'Lưu danh mục' }), 'Lưu danh mục');
+    await spotlightAndClick(adminPage.getByRole('button', { name: /Lưu (danh mục|loại sản phẩm)/i }), 'Lưu loại sản phẩm');
     const createdCat = await expectJson(await createCatWait, 201);
     createdCategoryIds.push(createdCat.id);
 
@@ -464,7 +465,7 @@ async function main() {
     );
     await vendorPage
       .locator('select')
-      .filter({ has: vendorPage.locator('option', { hasText: 'Chọn danh mục' }) })
+      .filter({ has: vendorPage.locator('option', { hasText: /Chọn (danh mục|loại sản phẩm)/i }) })
       .first()
       .selectOption(createdCat.id);
     await vendorPage
@@ -588,7 +589,7 @@ async function main() {
     });
 
     await spotlightAndClick(
-      vendorPage.getByRole('button', { name: '+ Tạo khảo sát khách hàng' }),
+      vendorPage.getByRole('button', { name: /Tạo khảo sát/i }),
       'Tạo khảo sát hậu mãi',
     );
     const surveyTitleInput = vendorPage.getByPlaceholder(
@@ -789,8 +790,9 @@ async function main() {
       detail: 'Kiểm tra tồn kho + thông tin người nhận hợp lệ, bấm duyệt chuyển đơn sang Gian hàng đóng gói.',
     });
 
+    await empOrderRow.click();
     await spotlightAndClick(
-      empOrderRow.locator('button[title="Duyệt đơn hàng hợp lệ"]'),
+      dispatcherPage.getByRole('button', { name: 'Xác nhận đơn', exact: true }).first(),
       'Mở hộp thoại Duyệt đơn',
     );
     const confirmOrderWait = dispatcherPage.waitForResponse(
@@ -810,14 +812,10 @@ async function main() {
     );
     await expectJson(await confirmOrderWait, 200);
 
-    // Chuyển qua xem tab Theo dõi SLA Vendor & Nhật ký thao tác
+    // Chuyển qua xem tab Theo dõi SLA Vendor
     await spotlightAndClick(
       dispatcherPage.getByRole('button', { name: /Theo dõi SLA Vendor/i }),
       'Kiểm tra bảng Giám sát SLA >6h',
-    );
-    await spotlightAndClick(
-      dispatcherPage.getByRole('button', { name: /Nhật ký thao tác/i }),
-      'Xem Nhật ký Kiểm toán (Audit Trail)',
     );
 
     // Admin phân công vận đơn cho Nhân viên Bưu tá nội bộ để sẵn sàng lấy & giao hàng
@@ -1081,7 +1079,11 @@ async function main() {
       clientPage.getByRole('link', { name: /Bắt đầu khảo sát/i }).first(),
       'Mở phiếu khảo sát',
     );
-    await clientPage.getByRole('heading', { name: surveyTitle }).waitFor();
+    await clientPage.waitForURL(/\/surveys\/[^/]+/, { timeout: 15000 });
+    await clientPage.getByRole('heading', { name: surveyTitle }).waitFor({ timeout: 15000 });
+    await clientPage
+      .getByRole('button', { name: /Gửi câu trả lời khảo sát/i })
+      .waitFor({ state: 'visible', timeout: 15000 });
 
     // Trả lời đầy đủ các loại câu hỏi trong biểu mẫu khảo sát (Rating, Trắc nghiệm, Tự luận)
     const fiveStarBtns = clientPage.locator('button[title="5 sao"]');
@@ -1324,8 +1326,9 @@ async function main() {
 
     const productRow = vendorPage.locator('tr').filter({ hasText: productName }).first();
     await productRow.waitFor();
+    await productRow.click();
     await spotlightAndClick(
-      productRow.locator('button[title="Xóa sản phẩm (Ẩn khỏi gian hàng)"]'),
+      vendorPage.locator('button[title="Xóa sản phẩm"]').first(),
       'Bấm Xóa mềm Sản phẩm',
     );
     const delProdWait = vendorPage.waitForResponse(
@@ -1334,7 +1337,7 @@ async function main() {
         new URL(res.url()).pathname === `/api/products/${createdProduct.id}`,
     );
     await spotlightAndClick(
-      vendorPage.getByRole('button', { name: 'Xóa sản phẩm', exact: true }),
+      vendorPage.getByRole('dialog').getByRole('button', { name: 'Xóa sản phẩm', exact: true }),
       'Xác nhận xóa mềm Sản phẩm',
     );
     await expectJson(await delProdWait, 200);

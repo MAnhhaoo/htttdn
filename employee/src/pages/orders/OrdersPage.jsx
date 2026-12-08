@@ -1,10 +1,11 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Package, Store } from 'lucide-react';
-import { useToast } from '@shared/components/ui';
+import { useToast, useConfirm } from '@shared/components/ui';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { useAuth } from '../../contexts/AuthContext';
 import { ordersApi } from '../../api/axiosClient';
+import { isExceptionDepartment } from '../../utils/departmentHelpers';
 import { formatOrder, groupOrdersByCheckoutBatch } from '../../utils/orderFormat';
 import { OrderDetailModal } from '../../components/orders/OrderDetailModal';
 import { OrderActionModal } from '../../components/orders/OrderActionModal';
@@ -20,6 +21,7 @@ const SUB_VIEWS = [
 export const OrdersPage = () => {
   const { user } = useAuth();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawView = searchParams.get('view') || 'list';
@@ -122,7 +124,7 @@ export const OrdersPage = () => {
     setActionModal({ order, mode });
   };
 
-  const canHandleException = user?.department?.includes('Sự cố') || user?.role === 'admin';
+  const canHandleException = isExceptionDepartment(user?.department) || user?.role === 'admin';
 
   // Client-side scope & assigned filters
   const filteredOrders = useMemo(() => {
@@ -216,9 +218,18 @@ export const OrdersPage = () => {
 
   const handleBatchConfirm = async (pendingSubOrders) => {
     if (!pendingSubOrders?.length) return;
+    const confirmed = await confirm({
+      title: 'Xác nhận duyệt hàng loạt',
+      message: `Bạn có chắc chắn muốn duyệt đồng thời ${pendingSubOrders.length} đơn hàng đang chờ xác nhận trong hóa đơn gộp này?`,
+      confirmText: `Duyệt ${pendingSubOrders.length} đơn`,
+      cancelText: 'Hủy bỏ',
+      variant: 'warning',
+    });
+    if (!confirmed) return;
+
+    setBatchSubmitting(true);
     try {
-      setBatchSubmitting(true);
-      await Promise.all(
+      const results = await Promise.allSettled(
         pendingSubOrders.map((so) =>
           ordersApi.updateStatus(so.id, {
             status: 'confirmed',
@@ -226,20 +237,42 @@ export const OrdersPage = () => {
           }),
         ),
       );
-      toast.success(`Đã duyệt thành công ${pendingSubOrders.length} đơn hàng trong hóa đơn gộp!`);
-      await fetchOrders();
-    } catch (err) {
-      toast.error(`Lỗi duyệt hàng loạt: ${err.response?.data?.message || err.message}`);
+      const fulfilledCount = results.filter((r) => r.status === 'fulfilled').length;
+      const rejected = results.filter((r) => r.status === 'rejected');
+
+      if (rejected.length === 0) {
+        toast.success(`Đã duyệt thành công ${fulfilledCount} đơn hàng trong hóa đơn gộp!`);
+      } else if (fulfilledCount > 0) {
+        const firstErr = rejected[0].reason;
+        toast.warning(
+          `Đã duyệt ${fulfilledCount}/${pendingSubOrders.length} đơn. ${rejected.length} đơn gặp lỗi: ${firstErr?.response?.data?.message || firstErr?.message || 'Không thể xử lý'}`,
+        );
+      } else {
+        const firstErr = rejected[0].reason;
+        toast.error(
+          `Lỗi duyệt hàng loạt: ${firstErr?.response?.data?.message || firstErr?.message || 'Không thể xử lý'}`,
+        );
+      }
     } finally {
+      await fetchOrders();
       setBatchSubmitting(false);
     }
   };
 
   const handleBatchTransfer = async (confirmedSubOrders) => {
     if (!confirmedSubOrders?.length) return;
+    const confirmed = await confirm({
+      title: 'Xác nhận bàn giao hàng loạt',
+      message: `Bạn có chắc chắn muốn bàn giao đồng thời ${confirmedSubOrders.length} đơn hàng cho nhà bán hàng xử lý?`,
+      confirmText: `Bàn giao ${confirmedSubOrders.length} đơn`,
+      cancelText: 'Hủy bỏ',
+      variant: 'warning',
+    });
+    if (!confirmed) return;
+
+    setBatchSubmitting(true);
     try {
-      setBatchSubmitting(true);
-      await Promise.all(
+      const results = await Promise.allSettled(
         confirmedSubOrders.map((so) =>
           ordersApi.updateStatus(so.id, {
             status: 'processing',
@@ -248,13 +281,24 @@ export const OrdersPage = () => {
           }),
         ),
       );
-      toast.success(
-        `Đã bàn giao ${confirmedSubOrders.length} đơn hàng trong hóa đơn gộp cho Vendor!`,
-      );
-      await fetchOrders();
-    } catch (err) {
-      toast.error(`Lỗi chuyển Vendor hàng loạt: ${err.response?.data?.message || err.message}`);
+      const fulfilledCount = results.filter((r) => r.status === 'fulfilled').length;
+      const rejected = results.filter((r) => r.status === 'rejected');
+
+      if (rejected.length === 0) {
+        toast.success(`Đã bàn giao ${fulfilledCount} đơn hàng trong hóa đơn gộp cho Vendor!`);
+      } else if (fulfilledCount > 0) {
+        const firstErr = rejected[0].reason;
+        toast.warning(
+          `Đã bàn giao ${fulfilledCount}/${confirmedSubOrders.length} đơn. ${rejected.length} đơn gặp lỗi: ${firstErr?.response?.data?.message || firstErr?.message || 'Không thể xử lý'}`,
+        );
+      } else {
+        const firstErr = rejected[0].reason;
+        toast.error(
+          `Lỗi chuyển Vendor hàng loạt: ${firstErr?.response?.data?.message || firstErr?.message || 'Không thể xử lý'}`,
+        );
+      }
     } finally {
+      await fetchOrders();
       setBatchSubmitting(false);
     }
   };
@@ -311,7 +355,7 @@ export const OrdersPage = () => {
                 <Icon className="w-3.5 h-3.5" />
                 <span>{sv.label}</span>
                 {sv.key === 'sla' && slaWarningCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">
                     {slaWarningCount}
                   </span>
                 )}

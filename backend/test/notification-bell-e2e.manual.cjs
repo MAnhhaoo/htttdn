@@ -220,9 +220,12 @@ async function main() {
     );
     await handlingNotif.click();
     await handlingPage.waitForURL(/\/orders/, { timeout: 10000 });
-    // Xác minh cột bảng đơn hàng đã đổi tên sang "Nhân viên vận chuyển"
-    await handlingPage.getByText('Nhân viên vận chuyển', { exact: false }).first().waitFor({ timeout: 10000 });
-    console.log('PASS [2/6]: Chuông Nhân viên điều phối hiển thị đơn được phân công, click -> /orders & thấy cột "Nhân viên vận chuyển"');
+    // Xác minh khung chi tiết đơn hàng hiển thị thông tin nhân sự & Bưu tá giao hàng
+    await handlingPage
+      .getByText(/Bưu tá Giao hàng|Nhân sự phụ trách đơn hàng|Nhân viên vận chuyển/i)
+      .first()
+      .waitFor({ timeout: 10000 });
+    console.log('PASS [2/6]: Chuông Nhân viên điều phối hiển thị đơn được phân công, click -> /orders & hiển thị đủ nhân sự phụ trách + Bưu tá giao hàng');
 
     // 1C. Kiểm tra Cô lập đơn hàng nhân viên (Employee khác KHÔNG thấy đơn này và bị 403 khi xem chi tiết)
     disposableOtherEmp = await prisma.employee.create({

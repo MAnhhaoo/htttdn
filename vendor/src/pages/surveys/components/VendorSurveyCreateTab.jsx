@@ -232,7 +232,7 @@ export default function VendorSurveyCreateTab({ onCreated, onCancel }) {
       <div className="lg:col-span-2 space-y-6">
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-            <Store className="w-5 h-5 text-indigo-600" />
+            <Store className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
             1. Thông tin khảo sát &amp; Chủ đề mẫu
           </h3>
 

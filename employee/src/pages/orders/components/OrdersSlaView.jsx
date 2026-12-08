@@ -169,7 +169,7 @@ export default function OrdersSlaView({
                           #{formatShortOrderCode(order.orderCode || order.id)}
                         </span>
                         {isMerged && (
-                          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                             {subOrders.length} đơn
                           </span>
                         )}

@@ -10,6 +10,13 @@ export default function ProductPricePromoBox({
   tier1PromoDiscount,
 }) {
   if (deal.hasDiscount) {
+    const strikethroughPrice = tier1PromoDiscount > 0 ? rawLineTotal : deal.originalTotal;
+    const totalSaved = Math.max(0, Math.round((strikethroughPrice - deal.totalAmount) * 100) / 100);
+    const totalDiscountPercent =
+      strikethroughPrice > 0 && totalSaved > 0
+        ? Math.min(99, Math.max(1, Math.round((totalSaved / strikethroughPrice) * 100)))
+        : deal.discountPercent;
+
     return (
       <section
         aria-label="Giá sau giảm"
@@ -25,7 +32,7 @@ export default function ProductPricePromoBox({
             </span>
           </span>
           <span className="bg-[#C9A84C]/20 text-[#F5ECD7] border border-[#C9A84C]/35 px-2 py-0.5 rounded text-xs font-bold">
-            Tiết kiệm {formatPrice(deal.discountAmount)} (-{deal.discountPercent}%)
+            Tiết kiệm {formatPrice(totalSaved)} (-{totalDiscountPercent}%)
           </span>
         </div>
 
@@ -39,7 +46,7 @@ export default function ProductPricePromoBox({
               <span>Giá Sau Voucher</span>
             </span>
             <span className="text-sm sm:text-base text-light-muted dark:text-dark-muted line-through">
-              {formatPrice(tier1PromoDiscount > 0 ? rawLineTotal : deal.originalTotal)}
+              {formatPrice(strikethroughPrice)}
             </span>
           </div>
 

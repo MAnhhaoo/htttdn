@@ -283,7 +283,8 @@ async function main() {
     // =========================================================================
     await adminPage.goto(`${ADMIN_BASE}/catalog?tab=promotions`, { waitUntil: 'domcontentloaded' });
     await adminPage.getByText(campaignCode).first().waitFor({ state: 'visible', timeout: 12000 });
-    const row = adminPage.locator('tr').filter({ hasText: campaignCode }).first();
+    const row = adminPage.locator('div[role="button"]').filter({ hasText: campaignCode }).first();
+    await row.waitFor({ state: 'visible', timeout: 12000 });
     const deleteWait = adminPage.waitForResponse(
       (res) =>
         res.request().method() === 'DELETE' &&

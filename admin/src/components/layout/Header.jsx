@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { Moon, Sun, Search, X } from 'lucide-react';
+import { Moon, Sun, Search, X, Menu } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../../contexts/useTheme';
 import NotificationDropdown from './NotificationDropdown';
@@ -12,7 +12,7 @@ const SEARCHABLE_ITEMS = WORKSPACE_GROUPS.flatMap((group) =>
   })),
 );
 
-export default function Header() {
+export default function Header({ onOpenMenu }) {
   const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -51,8 +51,18 @@ export default function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-[#131B17]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4 px-6 transition-colors shrink-0">
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-[#131B17]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6 transition-colors shrink-0">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        {onOpenMenu && (
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-label="Mở menu điều hướng"
+            className="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-[#EEF5F1] hover:text-[#1A3A2C] dark:hover:bg-[#1A3A2C]/50 dark:hover:text-[#DEC47E] transition-colors cursor-pointer shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         {WorkspaceIcon && (
           <div className="w-9 h-9 rounded-xl bg-[#EEF5F1] dark:bg-[#1A3A2C]/60 text-[#1A3A2C] dark:text-[#DEC47E] flex items-center justify-center shrink-0 border border-[#2A5C4A]/15 dark:border-[#C9A84C]/25">
             <WorkspaceIcon className="w-4 h-4" />
@@ -95,7 +105,8 @@ export default function Header() {
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              aria-label="Xóa từ khóa tìm kiếm"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -125,7 +136,7 @@ export default function Header() {
                       </span>
                     </div>
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EEF5F1] text-[#1A3A2C] dark:bg-[#1A3A2C]/70 dark:text-[#DEC47E] border border-[#C9A84C]/25 shrink-0">
-                      MIVA Hub
+                      {item.category}
                     </span>
                   </button>
                 );
@@ -139,7 +150,8 @@ export default function Header() {
         <button
           type="button"
           onClick={toggleTheme}
-          className="p-2 rounded-full text-slate-500 hover:bg-[#EEF5F1] hover:text-[#1A3A2C] dark:text-slate-400 dark:hover:bg-[#1A3A2C]/50 dark:hover:text-[#DEC47E] transition-colors"
+          aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+          className="p-2 rounded-full text-slate-500 hover:bg-[#EEF5F1] hover:text-[#1A3A2C] dark:text-slate-400 dark:hover:bg-[#1A3A2C]/50 dark:hover:text-[#DEC47E] transition-colors cursor-pointer"
           title={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
         >
           {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}

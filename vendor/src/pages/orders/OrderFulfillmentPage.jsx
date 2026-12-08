@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Check,
   FileSpreadsheet,
+  AlertTriangle,
 } from 'lucide-react';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { printInvoicePdf } from '@shared/utils/printPdfUtil';
@@ -256,9 +257,24 @@ export default function OrderFulfillmentPage() {
   return (
     <div className="space-y-6">
       {loadError && (
-        <p role="alert" className="text-sm text-rose-600 font-medium">
-          {loadError}
-        </p>
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 text-sm text-rose-700 dark:text-rose-300 font-medium">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchFulfillmentOrders}
+            disabled={loading}
+            className="border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60"
+          >
+            Thử lại
+          </Button>
+        </div>
       )}
 
       {/* Header */}
@@ -273,7 +289,7 @@ export default function OrderFulfillmentPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
           <Button
             variant="outline"
             onClick={async () => {
@@ -287,22 +303,11 @@ export default function OrderFulfillmentPage() {
                 toast.error('Xuất Excel hóa đơn thất bại');
               }
             }}
-            className="flex items-center gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+            className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
           >
             <FileSpreadsheet className="w-4 h-4" />
             Xuất Excel
           </Button>
-          {filteredOrders[0] && (
-            <Button
-              variant="outline"
-              onClick={() => printInvoicePdf(filteredOrders[0])}
-              className="flex items-center gap-1.5 text-indigo-700 border-indigo-200 hover:bg-indigo-50"
-              title="In / Lưu PDF hóa đơn mới nhất trong danh sách"
-            >
-              <Printer className="w-4 h-4" />
-              Xuất PDF HĐ
-            </Button>
-          )}
           <Button
             variant="outline"
             onClick={fetchFulfillmentOrders}
@@ -366,8 +371,8 @@ export default function OrderFulfillmentPage() {
       {/* Orders List */}
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-          <RefreshCw className="w-8 h-8 animate-spin text-indigo-600 mb-2" />
-          <p className="text-sm text-slate-500">Đang tải danh sách đơn hàng điều phối...</p>
+          <RefreshCw className="w-8 h-8 animate-spin text-indigo-600 dark:text-indigo-400 mb-2" />
+          <p className="text-sm text-slate-500 dark:text-slate-400">Đang tải danh sách đơn hàng điều phối...</p>
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-center">
@@ -571,33 +576,61 @@ export default function OrderFulfillmentPage() {
 
                       {isShipping && (
                         <div className="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 text-xs text-indigo-800 dark:text-indigo-300 flex items-center gap-2">
-                          <Truck className="w-4 h-4 text-indigo-600 shrink-0" />
+                          <Truck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                           <span>Kiện hàng đang được bưu tá vận chuyển giao tới khách hàng.</span>
                         </div>
                       )}
 
                       {isCompleted && (
                         <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           <span>Kiện hàng đã giao thành công và hoàn tất đối soát.</span>
                         </div>
                       )}
 
                       {isCancelled && (
                         <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900 text-xs text-rose-800 dark:text-rose-300 flex items-center gap-2">
-                          <Ban className="w-4 h-4 text-rose-600 shrink-0" />
+                          <Ban className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                           <span>Kiện hàng này đã hủy. Tồn kho sản phẩm đã được tự động hoàn lại.</span>
                         </div>
                       )}
 
-                      <Button
-                        variant="ghost"
-                        onClick={() => setPackingSlipModal(vo)}
-                        className="w-full text-xs text-slate-500 hover:text-indigo-600 py-1.5 flex items-center justify-center gap-1.5"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        In Phiếu Đóng Gói
-                      </Button>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setPackingSlipModal(vo)}
+                          className="w-full text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 py-1.5 flex items-center justify-center gap-1.5 border border-slate-200/80 dark:border-slate-700/80"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          In Phiếu Đóng Gói
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            printInvoicePdf(
+                              {
+                                ...vo,
+                                orderCode: vo.orderCode || vo.order?.orderCode || vo.id,
+                                totalAmount: vo.totalAmount ?? vo.subtotalAmount,
+                                vendor: vo.vendor ?? {
+                                  storeName: user?.storeName,
+                                  fullName: user?.fullName,
+                                },
+                                receiverName: vo.receiverName ?? vo.order?.receiverName,
+                                receiverPhone: vo.receiverPhone ?? vo.order?.receiverPhone,
+                                shippingAddress: vo.shippingAddress ?? vo.order?.shippingAddress,
+                                payment: vo.payment ?? vo.order?.payment,
+                              },
+                              { onBlocked: (msg) => toast.error(msg) },
+                            )
+                          }
+                          className="w-full text-xs py-1.5 flex items-center justify-center gap-1.5 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                          title="In / Lưu PDF hóa đơn cho kiện hàng này"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          In PDF HĐ
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </div>

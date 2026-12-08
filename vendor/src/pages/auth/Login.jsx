@@ -19,7 +19,7 @@ export default function VendorLogin() {
     setIsLoading(true);
     try {
       await login(formData);
-      navigate('/analytics');
+      navigate('/dashboard');
     } catch (err) {
       const msg = err.response?.data?.errors?.[0]?.message || err.response?.data?.message;
       if (Array.isArray(msg)) {
@@ -120,7 +120,7 @@ export default function VendorLogin() {
             value={formData.email}
             onChange={(e) => setFormData({ ...formData, email: e.target.value })}
             required
-            className="focus:ring-[#1A3A2C] dark:focus:ring-[#C9A84C]"
+            inputClassName="focus:ring-[#1A3A2C] dark:focus:ring-[#C9A84C]"
           />
 
           <div className="relative">
@@ -131,30 +131,16 @@ export default function VendorLogin() {
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               required
+              inputClassName="pr-10"
             />
             <button
               type="button"
-              className="absolute right-3 top-[28px] p-1 text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200"
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="absolute right-3 top-[30px] p-1 text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
               onClick={() => setShowPassword(!showPassword)}
             >
               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
-          </div>
-
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                className="rounded border-slate-300 text-[#1A3A2C] focus:ring-[#1A3A2C]"
-              />
-              <span className="text-slate-600 dark:text-slate-400">Ghi nhớ đăng nhập</span>
-            </label>
-            <a
-              href="#"
-              className="text-[#1A3A2C] hover:text-[#2A5C4A] dark:text-[#DEC47E] dark:hover:text-[#C9A84C] font-medium"
-            >
-              Quên mật khẩu?
-            </a>
           </div>
 
           <Button

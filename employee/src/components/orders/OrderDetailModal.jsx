@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   X,
   User,
@@ -14,42 +14,21 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useToast } from '@shared/components/ui';
+import { normalizeEmployeePermissions } from '@shared/utils/formatHelpers';
 import { ordersApi } from '../../api/axiosClient';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatShortOrderCode, computeBatchOrderFinancials } from '../../utils/orderFormat';
-
-const STATUS_CONFIG = {
-  pending: {
-    label: 'Chờ xác nhận',
-    color:
-      'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
-  },
-  confirmed: {
-    label: 'Đã xác nhận',
-    color:
-      'bg-[#EEF5F1] text-[#1A3A2C] border-[#B9D6C6] dark:bg-[#1A3A2C]/50 dark:text-[#8BBAA1] dark:border-[#2A5C4A]',
-  },
-  processing: {
-    label: 'Vendor đang xử lý',
-    color:
-      'bg-[#FBF7EC] text-[#8C6B1F] border-[#E6D39A] dark:bg-[#C9A84C]/15 dark:text-[#DEC47E] dark:border-[#C9A84C]/35',
-  },
-  shipping: {
-    label: 'Đang vận chuyển',
-    color:
-      'bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30',
-  },
-  completed: {
-    label: 'Đã hoàn thành',
-    color:
-      'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
-  },
-  cancelled: {
-    label: 'Đã hủy / Từ chối',
-    color:
-      'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
-  },
-};
+import {
+  isCoordinatorDepartment,
+  isExceptionDepartment,
+} from '../../utils/departmentHelpers';
+import {
+  ORDER_STATUS_CONFIG,
+  formatOrderStatus,
+  formatPaymentMethod,
+  formatPaymentStatus,
+  formatShortOrderCode,
+  computeBatchOrderFinancials,
+} from '../../utils/orderFormat';
 
 const getActorBadge = (actorRole) => {
   if (actorRole?.includes('Nhân viên')) {
@@ -105,6 +84,25 @@ export const OrderDetailModal = ({
     setSelectedRowKey(null);
   }
 
+  const preSubOrders =
+    rawOrder?.subOrders?.length > 0 ? rawOrder.subOrders : rawOrder ? [rawOrder] : [];
+  const preActiveIndex = selectedSubIndex < preSubOrders.length ? selectedSubIndex : 0;
+  const activeOrderId = preSubOrders[preActiveIndex]?.id || preSubOrders[0]?.id || null;
+
+  useEffect(() => {
+    setIsRejectingRefund(false);
+    setRejectReason('Chưa đủ điều kiện hoàn tiền');
+  }, [activeOrderId]);
+
+  useEffect(() => {
+    if (inline || !isOpen) return;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [inline, isOpen, onClose]);
+
   if (!inline && (!isOpen || !rawOrder)) return null;
   if (inline && !rawOrder) {
     return (
@@ -147,12 +145,29 @@ export const OrderDetailModal = ({
     onActiveSubOrderChange?.(subOrders[row.subIndex]);
   };
 
-  const statusInfo = STATUS_CONFIG[order.status] || STATUS_CONFIG.pending;
+  const statusInfo = ORDER_STATUS_CONFIG[order.status] || ORDER_STATUS_CONFIG.pending;
 
+  const isAdmin = currentUser?.role === 'admin';
+  const normalizedPerms = normalizeEmployeePermissions(
+    currentUser?.permissions,
+    currentUser?.department,
+  );
   const canDispatch =
-    currentUser?.department?.includes('Điều phối') || currentUser?.role === 'admin';
+    isAdmin ||
+    normalizedPerms.orders_confirm ||
+    normalizedPerms.orders_dispatch ||
+    isCoordinatorDepartment(currentUser?.department);
   const canHandleException =
-    currentUser?.department?.includes('Sự cố') || currentUser?.role === 'admin';
+    isAdmin ||
+    normalizedPerms.orders_issue_handle ||
+    normalizedPerms.orders_reject ||
+    isExceptionDepartment(currentUser?.department);
+  const isAssignedCoordinator =
+    !order.assignedEmployee?.id && !order.handlingEmployee?.id
+      ? true
+      : order.assignedEmployee?.id === currentUser?.id ||
+        order.handlingEmployee?.id === currentUser?.id;
+  const canApproveRefund = isAdmin || (canDispatch && isAssignedCoordinator);
 
   const pendingSubOrders = subOrders.filter((so) => so.status === 'pending');
   const confirmedSubOrders = subOrders.filter((so) => so.status === 'confirmed');
@@ -160,7 +175,9 @@ export const OrderDetailModal = ({
   const showBatchConfirmBtn = isMergedGroup && canDispatch && pendingSubOrders.length > 1 && Boolean(onBatchConfirm);
   const showBatchTransferBtn = isMergedGroup && canDispatch && confirmedSubOrders.length > 1 && Boolean(onBatchTransfer);
   const showConfirmBtn = order.status === 'pending' && canDispatch;
-  const showRejectBtn = order.status === 'pending' && canHandleException;
+  const showRejectBtn =
+    order.status === 'pending' &&
+    (isAdmin || normalizedPerms.orders_reject || isExceptionDepartment(currentUser?.department));
   const showTransferBtn = order.status === 'confirmed' && canDispatch;
   const showExceptionBtn = canHandleException;
   const hasAnyAction =
@@ -236,8 +253,9 @@ export const OrderDetailModal = ({
         {!inline && onClose && (
           <button
             type="button"
+            aria-label="Đóng hộp thoại"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -262,7 +280,8 @@ export const OrderDetailModal = ({
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1713] overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
               {allProductRows.map((item) => {
                 const isItemSelected = selectedProductItem?.rowKey === item.rowKey;
-                const itemStatusMeta = STATUS_CONFIG[item.subOrderStatus] || STATUS_CONFIG.pending;
+                const itemStatusMeta =
+                  ORDER_STATUS_CONFIG[item.subOrderStatus] || ORDER_STATUS_CONFIG.pending;
                 return (
                   <button
                     key={item.rowKey}
@@ -297,7 +316,7 @@ export const OrderDetailModal = ({
                         </p>
                         {isMergedGroup && (
                           <span
-                            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold border shrink-0 ${itemStatusMeta.color}`}
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold border shrink-0 ${itemStatusMeta.color}`}
                           >
                             {itemStatusMeta.label}
                           </span>
@@ -335,36 +354,6 @@ export const OrderDetailModal = ({
                 );
               })}
             </div>
-
-            {selectedProductItem && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-3.5 py-2.5 text-xs space-y-1">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Chi tiết sản phẩm đang chọn
-                  {isMergedGroup
-                    ? ` • Đơn #${activeSubIndex + 1} (#${selectedProductItem.subOrderShortCode})`
-                    : ''}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="font-bold text-slate-800 dark:text-white">
-                      {selectedProductItem.productName}
-                    </span>
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {selectedProductItem.colorName ? ` • ${selectedProductItem.colorName}` : ''}
-                      {selectedProductItem.sizeName ? ` • Size ${selectedProductItem.sizeName}` : ''}
-                      {selectedProductItem.vendorName ? ` • ${selectedProductItem.vendorName}` : ''}
-                      {selectedProductItem.vendorCode ? ` (${selectedProductItem.vendorCode})` : ''}
-                    </span>
-                  </div>
-                  <div className="shrink-0 font-semibold text-slate-700 dark:text-slate-200">
-                    {selectedProductItem.price?.toLocaleString()} đ × {selectedProductItem.quantity} ={' '}
-                    <strong className="text-[#1A3A2C] dark:text-[#DEC47E]">
-                      {(selectedProductItem.price * selectedProductItem.quantity)?.toLocaleString()} đ
-                    </strong>
-                  </div>
-                </div>
-              </div>
-            )}
 
             <div className="bg-slate-50/70 dark:bg-slate-800/50 rounded-xl px-3.5 py-2.5 border border-slate-200 dark:border-slate-800 space-y-1 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-slate-500 dark:text-slate-400">
@@ -464,7 +453,7 @@ export const OrderDetailModal = ({
                     type="button"
                     disabled={batchSubmitting}
                     onClick={() => onBatchTransfer?.(confirmedSubOrders)}
-                    className="px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] rounded-lg shadow-xs transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>
@@ -511,7 +500,7 @@ export const OrderDetailModal = ({
           </div>
 
           {/* Pending Cancel / Refund Request Banner for Coordinator */}
-          {order.refundRequest?.status === 'pending' && (
+          {order.refundRequest?.status === 'pending' && canApproveRefund && (
             <div className="p-4 rounded-xl border-2 border-amber-300 dark:border-amber-500/50 bg-amber-50/80 dark:bg-amber-950/30 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
@@ -592,7 +581,7 @@ export const OrderDetailModal = ({
                 <p className="flex items-center space-x-1.5">
                   <span className="text-slate-400">Số điện thoại:</span>
                   <span className="font-semibold text-slate-900 dark:text-white">
-                    {order.receiverPhone}
+                    {order.receiverPhone || 'Chưa cập nhật'}
                   </span>
                 </p>
                 <p className="flex items-start space-x-1.5">
@@ -617,10 +606,8 @@ export const OrderDetailModal = ({
               <div className="text-xs space-y-1.5 text-slate-700 dark:text-slate-300">
                 <p>
                   <span className="text-slate-400">Hình thức:</span>{' '}
-                  <span className="font-semibold uppercase font-mono text-slate-900 dark:text-white">
-                    {order.paymentMethod === 'cod'
-                      ? 'Thanh toán khi nhận hàng (COD)'
-                      : 'Chuyển khoản / Trực tuyến'}
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {formatPaymentMethod(order.paymentMethod)}
                   </span>
                 </p>
                 <p>
@@ -636,15 +623,7 @@ export const OrderDetailModal = ({
                             : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                     }`}
                   >
-                    {order.paymentStatus === 'paid'
-                      ? 'Đã thanh toán'
-                      : order.paymentStatus === 'refunded'
-                        ? 'Đã hoàn tiền'
-                        : order.paymentStatus === 'cancelled'
-                          ? 'Đã hủy thanh toán'
-                          : order.paymentStatus === 'failed'
-                            ? 'Thanh toán thất bại'
-                            : 'Chờ thu tiền'}
+                    {formatPaymentStatus(order.paymentStatus)}
                   </span>
                 </p>
                 {order.orderVendors?.length > 0 ? (
@@ -664,7 +643,8 @@ export const OrderDetailModal = ({
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-[#A3B8AE] mt-0.5">
-                          Kho: {v.region} • Hotline: {v.phone}
+                          Kho: {v.region}
+                          {v.phone ? ` • Hotline: ${v.phone}` : ''}
                         </p>
                       </div>
                     ))}
@@ -715,7 +695,7 @@ export const OrderDetailModal = ({
                         <span className="text-xs font-bold text-slate-800 dark:text-white">
                           {order.handlingEmployee.fullName}
                         </span>
-                        <span className="text-[10px] font-mono font-semibold text-[#8C6B1F] dark:text-[#DEC47E] bg-[#FBF7EC] dark:bg-[#C9A84C]/15 px-1 py-0.2 rounded border border-[#E6D39A] dark:border-[#C9A84C]/35">
+                        <span className="text-[10px] font-mono font-semibold text-[#8C6B1F] dark:text-[#DEC47E] bg-[#FBF7EC] dark:bg-[#C9A84C]/15 px-1 py-0.5 rounded border border-[#E6D39A] dark:border-[#C9A84C]/35">
                           {order.handlingEmployee.employeeCode}
                         </span>
                       </div>
@@ -747,7 +727,7 @@ export const OrderDetailModal = ({
                         <span className="text-xs font-bold text-slate-800 dark:text-white">
                           {order.assignedCarrier.fullName}
                         </span>
-                        <span className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-1 py-0.2 rounded border border-emerald-100 dark:border-emerald-500/30">
+                        <span className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-1 py-0.5 rounded border border-emerald-100 dark:border-emerald-500/30">
                           {order.assignedCarrier.employeeCode}
                         </span>
                       </div>
@@ -780,7 +760,7 @@ export const OrderDetailModal = ({
                           <span className="text-xs font-bold text-slate-800 dark:text-white">
                             {order.exceptionEmployee.fullName}
                           </span>
-                          <span className="text-[10px] font-mono font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 px-1 py-0.2 rounded border border-rose-200 dark:border-rose-500/30">
+                          <span className="text-[10px] font-mono font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 px-1 py-0.5 rounded border border-rose-200 dark:border-rose-500/30">
                             {order.exceptionEmployee.employeeCode}
                           </span>
                         </div>
@@ -833,14 +813,14 @@ export const OrderDetailModal = ({
                         {new Date(hist.createdAt).toLocaleString('vi-VN')}
                       </span>
                     </div>
-                    <div className="flex items-center space-x-2 text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                       <span>Trạng thái:</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-300 uppercase font-mono">
-                        {hist.fromStatus || 'Khởi tạo'}
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        {formatOrderStatus(hist.fromStatus)}
                       </span>
                       <span>→</span>
-                      <span className="font-bold text-[#1A3A2C] dark:text-[#DEC47E] uppercase font-mono">
-                        {hist.toStatus}
+                      <span className="font-bold text-[#1A3A2C] dark:text-[#DEC47E]">
+                        {formatOrderStatus(hist.toStatus)}
                       </span>
                     </div>
                     <p className="text-slate-700 dark:text-slate-300 text-xs italic bg-white dark:bg-[#0F1713] p-2 rounded-lg border border-slate-100 dark:border-slate-800">
@@ -871,7 +851,15 @@ export const OrderDetailModal = ({
   if (inline) return panelContent;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chi tiết đơn hàng"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
       {panelContent}
     </div>
   );

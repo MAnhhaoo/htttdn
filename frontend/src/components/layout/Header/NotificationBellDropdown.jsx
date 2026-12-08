@@ -86,16 +86,26 @@ export default function NotificationBellDropdown() {
     }
   }, [isOpen, isAuthenticated, loadNotifications]);
 
-  // Click outside to close
+  // Click outside & Escape key to close
   useEffect(() => {
+    if (!isOpen) return undefined;
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsOpen(false);
       }
     }
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   if (!isAuthenticated) return null;
 
@@ -165,6 +175,8 @@ export default function NotificationBellDropdown() {
           onClick={() => setIsOpen(!isOpen)}
           className="relative p-2 text-light-muted dark:text-dark-muted hover:text-[#1A3A2C] dark:hover:text-primary transition-colors rounded-full focus:outline-none cursor-pointer"
           title="Thông báo"
+          aria-label="Thông báo"
+          aria-expanded={isOpen}
         >
           <Bell className="w-5 h-5 text-[#1A3A2C] dark:text-white" strokeWidth={2.5} />
           {unreadCount > 0 && (
@@ -176,7 +188,7 @@ export default function NotificationBellDropdown() {
 
         {/* Dropdown Menu */}
         {isOpen && (
-          <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-light-border dark:border-dark-border z-50 overflow-hidden animate-fade-in text-light-text dark:text-dark-text">
+          <div className="fixed sm:absolute right-4 sm:right-0 top-16 sm:top-auto sm:mt-2 w-[calc(100vw-2rem)] sm:w-96 max-w-96 bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-light-border dark:border-dark-border z-50 overflow-hidden animate-fade-in text-light-text dark:text-dark-text">
             {/* Header */}
             <div className="p-4 border-b border-light-border dark:border-dark-border flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -256,11 +268,16 @@ export default function NotificationBellDropdown() {
                   const isSubmitted = responseStatus === 'submitted';
                   const isExpired = notif.expiresAt && new Date(notif.expiresAt) < new Date();
 
-                  const isMiva =
-                    notif.survey?.scope === 'platform' || notif.survey?.admin || !notif.survey?.vendor;
-                  const senderName = isMiva
-                    ? 'MIVA Platform'
-                    : notif.survey?.vendor?.storeName || 'Cửa hàng MIVA';
+                  const isVendorSurvey = Boolean(
+                    isSurvey && notif.survey?.vendor && notif.survey?.scope !== 'platform',
+                  );
+                  const senderLabel = isOrderUpdate
+                    ? notif.data?.storeName || 'Cập nhật đơn hàng'
+                    : isVendorSurvey
+                      ? notif.survey?.vendor?.storeName || 'Cửa hàng đối tác'
+                      : isSurvey
+                        ? 'Khảo sát MIVA'
+                        : 'Hệ thống MIVA';
 
                   return (
                     <div
@@ -286,19 +303,17 @@ export default function NotificationBellDropdown() {
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                          {isMiva ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
-                              <ShieldCheck className="w-3 h-3" /> {senderName}
+                          {isOrderUpdate ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
+                              <Package className="w-3 h-3" /> {senderLabel}
+                            </span>
+                          ) : isVendorSurvey ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
+                              <Store className="w-3 h-3" /> {senderLabel}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
-                              <Store className="w-3 h-3" /> {senderName}
-                            </span>
-                          )}
-
-                          {isOrderUpdate && !isSurvey && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded">
-                              Đơn hàng
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
+                              <ShieldCheck className="w-3 h-3" /> {senderLabel}
                             </span>
                           )}
 

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authApi } from '../api/axiosClient';
 
 const AuthContext = createContext(null);
@@ -79,6 +79,25 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('employee_token');
   };
 
+  const updateUser = useCallback((patch) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      return { ...prev, ...patch };
+    });
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const profile = await authApi.me();
+      if (profile) {
+        setUser(profile);
+      }
+      return profile;
+    } catch {
+      return null;
+    }
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -87,6 +106,8 @@ export const AuthProvider = ({ children }) => {
         isLoading,
         login,
         logout,
+        updateUser,
+        refreshUser,
       }}
     >
       {children}

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
@@ -75,65 +76,66 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      {confirmState && (
-        <div
-          className="fixed inset-0 z-[110] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={confirmState.title}
-        >
+      {confirmState &&
+        createPortal(
           <div
-            className="fixed inset-0 bg-[#08130E]/60 backdrop-blur-sm"
-            onClick={() => resolveConfirm(false)}
-          />
-          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <div
-                className={`p-2 rounded-xl shrink-0 ${
-                  confirmState.variant === 'danger'
-                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400'
-                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400'
-                }`}
-              >
-                <AlertTriangle className="w-5 h-5" />
+            className="fixed inset-0 z-[110] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={confirmState.title}
+          >
+            <div
+              className="fixed inset-0 bg-[#08130E]/60 backdrop-blur-sm"
+              onClick={() => resolveConfirm(false)}
+            />
+            <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`p-2 rounded-xl shrink-0 ${
+                    confirmState.variant === 'danger'
+                      ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400'
+                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-base font-bold text-slate-800 dark:text-white">
+                    {confirmState.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                    {confirmState.message}
+                  </p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="text-base font-bold text-slate-800 dark:text-white">
-                  {confirmState.title}
-                </h3>
-                <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                  {confirmState.message}
-                </p>
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => resolveConfirm(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  {confirmState.cancelText}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => resolveConfirm(true)}
+                  className={`px-4 py-2 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer ${
+                    confirmState.variant === 'danger'
+                      ? 'bg-rose-600 hover:bg-rose-700'
+                      : 'bg-[#1A3A2C] hover:bg-[#132B20]'
+                  }`}
+                >
+                  {confirmState.confirmText}
+                </button>
               </div>
             </div>
-            <div className="flex justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => resolveConfirm(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                {confirmState.cancelText}
-              </button>
-              <button
-                type="button"
-                onClick={() => resolveConfirm(true)}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer ${
-                  confirmState.variant === 'danger'
-                    ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-[#1A3A2C] hover:bg-[#132B20]'
-                }`}
-              >
-                {confirmState.confirmText}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
       {toasts.length > 0 && (
         <div
-          role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+          className="fixed bottom-4 inset-x-4 sm:left-auto sm:right-4 sm:max-w-sm sm:w-full z-[100] flex flex-col gap-2 pointer-events-none"
         >
           {toasts.map((item) => {
             const isSuccess = item.type === 'success';
@@ -149,6 +151,7 @@ export function ToastProvider({ children }) {
             return (
               <div
                 key={item.id}
+                role={isError ? 'alert' : 'status'}
                 className={`pointer-events-auto flex items-start gap-2.5 p-3.5 rounded-xl shadow-lg border text-xs font-medium transition-all ${
                   isSuccess
                     ? 'bg-emerald-50 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'

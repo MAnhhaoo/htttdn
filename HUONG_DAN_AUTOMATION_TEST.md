@@ -114,8 +114,11 @@ node test/run-all-automation.cjs --filter=multi-vendor-payment --demo
 # 5. Demo trực quan Đăng ký Đối tác Bán hàng 2 bước & Chặn đăng nhập trước khi Admin duyệt
 node test/run-all-automation.cjs --filter=registration-login --demo
 
-# 6. Chạy nối tiếp nhiều kịch bản tiêu biểu cùng lúc (phân tách bằng dấu phẩy)
-node test/run-all-automation.cjs --filter=soft-delete,voucher-pricing,vendor-sync --demo
+# 6. Demo trực quan Thống Kê Sản Phẩm Theo Tháng / Quý / Năm + Xuất Excel 2 sheet (Admin & Vendor)
+node test/run-all-automation.cjs --filter=top-products-period --demo
+
+# 7. Chạy nối tiếp nhiều kịch bản tiêu biểu cùng lúc (phân tách bằng dấu phẩy)
+node test/run-all-automation.cjs --filter=soft-delete,voucher-pricing,vendor-sync,top-products-period --demo
 ```
 
 ### 4.2. Tùy chỉnh Tốc độ Thao tác (`Slow-Mo`) & Trình duyệt

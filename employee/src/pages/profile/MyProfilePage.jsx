@@ -17,9 +17,11 @@ import {
 import { useToast } from '@shared/components/ui';
 import { normalizeEmployeePermissions } from '@shared/utils/formatHelpers';
 import { profileApi } from '../../api/axiosClient';
+import { useAuth } from '../../contexts/AuthContext';
 
 export const MyProfilePage = () => {
   const { toast } = useToast();
+  const { updateUser } = useAuth();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -40,12 +42,20 @@ export const MyProfilePage = () => {
       setPhone(res.phone || '');
       setAddress(res.address || '');
       setAvatarUrl(res.avatarUrl || '');
+      updateUser({
+        fullName: res.fullName,
+        phone: res.phone,
+        address: res.address,
+        avatarUrl: res.avatarUrl || null,
+        department: res.department,
+        position: res.position,
+      });
     } catch {
       toast.error('Không thể tải thông tin hồ sơ nhân viên.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast, updateUser]);
 
   useEffect(() => {
     fetchProfile();
@@ -68,14 +78,27 @@ export const MyProfilePage = () => {
     }
   };
 
+  const handleCancelEdit = () => {
+    setPhone(profile?.phone || '');
+    setAddress(profile?.address || '');
+    setAvatarUrl(profile?.avatarUrl || '');
+    setEditing(false);
+  };
+
   const handleUpdate = async (e) => {
     e.preventDefault();
     try {
       setSaving(true);
+      const nextAvatarUrl = avatarUrl.trim() || null;
       await profileApi.updateProfile({
         phone,
         address,
-        avatarUrl: avatarUrl.trim() || null,
+        avatarUrl: nextAvatarUrl,
+      });
+      updateUser({
+        phone,
+        address,
+        avatarUrl: nextAvatarUrl,
       });
       setMsg('Cập nhật thông tin liên hệ thành công!');
       toast.success('Cập nhật thông tin liên hệ thành công!');
@@ -111,6 +134,12 @@ export const MyProfilePage = () => {
   const sStart = sch.shiftStart || '08:30';
   const sEnd = sch.shiftEnd || '16:30';
   const sHours = Number(sch.shiftHours || 8);
+  const rawDept = String(profile.department || '').trim();
+  const formattedDepartment = rawDept
+    ? /^phòng\b/i.test(rawDept)
+      ? rawDept
+      : `Phòng ${rawDept}`
+    : '';
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
@@ -163,7 +192,8 @@ export const MyProfilePage = () => {
                   Mã NV: {profile.employeeCode}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {profile.position} • Phòng {profile.department}
+                  {profile.position}
+                  {formattedDepartment ? ` • ${formattedDepartment}` : ''}
                 </p>
               </div>
             </div>
@@ -181,7 +211,7 @@ export const MyProfilePage = () => {
               ) : (
                 <button
                   type="button"
-                  onClick={() => setEditing(false)}
+                  onClick={handleCancelEdit}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 cursor-pointer"
                 >
                   Hủy
@@ -205,13 +235,16 @@ export const MyProfilePage = () => {
               </div>
 
               {editing ? (
-                <div className="space-y-3 pt-1">
+                <form onSubmit={handleUpdate} className="space-y-3 pt-1">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                    <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
                       Ảnh Đại Diện
-                    </label>
+                    </span>
                     <div className="flex items-center gap-2">
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors">
+                      <label
+                        htmlFor="employee-avatar-upload"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#2A5C4A]"
+                      >
                         {uploadingAvatar ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2A5C4A] dark:text-[#DEC47E]" />
                         ) : (
@@ -219,11 +252,12 @@ export const MyProfilePage = () => {
                         )}
                         {uploadingAvatar ? 'Đang tải...' : 'Chọn ảnh'}
                         <input
+                          id="employee-avatar-upload"
                           type="file"
                           accept="image/*"
                           onChange={handleAvatarFileChange}
                           disabled={uploadingAvatar}
-                          className="hidden"
+                          className="sr-only"
                         />
                       </label>
                       {avatarUrl && (
@@ -238,10 +272,14 @@ export const MyProfilePage = () => {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                    <label
+                      htmlFor="employee-profile-phone"
+                      className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1"
+                    >
                       Số Điện Thoại
                     </label>
                     <input
+                      id="employee-profile-phone"
                       type="text"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
@@ -250,10 +288,14 @@ export const MyProfilePage = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                    <label
+                      htmlFor="employee-profile-address"
+                      className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1"
+                    >
                       Địa Chỉ
                     </label>
                     <input
+                      id="employee-profile-address"
                       type="text"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
@@ -261,16 +303,25 @@ export const MyProfilePage = () => {
                       placeholder="Địa chỉ cư trú"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleUpdate}
-                    disabled={saving}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
-                  </button>
-                </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={saving || uploadingAvatar}
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleCancelEdit}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer disabled:opacity-50"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </form>
               ) : (
                 <>
                   <div className="flex items-center gap-3 text-xs text-slate-700 dark:text-slate-300">
@@ -352,7 +403,7 @@ export const MyProfilePage = () => {
         <div className="bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
           <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2 mb-2">
             <ShieldCheck className="w-4 h-4 text-[#2A5C4A] dark:text-[#DEC47E]" />
-            Phạm Vi Phân Quyền Thao Tác (Permissions)
+            Phạm Vi Phân Quyền Thao Tác
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
             Các chức năng bạn được phép truy cập và thực hiện trong hệ thống:

@@ -180,7 +180,7 @@ export default function OrdersListFilterBar({
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
                     isActive
                       ? 'bg-[#C9A84C]/25 text-[#DEC47E]'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'

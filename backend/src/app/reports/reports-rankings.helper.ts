@@ -26,6 +26,249 @@ export interface Top5ProductsByQuarterReport {
   }>;
 }
 
+export type PeriodGranularity = 'month' | 'quarter' | 'year';
+
+export interface PeriodBucket {
+  key: string;
+  label: string;
+}
+
+export interface TopProductPeriodRow {
+  rank: number;
+  productId: string;
+  productName: string;
+  category: string;
+  totalQuantity: number;
+  totalRevenue: number;
+  revenueByBucket: Record<string, number>;
+  quantityByBucket: Record<string, number>;
+}
+
+export interface TopProductsPeriodReport {
+  granularity: PeriodGranularity;
+  year: number;
+  limit: number;
+  availableYears: number[];
+  buckets: PeriodBucket[];
+  totals: {
+    totalQuantity: number;
+    totalRevenue: number;
+  };
+  products: TopProductPeriodRow[];
+}
+
+export async function buildTopProductsPeriodStats(
+  prisma: PrismaService,
+  options: {
+    granularity?: PeriodGranularity;
+    year?: number;
+    limit?: number;
+    vendorId?: string;
+  },
+): Promise<TopProductsPeriodReport> {
+  const nowYear = new Date().getFullYear();
+  const granularity: PeriodGranularity = options.granularity ?? 'quarter';
+  const targetYear = options.year ?? nowYear;
+  const limit = Math.min(10, Math.max(1, options.limit ?? 5));
+  const vendorScope = options.vendorId ? { vendorId: options.vendorId } : {};
+
+  const yearAgg = await prisma.extended.order.aggregate({
+    where: {
+      status: OrderStatus.completed,
+      ...vendorScope,
+    },
+    _min: { createdAt: true },
+    _max: { createdAt: true },
+  });
+
+  const minYear = yearAgg?._min?.createdAt
+    ? Math.min(nowYear, new Date(yearAgg._min.createdAt).getFullYear())
+    : nowYear;
+  const maxYear = yearAgg?._max?.createdAt
+    ? Math.max(nowYear, new Date(yearAgg._max.createdAt).getFullYear())
+    : nowYear;
+
+  const availableYearSet = new Set<number>([nowYear, targetYear]);
+  for (let y = minYear; y <= maxYear; y++) {
+    availableYearSet.add(y);
+  }
+  const availableYears = Array.from(availableYearSet).sort((a, b) => b - a);
+
+  let buckets: PeriodBucket[];
+  let rangeStart: Date | undefined;
+  let rangeEnd: Date | undefined;
+
+  if (granularity === 'month') {
+    buckets = Array.from({ length: 12 }, (_, idx) => ({
+      key: `T${idx + 1}`,
+      label: `T${idx + 1}`,
+    }));
+    rangeStart = new Date(targetYear, 0, 1, 0, 0, 0, 0);
+    rangeEnd = new Date(targetYear, 11, 31, 23, 59, 59, 999);
+  } else if (granularity === 'year') {
+    const startYear = Math.min(minYear, nowYear - 2);
+    const yearsAsc: number[] = [];
+    for (let y = startYear; y <= maxYear; y++) {
+      yearsAsc.push(y);
+    }
+    buckets = yearsAsc.map((y) => ({ key: String(y), label: String(y) }));
+  } else {
+    buckets = [
+      { key: 'Q1', label: 'Q1' },
+      { key: 'Q2', label: 'Q2' },
+      { key: 'Q3', label: 'Q3' },
+      { key: 'Q4', label: 'Q4' },
+    ];
+    rangeStart = new Date(targetYear, 0, 1, 0, 0, 0, 0);
+    rangeEnd = new Date(targetYear, 11, 31, 23, 59, 59, 999);
+  }
+
+  const orders = await prisma.extended.order.findMany({
+    where: {
+      status: OrderStatus.completed,
+      ...vendorScope,
+      ...(rangeStart && rangeEnd
+        ? { createdAt: { gte: rangeStart, lte: rangeEnd } }
+        : {}),
+    },
+    select: {
+      id: true,
+      createdAt: true,
+      subtotalAmount: true,
+      discountAmount: true,
+      payment: { select: { status: true } },
+      details: {
+        select: {
+          price: true,
+          quantity: true,
+          productName: true,
+          productVariant: {
+            select: {
+              productColor: {
+                select: {
+                  product: {
+                    select: {
+                      id: true,
+                      name: true,
+                      category: { select: { name: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const bucketKeys = new Set(buckets.map((b) => b.key));
+  const prodMap = new Map<
+    string,
+    {
+      productId: string;
+      productName: string;
+      category: string;
+      totalQuantity: number;
+      totalRevenue: number;
+      revenueByBucket: Record<string, number>;
+      quantityByBucket: Record<string, number>;
+    }
+  >();
+
+  const createEmptyBucketRecord = (): Record<string, number> => {
+    const record: Record<string, number> = {};
+    for (const b of buckets) {
+      record[b.key] = 0;
+    }
+    return record;
+  };
+
+  for (const order of orders ?? []) {
+    if (order.payment?.status === 'refunded') continue;
+
+    const created = new Date(order.createdAt);
+    const monthIdx = created.getMonth();
+    const bucketKey =
+      granularity === 'month'
+        ? `T${monthIdx + 1}`
+        : granularity === 'year'
+          ? String(created.getFullYear())
+          : `Q${Math.min(4, Math.max(1, Math.floor(monthIdx / 3) + 1))}`;
+
+    if (!bucketKeys.has(bucketKey)) continue;
+
+    const netRatio = computeOrderNetRatio(
+      order.subtotalAmount,
+      order.discountAmount,
+    );
+
+    for (const detail of order.details ?? []) {
+      const product = detail.productVariant?.productColor?.product;
+      const pId = product?.id || detail.productName || 'unknown';
+      const pName = product?.name || detail.productName || 'Sản phẩm';
+      const pCat = product?.category?.name || 'Khác';
+      const qty = Math.max(0, Number(detail.quantity || 0));
+      const rev = Math.round(Number(detail.price || 0) * qty * netRatio);
+
+      let entry = prodMap.get(pId);
+      if (!entry) {
+        entry = {
+          productId: pId,
+          productName: pName,
+          category: pCat,
+          totalQuantity: 0,
+          totalRevenue: 0,
+          revenueByBucket: createEmptyBucketRecord(),
+          quantityByBucket: createEmptyBucketRecord(),
+        };
+        prodMap.set(pId, entry);
+      }
+
+      entry.revenueByBucket[bucketKey] += rev;
+      entry.quantityByBucket[bucketKey] += qty;
+      entry.totalRevenue += rev;
+      entry.totalQuantity += qty;
+    }
+  }
+
+  const ranked = Array.from(prodMap.values())
+    .sort(
+      (a, b) =>
+        b.totalQuantity - a.totalQuantity || b.totalRevenue - a.totalRevenue,
+    )
+    .slice(0, limit);
+
+  const products: TopProductPeriodRow[] = ranked.map((p, idx) => ({
+    rank: idx + 1,
+    productId: p.productId,
+    productName: p.productName,
+    category: p.category,
+    totalQuantity: p.totalQuantity,
+    totalRevenue: p.totalRevenue,
+    revenueByBucket: p.revenueByBucket,
+    quantityByBucket: p.quantityByBucket,
+  }));
+
+  const totals = products.reduce(
+    (acc, item) => ({
+      totalQuantity: acc.totalQuantity + item.totalQuantity,
+      totalRevenue: acc.totalRevenue + item.totalRevenue,
+    }),
+    { totalQuantity: 0, totalRevenue: 0 },
+  );
+
+  return {
+    granularity,
+    year: targetYear,
+    limit,
+    availableYears,
+    buckets,
+    totals,
+    products,
+  };
+}
+
 export async function buildTop5ProductsByQuarter(
   prisma: PrismaService,
   targetYear: number,

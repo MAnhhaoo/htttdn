@@ -300,6 +300,14 @@ const SUITES = [
     needs: ['postgres', 'backend', 'admin', 'vendor'],
   },
   {
+    id: 'top-products-period',
+    tier: 'browser',
+    name: 'Top 5 Products by Month/Quarter/Year Matrix, KPI/Chart Sync & 2-Sheet Excel (Admin & Vendor)',
+    cmd: 'node',
+    cmdArgs: ['test/top-products-period-e2e.manual.cjs'],
+    needs: ['postgres', 'backend', 'admin', 'vendor'],
+  },
+  {
     id: 'advanced-search-gate',
     tier: 'browser',
     name: 'Advanced Search Filter Chips & Suspended Vendor Catalog/Voucher Blocking',

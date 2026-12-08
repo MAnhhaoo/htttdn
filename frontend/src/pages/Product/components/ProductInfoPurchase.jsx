@@ -196,7 +196,7 @@ export default function ProductInfoPurchase({
             <Truck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div className="text-xs sm:text-sm">
               <p className="font-medium text-light-text dark:text-dark-text">
-                Miễn phí vận chuyển toàn quốc
+                Miễn phí vận chuyển toàn quốc cho mọi đơn hàng
               </p>
               <p className="text-xs text-light-muted dark:text-dark-muted mt-0.5">
                 Giao từ {vendorLocation} • Nhận hàng nhanh trong 2–4 ngày
@@ -213,11 +213,11 @@ export default function ProductInfoPurchase({
           <details className="group flex-1 text-xs sm:text-sm">
             <summary className="list-none inline-flex items-center gap-1.5 cursor-pointer text-light-text dark:text-dark-text font-medium select-none">
               <ShieldCheck className="w-4 h-4 text-[#2A5C4A] dark:text-[#C9A84C] shrink-0" />
-              <span>Đổi ý miễn phí 15 ngày • Bảo hiểm bảo vệ người tiêu dùng</span>
+              <span>Hỗ trợ hủy đơn linh hoạt trước khi giao • Cam kết chính hãng 100%</span>
               <ChevronDown className="w-3.5 h-3.5 text-light-muted group-open:rotate-180 transition-transform" />
             </summary>
             <p className="mt-1.5 pl-5.5 text-xs text-light-muted dark:text-dark-muted leading-relaxed">
-              Hỗ trợ trả hàng hoàn tiền trong vòng 15 ngày nếu sản phẩm lỗi từ nhà sản xuất hoặc không đúng mô tả. Cam kết chính hãng 100% trên sàn MIVA.
+              Hỗ trợ hủy đơn hàng linh hoạt trước khi đơn vị vận chuyển tiếp nhận giao hàng và hoàn tiền minh bạch đối với các đơn đã thanh toán trước. Cam kết chính hãng 100% trên sàn MIVA.
             </p>
           </details>
         </div>
@@ -237,6 +237,8 @@ export default function ProductInfoPurchase({
               return (
                 <button
                   key={colorOption.id}
+                  type="button"
+                  aria-pressed={isSelected}
                   onClick={() => onColorSelect(colorOption)}
                   className={`px-4 py-2 text-xs sm:text-sm font-medium border rounded-lg transition-all cursor-pointer ${
                     isSelected
@@ -265,6 +267,8 @@ export default function ProductInfoPurchase({
               return (
                 <button
                   key={variant.id}
+                  type="button"
+                  aria-pressed={isSelected}
                   onClick={() => isAvailable && onVariantSelect(variant)}
                   disabled={!isAvailable}
                   className={`min-w-[68px] px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-all text-center ${
@@ -312,6 +316,7 @@ export default function ProductInfoPurchase({
       {/* Dual CTA Buttons (Thêm Vào Giỏ Hàng + Mua Với Voucher <số tiền> + Yêu thích) */}
       <div className="mt-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <button
+          type="button"
           onClick={onAddToCart}
           disabled={isOutOfStock || isAdding || isBuyingNow}
           className="flex-1 h-13 sm:h-14 px-5 border border-[#1A3A2C] bg-[#EEF5F1] dark:border-[#579678] dark:bg-[#1A3A2C]/40 text-[#1A3A2C] dark:text-[#DCEAE2] hover:bg-[#DCEAE2] dark:hover:bg-[#1A3A2C]/70 font-semibold rounded-lg flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
@@ -325,6 +330,7 @@ export default function ProductInfoPurchase({
         </button>
 
         <button
+          type="button"
           onClick={onBuyNow}
           disabled={isOutOfStock || isAdding || isBuyingNow}
           className="flex-1 h-13 sm:h-14 px-5 bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white font-bold rounded-lg flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-[#1A3A2C]/20 active:scale-98 cursor-pointer"
@@ -352,14 +358,16 @@ export default function ProductInfoPurchase({
         </button>
 
         <button
+          type="button"
+          aria-pressed={isFavorite}
           onClick={onToggleFavorite}
           className={`h-13 sm:h-14 sm:w-14 px-4 sm:px-0 border rounded-lg flex items-center justify-center transition-all shrink-0 cursor-pointer ${
             isFavorite
               ? 'border-[#C9A84C] bg-[#FBF7EC] dark:bg-[#C9A84C]/15 text-[#C9A84C]'
               : 'border-light-border dark:border-dark-border text-light-muted hover:text-[#C9A84C] hover:border-[#C9A84C] hover:bg-[#FBF7EC] dark:hover:bg-[#C9A84C]/15'
           }`}
-          title="Yêu thích"
-          aria-label="Yêu thích"
+          title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+          aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
         >
           <Heart className={`w-5 h-5 sm:w-6 sm:h-6 ${isFavorite ? 'fill-current' : ''}`} />
         </button>

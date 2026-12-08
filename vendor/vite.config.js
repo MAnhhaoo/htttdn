@@ -18,6 +18,7 @@ export default defineConfig({
       { find: /^react-dom$/, replacement: path.resolve(rootDir, './node_modules/react-dom/index.js') },
       { find: /^react-dom\/(.*)$/, replacement: path.resolve(rootDir, './node_modules/react-dom/$1') },
       { find: /^lucide-react$/, replacement: path.resolve(rootDir, './node_modules/lucide-react') },
+      { find: /^recharts$/, replacement: path.resolve(rootDir, './node_modules/recharts') },
       { find: /^axios$/, replacement: path.resolve(rootDir, './node_modules/axios') },
       { find: /^socket\.io-client$/, replacement: path.resolve(rootDir, './node_modules/socket.io-client') },
     ],

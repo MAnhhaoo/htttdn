@@ -1,6 +1,66 @@
+import { useState } from 'react';
 import { Edit, Trash2, Package, PackagePlus, Lock, Unlock } from 'lucide-react';
 import { Modal, Button, Badge } from '../../components/ui';
 import { formatCurrency } from '../../utils/formatHelpers';
+
+function ColorGalleryHeader({ color }) {
+  const images = Array.isArray(color.imageUrls) ? color.imageUrls.filter(Boolean) : [];
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const safeIdx = selectedIdx < images.length ? selectedIdx : 0;
+  const activeUrl = images[safeIdx] || '';
+
+  return (
+    <div className="p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 space-y-2.5">
+      <div className="flex items-center gap-3">
+        {activeUrl ? (
+          <img
+            src={activeUrl}
+            alt={`${color.color} - ảnh ${safeIdx + 1}`}
+            className="w-16 h-16 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
+          />
+        ) : (
+          <div className="w-16 h-16 bg-slate-200 dark:bg-slate-800 rounded-lg flex items-center justify-center text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+            Chưa có ảnh
+          </div>
+        )}
+        <div className="min-w-0">
+          <h4 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">
+            {color.color}
+          </h4>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {color.variants?.length || 0} biến thể kích cỡ
+            {images.length > 0 ? ` • ${images.length} ảnh` : ''}
+          </p>
+        </div>
+      </div>
+
+      {images.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {images.map((url, idx) => (
+            <button
+              key={`${url}-${idx}`}
+              type="button"
+              onClick={() => setSelectedIdx(idx)}
+              aria-label={`Xem ảnh ${idx + 1} của màu ${color.color}`}
+              aria-pressed={idx === safeIdx}
+              className={`w-11 h-11 rounded-lg overflow-hidden border-2 transition-all cursor-pointer shrink-0 ${
+                idx === safeIdx
+                  ? 'border-indigo-600 dark:border-indigo-400 ring-2 ring-indigo-500/20'
+                  : 'border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100'
+              }`}
+            >
+              <img
+                src={url}
+                alt={`${color.color} - ảnh nhỏ ${idx + 1}`}
+                className="w-full h-full object-cover"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ProductDetailModal({
   isOpen,
@@ -88,27 +148,7 @@ export default function ProductDetailModal({
                 key={color.id}
                 className="bg-white dark:bg-slate-900 transition-colors border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs"
               >
-                <div className="flex items-center gap-3 p-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                  {color.imageUrls?.[0] ? (
-                    <img
-                      src={color.imageUrls[0]}
-                      alt={color.color}
-                      className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-800 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 bg-slate-200 dark:bg-slate-800 rounded-lg flex items-center justify-center text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                      Chưa có ảnh
-                    </div>
-                  )}
-                  <div>
-                    <h4 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">
-                      {color.color}
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {color.variants?.length || 0} biến thể kích cỡ
-                    </p>
-                  </div>
-                </div>
+                <ColorGalleryHeader color={color} />
 
                 <div className="p-3">
                   {!color.variants || color.variants.length === 0 ? (
@@ -194,10 +234,11 @@ export default function ProductDetailModal({
                 icon={isActive ? Lock : Unlock}
                 className={
                   isActive
-                    ? 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30'
-                    : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+                    ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+                    : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
                 }
                 title={isActive ? 'Khóa sản phẩm' : 'Mở khóa sản phẩm'}
+                aria-label={isActive ? 'Khóa sản phẩm' : 'Mở khóa sản phẩm'}
                 onClick={() => onToggleStatus(product)}
               />
             )}
@@ -206,8 +247,9 @@ export default function ProductDetailModal({
                 variant="ghost"
                 size="sm"
                 icon={Trash2}
-                className="text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                className="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                 title="Xóa sản phẩm"
+                aria-label="Xóa sản phẩm"
                 onClick={() => onDelete(product)}
               />
             )}

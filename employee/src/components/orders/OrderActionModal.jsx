@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertOctagon,
@@ -15,7 +15,11 @@ import {
 import { useToast } from '@shared/components/ui';
 import { ordersApi } from '../../api/axiosClient';
 import { REJECTION_RULES } from '../../constants/rules';
-import { formatShortOrderCode, formatVendorCode } from '../../utils/orderFormat';
+import {
+  formatOrderStatus,
+  formatShortOrderCode,
+  formatVendorCode,
+} from '../../utils/orderFormat';
 
 function extractOrderVendors(order) {
   if (order?.orderVendors && order.orderVendors.length > 0) {
@@ -30,7 +34,7 @@ function extractOrderVendors(order) {
         name: d.vendorName || `Gian hàng đối tác (${vId.slice(0, 8)})`,
         storeName: d.vendorName || 'Gian hàng đối tác',
         code: formatVendorCode(vId, d.vendorCode),
-        phone: '0900000000',
+        phone: '',
         region: 'Kho hàng đối tác MIVA',
         slaHours: 12,
       });
@@ -68,7 +72,23 @@ const MODAL_META = {
 
 function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
   const { toast } = useToast();
+  const titleId = useId();
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !submitting) {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow || 'unset';
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose, submitting]);
 
   const orderVendors = useMemo(() => extractOrderVendors(order), [order]);
 
@@ -220,20 +240,31 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose?.();
+      }}
+    >
       <div className="bg-white dark:bg-[#131B17] rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col">
         <div
           className={`flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0 ${meta.headerClass}`}
         >
           <div className={`flex items-center space-x-2 ${meta.iconClass}`}>
             <HeaderIcon className="w-5 h-5" />
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">{meta.title}</h3>
+            <h3 id={titleId} className="font-bold text-slate-900 dark:text-white text-base">
+              {meta.title}
+            </h3>
           </div>
           <button
             type="button"
+            aria-label="Đóng hộp thoại"
             onClick={onClose}
             disabled={submitting}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -248,8 +279,8 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
                   #{shortCode}
                 </span>
                 <div className="mt-1">
-                  Khách hàng: <span className="font-medium">{order.receiverName}</span> -{' '}
-                  {order.receiverPhone}
+                  Khách hàng: <span className="font-medium">{order.receiverName}</span>
+                  {order.receiverPhone ? ` - ${order.receiverPhone}` : ''}
                 </div>
                 <div>
                   Tổng tiền:{' '}
@@ -331,7 +362,7 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
                     <p className="font-bold text-sm">Hạn chế quyền hạn:</p>
                     <p className="mt-1">
                       Đơn hàng này hiện đang ở trạng thái{' '}
-                      <span className="font-bold uppercase font-mono">{order.status}</span>. Quy
+                      <span className="font-bold">{formatOrderStatus(order.status)}</span>. Quy
                       định của MIVA chỉ cho phép nhân viên từ chối trực tiếp đối với các đơn hàng
                       chưa xác nhận (<span className="font-bold">Chờ xác nhận</span>).
                     </p>
@@ -364,7 +395,8 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
                     </span>
                   </p>
                   <p className="mt-0.5">
-                    Khách hàng: {order.receiverName} - {order.receiverPhone}
+                    Khách hàng: {order.receiverName}
+                    {order.receiverPhone ? ` - ${order.receiverPhone}` : ''}
                   </p>
                   <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-1">
                     Lưu ý: Thao tác này sẽ hủy đơn và hoàn lại tồn kho cho hệ thống. Thao tác được
@@ -383,7 +415,7 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
                   >
                     {REJECTION_RULES.map((rule) => (
                       <option key={rule.code} value={rule.code}>
-                        {rule.code} - {rule.title}
+                        {rule.title}
                       </option>
                     ))}
                   </select>
@@ -546,7 +578,8 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                {vendor.region} • Hotline: {vendor.phone}
+                                {vendor.region}
+                                {vendor.phone ? ` • Hotline: ${vendor.phone}` : ''}
                               </p>
                               {vendorProducts.length > 0 && (
                                 <p className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1">
@@ -669,7 +702,8 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
                     </span>
                   </p>
                   <p className="text-slate-600 dark:text-slate-300 mt-0.5">
-                    Khách hàng: {order.receiverName} • {order.receiverPhone}
+                    Khách hàng: {order.receiverName}
+                    {order.receiverPhone ? ` • ${order.receiverPhone}` : ''}
                   </p>
                   {order.exception && (
                     <div className="mt-2 p-2 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 rounded-lg text-[11px] text-rose-800 dark:text-rose-200">

@@ -15,6 +15,7 @@ import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { Roles } from 'src/common/guards/access-control/roles.decorator';
 import { GetPromotionsQueryDto } from '../promotions/dto/promotion.dto';
 import { AnalyticsReportQueryDto } from '../reports/dto/analytics-report.dto';
+import { TopProductsPeriodQueryDto } from '../reports/dto/top-products-period.dto';
 import { ExcelService } from './excel.service';
 
 const XLSX_MIME =
@@ -39,6 +40,29 @@ export class ExcelController {
     const buffer = await this.excelService.exportAnalytics(query);
     const year = query.year || new Date().getFullYear();
     this.sendWorkbook(res, buffer, `MIVA_ThongKe_${year}.xlsx`);
+  }
+
+  @Get('export/top-products-period')
+  @Roles('admin', 'vendor')
+  async exportTopProductsPeriod(
+    @Query() query: TopProductsPeriodQueryDto,
+    @CurrentUser() user: UserInfo,
+    @Res() res: Response,
+  ) {
+    const buffer = await this.excelService.exportTopProductsPeriod(user, query);
+    const year = query.year || new Date().getFullYear();
+    const granLabel =
+      query.granularity === 'month'
+        ? `Thang_${year}`
+        : query.granularity === 'year'
+          ? 'Nam'
+          : `Quy_${year}`;
+    const limit = query.limit ?? 5;
+    this.sendWorkbook(
+      res,
+      buffer,
+      `MIVA_Top${limit}_SanPham_${granLabel}.xlsx`,
+    );
   }
 
   @Get('export/orders')

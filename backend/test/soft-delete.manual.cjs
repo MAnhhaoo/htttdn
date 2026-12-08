@@ -114,15 +114,19 @@ async function main() {
     // Vendor nhấn nút Thùng rác trên UI Quản lý Sản phẩm -> Xác nhận xóa mềm
     await vendorPage.goto('http://localhost:5175/products');
     await vendorPage.getByPlaceholder('Tìm kiếm tên sản phẩm...').fill(productOriginalName);
-    const prodRow = vendorPage.locator('tr').filter({ hasText: productOriginalName });
+    const prodRow = vendorPage.locator('tr').filter({ hasText: productOriginalName }).first();
     await prodRow.waitFor();
-    await prodRow.locator('button[title="Xóa sản phẩm (Ẩn khỏi gian hàng)"]').click();
+    await prodRow.click();
+    await vendorPage.locator('button[title="Xóa sản phẩm"]').first().click();
     const delProdApi = vendorPage.waitForResponse(
       (res) =>
         res.request().method() === 'DELETE' &&
         new URL(res.url()).pathname === `/api/products/${p1.id}`,
     );
-    await vendorPage.getByRole('button', { name: 'Xóa sản phẩm', exact: true }).click();
+    await vendorPage
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Xóa sản phẩm', exact: true })
+      .click();
     assert.equal((await delProdApi).status(), 200);
     await prodRow.waitFor({ state: 'hidden', timeout: 10000 });
 
@@ -182,16 +186,20 @@ async function main() {
     voucherIds.push(adminVoucher.id);
 
     await adminPage.goto('http://localhost:5174/catalog?tab=vouchers');
-    await adminPage.getByPlaceholder('Tìm theo mã, tên hoặc danh mục...').fill(adminVoucherCode);
-    const adminVRow = adminPage.locator('tr').filter({ hasText: adminVoucherCode });
+    await adminPage.getByPlaceholder(/Tìm theo mã, tên/).fill(adminVoucherCode);
+    const adminVRow = adminPage.locator('tr').filter({ hasText: adminVoucherCode }).first();
     await adminVRow.waitFor();
-    await adminVRow.locator('button[title="Xóa mềm mã giảm giá"]').click();
+    await adminVRow.click();
+    await adminPage.locator('button[title="Xóa mềm mã giảm giá"]').first().click();
     const delAdminVApi = adminPage.waitForResponse(
       (res) =>
         res.request().method() === 'DELETE' &&
         new URL(res.url()).pathname === `/api/vouchers/${adminVoucher.id}`,
     );
-    await adminPage.getByRole('button', { name: 'Xác nhận xóa mềm', exact: true }).click();
+    await adminPage
+      .getByRole('dialog')
+      .getByRole('button', { name: /Xác nhận xóa/, exact: false })
+      .click();
     assert.equal((await delAdminVApi).status(), 200);
     await adminVRow.waitFor({ state: 'hidden', timeout: 10000 });
 

@@ -49,6 +49,7 @@ export default function ProductManagement() {
   const [stockModalProduct, setStockModalProduct] = useState(null);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [importingExcel, setImportingExcel] = useState(false);
+  const [importErrors, setImportErrors] = useState([]);
   const excelInputRef = useRef(null);
 
   const fetchData = useCallback(
@@ -115,13 +116,16 @@ export default function ProductManagement() {
     }
   };
 
-  const filtered = products.filter((p) => {
+  const baseFiltered = products.filter((p) => {
     const matchSearch = (p.name || '').toLowerCase().includes(debouncedSearch.trim().toLowerCase());
     const matchCategory = categoryFilter === 'all' || p.categoryId === categoryFilter;
     const matchStatus = statusFilter === 'all' || p.status === statusFilter;
-    const matchStock = !inStockOnly || (p.totalStock || 0) > 0;
-    return matchSearch && matchCategory && matchStatus && matchStock;
+    return matchSearch && matchCategory && matchStatus;
   });
+  const inStockCount = baseFiltered.filter((p) => (p.totalStock || 0) > 0).length;
+  const filtered = inStockOnly
+    ? baseFiltered.filter((p) => (p.totalStock || 0) > 0)
+    : baseFiltered;
 
   const handleExportProductsExcel = async () => {
     try {
@@ -149,12 +153,21 @@ export default function ProductManagement() {
     if (!file) return;
     try {
       setImportingExcel(true);
+      setImportErrors([]);
       const res = await productService.importStockExcel(file);
       const imported = res?.importedCount ?? 0;
-      const errCount = res?.errors?.length ?? 0;
-      toast.success(
-        `Nhập kho Excel xong: ${imported} biến thể (+${res?.totalQuantityAdded ?? 0} SP)${errCount ? `, ${errCount} dòng lỗi` : ''}`,
-      );
+      const errors = Array.isArray(res?.errors) ? res.errors : [];
+      const errCount = errors.length;
+      if (errCount > 0) {
+        setImportErrors(errors);
+      }
+      if (imported === 0 && errCount > 0) {
+        toast.error(`Nhập kho Excel không có dòng nào thành công (${errCount} dòng lỗi).`);
+      } else {
+        toast.success(
+          `Nhập kho Excel xong: ${imported} biến thể (+${res?.totalQuantityAdded ?? 0} SP)${errCount ? `, ${errCount} dòng lỗi` : ''}`,
+        );
+      }
       await fetchData({ silent: true });
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Nhập kho từ Excel thất bại');
@@ -241,7 +254,7 @@ export default function ProductManagement() {
             Sản phẩm &amp; Đánh giá Khách hàng
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Quản lý loại sản phẩm, tồn kho biến thể và phản hồi đánh giá từ người mua
+            Quản lý danh sách sản phẩm, tồn kho biến thể và theo dõi đánh giá từ người mua
           </p>
         </div>
         {activeTab === 'products' && (
@@ -286,8 +299,8 @@ export default function ProductManagement() {
           onClick={() => handleTabChange('products')}
           className={`pb-3 px-4 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'products'
-              ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
+              ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400'
+              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
           <Package className="w-4 h-4" />
@@ -299,8 +312,8 @@ export default function ProductManagement() {
           onClick={() => handleTabChange('reviews')}
           className={`pb-3 px-4 text-sm font-semibold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'reviews'
-              ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
+              ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400'
+              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
           }`}
         >
           <Star className="w-4 h-4" />
@@ -308,11 +321,46 @@ export default function ProductManagement() {
         </button>
       </div>
 
+      {activeTab === 'products' && importErrors.length > 0 && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Có {importErrors.length} dòng bị bỏ qua khi nhập kho từ Excel:</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImportErrors([])}
+              className="text-amber-700 dark:text-amber-300 hover:underline font-semibold cursor-pointer shrink-0"
+            >
+              Đóng
+            </button>
+          </div>
+          <ul className="list-disc pl-5 space-y-1 max-h-36 overflow-y-auto text-amber-800 dark:text-amber-300">
+            {importErrors.slice(0, 10).map((err, idx) => (
+              <li key={idx}>
+                {typeof err === 'string'
+                  ? err
+                  : `Dòng ${err.row ?? idx + 1}: ${err.reason || err.message || JSON.stringify(err)}`}
+              </li>
+            ))}
+            {importErrors.length > 10 && (
+              <li className="list-none italic">
+                ...và {importErrors.length - 10} lỗi khác. Vui lòng kiểm tra lại file Excel mẫu.
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+
       {activeTab === 'reviews' ? (
         <ReviewManagement embedded products={products} />
       ) : loading ? (
         <div className="flex h-[40vh] items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+          <Loader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-indigo-400" />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[9fr_11fr] gap-5 items-start">
@@ -320,12 +368,12 @@ export default function ProductManagement() {
           <div className="min-w-0 bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
             <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                 <Input
                   placeholder="Tìm kiếm tên sản phẩm..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="pl-8 focus:ring-indigo-500 focus:border-indigo-500"
+                  inputClassName="pl-9 focus:ring-indigo-500 focus:border-indigo-500"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -355,7 +403,7 @@ export default function ProductManagement() {
                   checked={inStockOnly}
                   onChange={(e) => setInStockOnly(e.target.checked)}
                 />
-                Chỉ SP còn hàng ({filtered.length})
+                Chỉ SP còn hàng ({inStockCount})
               </label>
             </div>
 
@@ -386,12 +434,20 @@ export default function ProductManagement() {
                       return (
                         <tr
                           key={product.id}
+                          tabIndex={0}
+                          aria-selected={isSelected}
                           onClick={() => setSelectedProductId(product.id)}
-                          className={`transition-colors cursor-pointer border-l-[3px] ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedProductId(product.id);
+                            }
+                          }}
+                          className={`transition-colors cursor-pointer border-l-[3px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                             isSelected
                               ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
                               : isInactive
-                                ? 'border-l-transparent bg-slate-50/60 dark:bg-slate-900/40 text-slate-500 hover:bg-slate-100/70'
+                                ? 'border-l-transparent bg-slate-50/60 dark:bg-slate-900/40 text-slate-500 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
                                 : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
                           }`}
                         >

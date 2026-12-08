@@ -2,13 +2,14 @@ export function Button({
   children,
   variant = 'primary',
   size = 'md',
+  type = 'button',
   className = '',
   icon: Icon,
   disabled = false,
   ...props
 }) {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-lg transition-colors outline-none focus:ring-2 focus:ring-offset-1 dark:focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center font-medium rounded-lg transition-colors outline-none cursor-pointer focus:ring-2 focus:ring-offset-1 dark:focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed';
 
   const variants = {
     primary:
@@ -32,6 +33,7 @@ export function Button({
 
   return (
     <button
+      type={type}
       className={`${baseStyles} ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${className}`}
       disabled={disabled}
       {...props}

@@ -1,5 +1,10 @@
-import { Truck, CheckCircle2, Clock, User, ShieldAlert } from 'lucide-react';
-import { formatShortOrderCode, formatVendorCode } from '../../../utils/orderFormat';
+import { Truck, CheckCircle2, Clock, User, ShieldAlert, Phone, Loader2 } from 'lucide-react';
+import {
+  formatShortOrderCode,
+  formatVendorCode,
+  isValidPhone,
+  formatTelHref,
+} from '../../../utils/orderFormat';
 
 const STATUS_CONFIG = {
   pending: {
@@ -46,6 +51,7 @@ const STATUS_CONFIG = {
 
 export default function ShipmentCard({
   shipment: s,
+  loadingDetail = false,
   onOpenDetail,
   onOpenUpdate,
   onOpenEscalate,
@@ -79,16 +85,18 @@ export default function ShipmentCard({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${conf.badge}`}>
             {conf.label}
           </span>
           <button
             type="button"
+            disabled={loadingDetail}
             onClick={() => onOpenDetail(s)}
-            className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#1A3A2C] dark:hover:text-[#DEC47E] font-medium px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-[#1A3A2C] dark:hover:text-[#DEC47E] font-semibold px-3 py-2 min-h-[40px] rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 transition cursor-pointer disabled:opacity-60"
           >
-            Chi tiết &amp; Nhật ký
+            {loadingDetail && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>Chi tiết &amp; Nhật ký</span>
           </button>
         </div>
       </div>
@@ -147,17 +155,29 @@ export default function ShipmentCard({
         </div>
 
         {/* Customer / Delivery info */}
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
             2. Người nhận &amp; Địa chỉ giao
           </p>
-          <p className="font-semibold text-slate-800 dark:text-white flex items-center gap-1.5">
-            <User className="w-3.5 h-3.5 text-slate-400" />
-            <span>{s.receiverName || 'Khách hàng'}</span>
-            <span className="text-slate-400 font-normal">({s.receiverPhone})</span>
-          </p>
-          <p className="text-slate-500 dark:text-slate-400 truncate" title={s.shippingAddress}>
-            {s.shippingAddress}
+          <div className="font-semibold text-slate-800 dark:text-white flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>{s.receiverName || 'Khách hàng'}</span>
+            </span>
+            {isValidPhone(s.receiverPhone) ? (
+              <a
+                href={formatTelHref(s.receiverPhone)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EEF5F1] dark:bg-[#1A3A2C]/60 text-[#1A3A2C] dark:text-[#DEC47E] border border-[#B9D6C6]/70 dark:border-[#2A5C4A] hover:underline font-mono text-xs"
+              >
+                <Phone className="w-3 h-3 shrink-0" />
+                <span>{s.receiverPhone}</span>
+              </a>
+            ) : (
+              <span className="text-slate-400 font-normal">Chưa cập nhật SĐT</span>
+            )}
+          </div>
+          <p className="text-slate-600 dark:text-slate-300 break-words leading-relaxed">
+            {s.shippingAddress || 'Chưa cập nhật địa chỉ'}
           </p>
         </div>
 
@@ -186,27 +206,27 @@ export default function ShipmentCard({
           <span>Sự kiện gần nhất: {s.events?.[0]?.description || 'Chưa có cập nhật'}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {(s.status === 'pending' || s.status === 'assigned') &&
             (isVendorReady ? (
               <button
                 type="button"
                 onClick={() => onOpenUpdate(s, 'picking_up')}
-                className="px-3 py-1.5 bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2.5 min-h-[40px] bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
               >
                 <Truck className="w-3.5 h-3.5 text-[#DEC47E]" />
                 Tiếp nhận &amp; Bắt đầu lấy hàng (Vendor)
               </button>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 px-2.5 py-1.5 rounded-lg flex items-center gap-1">
                   <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400 animate-pulse" />
                   Chờ Vendor xác nhận đóng gói
                 </span>
                 <button
                   type="button"
                   disabled
-                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 text-xs font-medium rounded-xl cursor-not-allowed border border-slate-200 dark:border-slate-700"
+                  className="px-3.5 py-2.5 min-h-[40px] bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 text-xs font-medium rounded-xl cursor-not-allowed border border-slate-200 dark:border-slate-700"
                   title="Vendor chưa xác nhận đóng gói xong (Sẵn sàng bàn giao). Bưu tá chỉ có thể tiếp nhận sau khi Vendor hoàn tất."
                 >
                   Chưa thể tiếp nhận
@@ -218,7 +238,7 @@ export default function ShipmentCard({
             <button
               type="button"
               onClick={() => onOpenUpdate(s, 'in_transit')}
-              className="px-3 py-1.5 bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              className="px-3.5 py-2.5 min-h-[40px] bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               Nhập kho Hub &amp; Luân chuyển
             </button>
@@ -228,7 +248,7 @@ export default function ShipmentCard({
             <button
               type="button"
               onClick={() => onOpenUpdate(s, 'out_for_delivery')}
-              className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              className="px-3.5 py-2.5 min-h-[40px] bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               Xuất kho giao cho khách
             </button>
@@ -238,7 +258,7 @@ export default function ShipmentCard({
             <button
               type="button"
               onClick={() => onOpenUpdate(s, 'delivered')}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              className="px-3.5 py-2.5 min-h-[40px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               Xác nhận giao thành công
             </button>
@@ -248,7 +268,7 @@ export default function ShipmentCard({
             <button
               type="button"
               onClick={() => onOpenUpdate(s, 'failed')}
-              className="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 text-xs font-semibold rounded-xl transition cursor-pointer"
+              className="px-3.5 py-2.5 min-h-[40px] bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 text-xs font-semibold rounded-xl transition cursor-pointer"
             >
               Báo sự cố giao
             </button>
@@ -258,7 +278,7 @@ export default function ShipmentCard({
             <button
               type="button"
               onClick={() => onOpenUpdate(s, 'returned')}
-              className="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              className="px-3.5 py-2.5 min-h-[40px] bg-slate-700 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               Hoàn hàng về kho
             </button>
@@ -268,7 +288,7 @@ export default function ShipmentCard({
             <button
               type="button"
               onClick={() => onOpenEscalate(s)}
-              className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1 cursor-pointer"
+              className="px-3.5 py-2.5 min-h-[40px] bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-1 cursor-pointer"
               title="Báo cáo sự cố và chuyển tiếp lên Admin phê duyệt hủy đơn"
             >
               <ShieldAlert className="w-3.5 h-3.5" />

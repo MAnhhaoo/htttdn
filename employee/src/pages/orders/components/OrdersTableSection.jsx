@@ -1,5 +1,10 @@
 import { Package, AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { formatShortOrderCode, computeBatchOrderFinancials } from '../../../utils/orderFormat';
+import {
+  ORDER_STATUS_CONFIG,
+  formatShortOrderCode,
+  formatPaymentMethodShort,
+  computeBatchOrderFinancials,
+} from '../../../utils/orderFormat';
 
 export default function OrdersTableSection({
   orders,
@@ -20,13 +25,13 @@ export default function OrdersTableSection({
   return (
     <div className="space-y-3">
       <div className="bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
+        <div className="w-full">
+          <table className="w-full table-fixed text-xs text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
               <tr>
-                <th className="py-2.5 px-3">Mã đơn &amp; Thời gian</th>
-                <th className="py-2.5 px-3">Sản phẩm</th>
-                <th className="py-2.5 px-3 text-right">Tổng tiền</th>
+                <th className="py-2.5 px-3 w-[34%]">Đơn hàng &amp; Khách</th>
+                <th className="py-2.5 px-2.5 w-[36%]">Sản phẩm</th>
+                <th className="py-2.5 px-3 w-[30%] text-right">Trạng thái &amp; Tiền</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -58,6 +63,8 @@ export default function OrdersTableSection({
                   const firstDetail = allDetails[0];
                   const hasAnyException = subOrders.some((so) => Boolean(so.exception));
                   const firstException = subOrders.find((so) => so.exception)?.exception;
+                  const statusMeta =
+                    ORDER_STATUS_CONFIG[order.status] || ORDER_STATUS_CONFIG.pending;
 
                   return (
                     <tr
@@ -69,8 +76,8 @@ export default function OrdersTableSection({
                           : 'border-l-transparent hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
                       }`}
                     >
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
+                      <td className="py-3 px-3 align-top">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <div
                             className="font-mono font-bold text-xs text-[#1A3A2C] dark:text-[#DEC47E] flex items-center gap-0.5"
                             title={order.orderCode || order.id}
@@ -84,7 +91,13 @@ export default function OrdersTableSection({
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-slate-400 block mt-0.5">
+                        <p
+                          className="font-semibold text-slate-800 dark:text-slate-100 truncate mt-1"
+                          title={order.receiverName}
+                        >
+                          {order.receiverName || 'Khách hàng'}
+                        </p>
+                        <span className="text-[11px] text-slate-400 block mt-0.5 truncate">
                           {new Date(order.createdAt).toLocaleTimeString('vi-VN', {
                             hour: '2-digit',
                             minute: '2-digit',
@@ -92,36 +105,51 @@ export default function OrdersTableSection({
                           • {new Date(order.createdAt).toLocaleDateString('vi-VN')}
                         </span>
                         {hasAnyException && firstException && (
-                          <div className="mt-1 inline-flex items-center space-x-1 text-[10px] text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 px-1.5 py-0.5 rounded font-bold">
+                          <div className="mt-1 inline-flex items-center space-x-1 max-w-full text-[10px] text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 px-1.5 py-0.5 rounded font-bold">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span className="truncate max-w-[110px]">{firstException.title}</span>
+                            <span className="truncate">{firstException.title}</span>
                           </div>
                         )}
                       </td>
 
-                      <td className="py-3 px-3 max-w-[220px]">
-                        <p className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                      <td className="py-3 px-2.5 align-top">
+                        <p
+                          className="font-medium text-slate-800 dark:text-slate-100 truncate"
+                          title={firstDetail?.productName}
+                        >
                           {firstDetail?.productName || 'Sản phẩm'}
                         </p>
-                        <p className="text-[11px] text-slate-400 truncate">
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
                           {allDetails.length > 1
                             ? `+ ${allDetails.length - 1} sản phẩm khác`
                             : `${firstDetail?.colorName || ''}${firstDetail?.sizeName ? ` • Size ${firstDetail.sizeName}` : ''}`}
                         </p>
+                        {order.receiverPhone && (
+                          <p className="text-[11px] text-slate-400 truncate font-mono mt-0.5">
+                            {order.receiverPhone}
+                          </p>
+                        )}
                       </td>
 
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        <p className="font-bold text-slate-900 dark:text-white">
+                      <td className="py-3 px-3 text-right align-top">
+                        <p className="font-bold text-slate-900 dark:text-white whitespace-nowrap">
                           {(isMerged ? batchFin.activeTotalAmount : order.totalAmount)?.toLocaleString()} đ
                         </p>
+                        <div className="mt-1 flex justify-end">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${statusMeta.color}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </div>
                         <span
-                          className={`text-[10px] uppercase font-mono ${
+                          className={`text-[10px] font-semibold block mt-1 truncate ${
                             order.paymentMethod === 'cod'
                               ? 'text-amber-600 dark:text-amber-400'
                               : 'text-emerald-600 dark:text-emerald-400'
                           }`}
                         >
-                          {order.paymentMethod}
+                          {formatPaymentMethodShort(order.paymentMethod)}
                         </span>
                       </td>
                     </tr>
@@ -143,6 +171,7 @@ export default function OrdersTableSection({
             <button
               type="button"
               disabled={page <= 1}
+              aria-label="Trang trước"
               onClick={() => onPageChange(page - 1)}
               className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
             >
@@ -165,6 +194,7 @@ export default function OrdersTableSection({
             <button
               type="button"
               disabled={page >= totalPages}
+              aria-label="Trang sau"
               onClick={() => onPageChange(page + 1)}
               className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
             >

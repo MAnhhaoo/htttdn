@@ -55,7 +55,7 @@ export default function OrderSummaryPanel({
   const firstAppliedTier = pricing?.data?.packages?.find((p) => p.appliedInvoiceTier)?.appliedInvoiceTier || null;
 
   return (
-    <div className="bg-white dark:bg-dark-card border border-light-border dark:border-dark-border rounded-2xl p-5 sm:p-6 sticky top-24 shadow-luxury dark:shadow-luxury-dark space-y-5">
+    <div className="bg-white dark:bg-dark-card border border-light-border dark:border-dark-border rounded-2xl p-5 sm:p-6 sticky top-36 shadow-luxury dark:shadow-luxury-dark space-y-5">
       {/* Header */}
       <div className="border-b border-light-border dark:border-dark-border pb-3">
         <h2 className="text-lg font-bold text-light-text dark:text-dark-text">

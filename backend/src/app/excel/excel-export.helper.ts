@@ -454,3 +454,138 @@ export async function buildPromotionsWorkbook(
 
   return workbookToBuffer(wb);
 }
+
+export interface TopProductsPeriodExportReport {
+  granularity: 'month' | 'quarter' | 'year';
+  year: number;
+  limit: number;
+  buckets: Array<{ key: string; label: string }>;
+  products: Array<{
+    rank: number;
+    productId: string;
+    productName: string;
+    category: string;
+    totalQuantity: number;
+    totalRevenue: number;
+    revenueByBucket: Record<string, number>;
+    quantityByBucket: Record<string, number>;
+  }>;
+}
+
+export async function buildTopProductsPeriodWorkbook(
+  report: TopProductsPeriodExportReport,
+  productId?: string,
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'MIVA Fashion System';
+  wb.created = new Date();
+
+  const rows =
+    productId && productId !== 'all'
+      ? report.products.filter((p) => p.productId === productId)
+      : report.products;
+
+  const revSheet = wb.addWorksheet('DoanhThu_TheoKy');
+  revSheet.columns = [
+    { header: 'Hạng', key: 'rank' },
+    { header: 'Sản phẩm', key: 'productName' },
+    { header: 'Loại sản phẩm', key: 'category' },
+    { header: 'Đã bán (SP)', key: 'totalQuantity' },
+    ...report.buckets.map((b) => ({
+      header: `${b.label} (VNĐ)`,
+      key: `b_${b.key}`,
+    })),
+    { header: 'Tổng cộng (VNĐ)', key: 'totalRevenue' },
+  ];
+
+  const revTotalRow: Record<string, string | number> = {
+    rank: '',
+    productName: 'TỔNG CỘNG',
+    category: '',
+    totalQuantity: 0,
+    totalRevenue: 0,
+  };
+  for (const b of report.buckets) {
+    revTotalRow[`b_${b.key}`] = 0;
+  }
+
+  for (const p of rows) {
+    const rowData: Record<string, string | number> = {
+      rank: p.rank,
+      productName: p.productName,
+      category: p.category,
+      totalQuantity: p.totalQuantity,
+      totalRevenue: p.totalRevenue,
+    };
+    revTotalRow.totalQuantity =
+      Number(revTotalRow.totalQuantity) + p.totalQuantity;
+    revTotalRow.totalRevenue =
+      Number(revTotalRow.totalRevenue) + p.totalRevenue;
+
+    for (const b of report.buckets) {
+      const val = Number(p.revenueByBucket[b.key] || 0);
+      rowData[`b_${b.key}`] = val;
+      revTotalRow[`b_${b.key}`] = Number(revTotalRow[`b_${b.key}`]) + val;
+    }
+    revSheet.addRow(rowData);
+  }
+  if (rows.length > 0) {
+    const summaryRow = revSheet.addRow(revTotalRow);
+    summaryRow.font = { bold: true };
+  }
+  styleHeaderRow(revSheet);
+  autoFitColumns(revSheet);
+
+  const qtySheet = wb.addWorksheet('SoLuong_TheoKy');
+  qtySheet.columns = [
+    { header: 'Hạng', key: 'rank' },
+    { header: 'Sản phẩm', key: 'productName' },
+    { header: 'Loại sản phẩm', key: 'category' },
+    ...report.buckets.map((b) => ({
+      header: `${b.label} (SP)`,
+      key: `q_${b.key}`,
+    })),
+    { header: 'Tổng số lượng (SP)', key: 'totalQuantity' },
+    { header: 'Tổng doanh thu (VNĐ)', key: 'totalRevenue' },
+  ];
+
+  const qtyTotalRow: Record<string, string | number> = {
+    rank: '',
+    productName: 'TỔNG CỘNG',
+    category: '',
+    totalQuantity: 0,
+    totalRevenue: 0,
+  };
+  for (const b of report.buckets) {
+    qtyTotalRow[`q_${b.key}`] = 0;
+  }
+
+  for (const p of rows) {
+    const rowData: Record<string, string | number> = {
+      rank: p.rank,
+      productName: p.productName,
+      category: p.category,
+      totalQuantity: p.totalQuantity,
+      totalRevenue: p.totalRevenue,
+    };
+    qtyTotalRow.totalQuantity =
+      Number(qtyTotalRow.totalQuantity) + p.totalQuantity;
+    qtyTotalRow.totalRevenue =
+      Number(qtyTotalRow.totalRevenue) + p.totalRevenue;
+
+    for (const b of report.buckets) {
+      const val = Number(p.quantityByBucket[b.key] || 0);
+      rowData[`q_${b.key}`] = val;
+      qtyTotalRow[`q_${b.key}`] = Number(qtyTotalRow[`q_${b.key}`]) + val;
+    }
+    qtySheet.addRow(rowData);
+  }
+  if (rows.length > 0) {
+    const summaryRow = qtySheet.addRow(qtyTotalRow);
+    summaryRow.font = { bold: true };
+  }
+  styleHeaderRow(qtySheet);
+  autoFitColumns(qtySheet);
+
+  return workbookToBuffer(wb);
+}

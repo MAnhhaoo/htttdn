@@ -32,6 +32,7 @@ export default function PaymentDemo() {
 
   useEffect(() => {
     const fetchOrderAndPayment = async () => {
+      setProcessing(false);
       setLoading(true);
       setOrder(null);
       setPayment(null);
@@ -64,6 +65,7 @@ export default function PaymentDemo() {
   const handlePayment = async (success) => {
     if (!payment || processing) return;
     setProcessing(true);
+    let shouldContinue = false;
     try {
       await apiClient.post(`/payments/demo/${payment.id}`, { success });
       if (success) {
@@ -71,7 +73,7 @@ export default function PaymentDemo() {
       } else {
         toast.warning('Thanh toán thất bại! Bạn có thể thử lại từ trang Đơn hàng.');
       }
-      continueToNextOrder();
+      shouldContinue = true;
     } catch (err) {
       toast.error(
         err.response?.data?.errors?.[0]?.message ||
@@ -79,7 +81,11 @@ export default function PaymentDemo() {
           err.message ||
           'Có lỗi xảy ra khi giả lập thanh toán',
       );
+    } finally {
       setProcessing(false);
+    }
+    if (shouldContinue) {
+      continueToNextOrder();
     }
   };
 
@@ -102,6 +108,27 @@ export default function PaymentDemo() {
       </div>
     );
   }
+
+  const paymentStatusBanner = {
+    paid: {
+      title: 'Đơn hàng đã được thanh toán',
+      description: 'Giao dịch đã hoàn tất trước đó. Bạn không cần thanh toán lại cho đơn hàng này.',
+      className:
+        'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+    },
+    cancelled: {
+      title: 'Phiên thanh toán đã bị hủy',
+      description: 'Đơn hàng hoặc phiên thanh toán này đã bị hủy và không thể tiếp tục thanh toán.',
+      className:
+        'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    },
+    refunded: {
+      title: 'Đơn hàng đã được hoàn tiền',
+      description: 'Khoản thanh toán của đơn hàng này đã được xử lý hoàn trả.',
+      className:
+        'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+    },
+  }[payment.status];
 
   return (
     <div className="max-w-2xl mx-auto py-12 px-4">
@@ -141,10 +168,19 @@ export default function PaymentDemo() {
         </div>
 
         <div className="flex flex-col gap-4">
-          {['paid', 'cancelled', 'refunded'].includes(payment.status) ? (
-            <Button onClick={continueToNextOrder} className="w-full h-14 text-lg">
-              {remainingOrderIds.length ? 'Tiếp tục thanh toán đơn tiếp theo' : 'Xem đơn hàng'}
-            </Button>
+          {paymentStatusBanner ? (
+            <>
+              <div
+                role="status"
+                className={`rounded-xl border p-4 text-sm ${paymentStatusBanner.className}`}
+              >
+                <p className="font-bold">{paymentStatusBanner.title}</p>
+                <p className="text-xs mt-1 opacity-90">{paymentStatusBanner.description}</p>
+              </div>
+              <Button onClick={continueToNextOrder} className="w-full h-14 text-lg">
+                {remainingOrderIds.length ? 'Tiếp tục thanh toán đơn tiếp theo' : 'Xem đơn hàng'}
+              </Button>
+            </>
           ) : <>
           <Button 
             onClick={() => handlePayment(true)} 

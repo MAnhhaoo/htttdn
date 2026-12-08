@@ -5,18 +5,20 @@ import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { shippingApi, ordersApi } from '../../api/axiosClient';
 import { useAuth } from '../../contexts/AuthContext';
 import ShipmentCard from './components/ShipmentCard';
-import ShipmentUpdateModal from './components/ShipmentUpdateModal';
+import ShipmentUpdateModal, { getAllowedNextStatuses } from './components/ShipmentUpdateModal';
 import ShipmentDetailModal from './components/ShipmentDetailModal';
 import ShipmentEscalateModal from './components/ShipmentEscalateModal';
 
 const SHIPMENT_TABS = [
   { key: 'all', label: 'Tất cả' },
   { key: 'pending', label: 'Chờ tiếp nhận' },
+  { key: 'assigned', label: 'Đã phân công' },
   { key: 'picking_up', label: 'Lấy hàng Vendor' },
   { key: 'in_transit', label: 'Luân chuyển Hub' },
   { key: 'out_for_delivery', label: 'Đang giao hàng' },
   { key: 'delivered', label: 'Thành công' },
   { key: 'failed', label: 'Sự cố' },
+  { key: 'returned', label: 'Hoàn trả' },
 ];
 
 export const InternalShippingPage = () => {
@@ -32,6 +34,7 @@ export const InternalShippingPage = () => {
   // Modals state
   const [selectedShipment, setSelectedShipment] = useState(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [detailLoadingId, setDetailLoadingId] = useState(null);
   const [isUpdateOpen, setIsUpdateOpen] = useState(false);
   const [nextStatus, setNextStatus] = useState('in_transit');
   const [locationText, setLocationText] = useState('');
@@ -84,7 +87,11 @@ export const InternalShippingPage = () => {
 
   const handleOpenUpdate = (shipment, suggestedStatus) => {
     setSelectedShipment(shipment);
-    const targetStatus = suggestedStatus || 'in_transit';
+    const allowedStatuses = getAllowedNextStatuses(shipment.status);
+    const targetStatus =
+      suggestedStatus && allowedStatuses.includes(suggestedStatus)
+        ? suggestedStatus
+        : allowedStatuses[0] || '';
     setNextStatus(targetStatus);
 
     let defaultLoc = 'Hub Logistics Nội bộ MIVA';
@@ -107,6 +114,9 @@ export const InternalShippingPage = () => {
     } else if (targetStatus === 'failed') {
       defaultLoc = shipment.shippingAddress || 'Địa chỉ khách hàng';
       defaultDesc = 'Giao hàng không thành công';
+    } else if (targetStatus === 'returned') {
+      defaultLoc = 'Hub Logistics Nội bộ MIVA';
+      defaultDesc = 'Hoàn trả kiện hàng về kho do giao không thành công';
     }
 
     setLocationText(defaultLoc);
@@ -170,12 +180,18 @@ export const InternalShippingPage = () => {
   };
 
   const handleOpenDetail = async (shipment) => {
+    setSelectedShipment(shipment);
+    setIsDetailOpen(true);
+    setDetailLoadingId(shipment.id);
     try {
       const full = await shippingApi.getShipment(shipment.id);
-      setSelectedShipment(full);
-      setIsDetailOpen(true);
+      if (full) {
+        setSelectedShipment(full);
+      }
     } catch {
       toast.error('Không thể tải chi tiết vận đơn');
+    } finally {
+      setDetailLoadingId((prev) => (prev === shipment.id ? null : prev));
     }
   };
 
@@ -222,7 +238,7 @@ export const InternalShippingPage = () => {
         <div className="bg-white dark:bg-[#131B17] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Chờ điều phối
+              Chờ tiếp nhận
             </p>
             <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">
               {pendingCount}
@@ -310,6 +326,7 @@ export const InternalShippingPage = () => {
             <ShipmentCard
               key={s.id}
               shipment={s}
+              loadingDetail={detailLoadingId === s.id}
               onOpenDetail={handleOpenDetail}
               onOpenUpdate={handleOpenUpdate}
               onOpenEscalate={handleOpenEscalate}
@@ -337,6 +354,7 @@ export const InternalShippingPage = () => {
       <ShipmentDetailModal
         isOpen={isDetailOpen}
         shipment={selectedShipment}
+        loading={Boolean(detailLoadingId && detailLoadingId === selectedShipment?.id)}
         onClose={() => setIsDetailOpen(false)}
       />
 

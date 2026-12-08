@@ -6,6 +6,14 @@ import { computeOrderNetRatio } from './reports-finance-config.helper';
 
 type CountMap = Map<string, { name: string; count: number }>;
 
+function maskEmail(email?: string | null): string {
+  if (!email) return '';
+  const [local, domain] = email.split('@');
+  if (!domain) return email;
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
+
 function incrementCount(map: CountMap, id: string, name: string, amount = 1) {
   const item = map.get(id) ?? { name, count: 0 };
   item.count += amount;
@@ -96,6 +104,17 @@ export async function buildCustomerReport(
     quantity: true,
     price: true,
     orderId: true,
+    order: {
+      select: {
+        id: true,
+        clientId: true,
+        createdAt: true,
+        subtotalAmount: true,
+        discountAmount: true,
+        payment: { select: { status: true } },
+        client: { select: { id: true, fullName: true, email: true } },
+      },
+    },
     productVariant: {
       select: {
         productColor: {
@@ -129,6 +148,15 @@ export async function buildCustomerReport(
     quantity: number;
     price: Prisma.Decimal;
     orderId: string;
+    order: {
+      id: string;
+      clientId: string;
+      createdAt: Date;
+      subtotalAmount: Prisma.Decimal;
+      discountAmount: Prisma.Decimal;
+      payment: { status: string } | null;
+      client: { id: string; fullName: string; email: string } | null;
+    };
     productVariant: {
       productColor: {
         product: {
@@ -212,9 +240,37 @@ export async function buildCustomerReport(
 
   const purchasedProducts: CountMap = new Map();
   const purchasedCategories: CountMap = new Map();
+  const buyerMap = new Map<
+    string,
+    {
+      clientId: string;
+      fullName: string;
+      maskedEmail: string;
+      orderIds: Set<string>;
+      totalItemsPurchased: number;
+      totalSpend: number;
+      lastOrderAt: Date | null;
+      productQty: Map<string, { name: string; qty: number }>;
+    }
+  >();
+
   let revenue = new Prisma.Decimal(0);
+  const completedOrderIds = new Set<string>();
+
   for (const detail of details) {
+    if (detail.order?.payment?.status === 'refunded') continue;
+
     const product = detail.productVariant.productColor.product;
+    const netRatio = detail.order
+      ? computeOrderNetRatio(
+          detail.order.subtotalAmount,
+          detail.order.discountAmount,
+        )
+      : 1;
+    const itemNetSpend = Math.round(
+      Number(detail.price) * detail.quantity * netRatio,
+    );
+
     incrementCount(
       purchasedProducts,
       product.id,
@@ -227,12 +283,74 @@ export async function buildCustomerReport(
       product.category.name,
       detail.quantity,
     );
-    revenue = revenue.plus(detail.price.mul(detail.quantity));
+    revenue = revenue.plus(itemNetSpend);
+    completedOrderIds.add(detail.orderId);
+
+    const clientId = detail.order?.clientId;
+    if (clientId) {
+      let buyer = buyerMap.get(clientId);
+      if (!buyer) {
+        buyer = {
+          clientId,
+          fullName: detail.order.client?.fullName || 'Khách hàng MIVA',
+          maskedEmail: maskEmail(detail.order.client?.email),
+          orderIds: new Set<string>(),
+          totalItemsPurchased: 0,
+          totalSpend: 0,
+          lastOrderAt: null,
+          productQty: new Map(),
+        };
+        buyerMap.set(clientId, buyer);
+      }
+      buyer.orderIds.add(detail.orderId);
+      buyer.totalItemsPurchased += detail.quantity;
+      buyer.totalSpend += itemNetSpend;
+      const orderDate = detail.order.createdAt
+        ? new Date(detail.order.createdAt)
+        : null;
+      if (orderDate && (!buyer.lastOrderAt || orderDate > buyer.lastOrderAt)) {
+        buyer.lastOrderAt = orderDate;
+      }
+      const prevProd = buyer.productQty.get(product.id) ?? {
+        name: product.name,
+        qty: 0,
+      };
+      prevProd.qty += detail.quantity;
+      buyer.productQty.set(product.id, prevProd);
+    }
   }
-  const orderCount = new Set(details.map((d) => d.orderId)).size;
+  const orderCount = completedOrderIds.size;
+
+  const topBuyers = [...buyerMap.values()]
+    .map((b) => {
+      let favoritePurchasedProduct = '';
+      let maxQty = -1;
+      for (const item of b.productQty.values()) {
+        if (item.qty > maxQty) {
+          maxQty = item.qty;
+          favoritePurchasedProduct = item.name;
+        }
+      }
+      return {
+        clientId: b.clientId,
+        fullName: b.fullName,
+        maskedEmail: b.maskedEmail,
+        orderCount: b.orderIds.size,
+        totalItemsPurchased: b.totalItemsPurchased,
+        totalSpend: Math.round(b.totalSpend),
+        lastOrderAt: b.lastOrderAt ? b.lastOrderAt.toISOString() : null,
+        topProductName: favoritePurchasedProduct,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.totalSpend - a.totalSpend ||
+        b.totalItemsPurchased - a.totalItemsPurchased,
+    )
+    .slice(0, query.limit);
 
   return {
-    customerCount: customers.length,
+    customerCount: buyerMap.size > 0 ? buyerMap.size : customers.length,
     demographics: {
       ageGroups: computeAgeGroupCounts(customers.map((i) => i.dateOfBirth)),
       genders: Object.entries(
@@ -249,6 +367,7 @@ export async function buildCustomerReport(
       purchasedProducts: topEntries(purchasedProducts, query.limit),
       purchasedCategories: topEntries(purchasedCategories, query.limit),
     },
+    topBuyers,
     commerce: {
       completedOrderCount: orderCount,
       revenue: revenue.toString(),

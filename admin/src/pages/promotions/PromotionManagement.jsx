@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
+import { VOUCHER_STATUS_META } from '@shared/utils/statusConfig';
 import {
   Plus,
   Search,
@@ -35,14 +37,16 @@ export default function PromotionManagement() {
 
   // Advanced search filters
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [yearFilter, setYearFilter] = useState('all');
   const [activeFilter, setActiveFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [togglingId, setTogglingId] = useState(null);
 
-  // Master–Detail (Main–Sub) selection
+  // Master–Detail selection
   const [selectedCampaign, setSelectedCampaign] = useState(null);
   const [subTab, setSubTab] = useState('products'); // 'products' | 'tiers' | 'vouchers'
 
@@ -50,7 +54,7 @@ export default function PromotionManagement() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState(null);
 
-  const requestKey = `${search}|${yearFilter}|${activeFilter}|${kindFilter}|${fromDate}|${toDate}|${reloadKey}`;
+  const requestKey = `${debouncedSearch}|${yearFilter}|${activeFilter}|${kindFilter}|${fromDate}|${toDate}|${reloadKey}`;
   const [loadedKey, setLoadedKey] = useState('');
   const loading = loadedKey !== requestKey;
 
@@ -61,7 +65,7 @@ export default function PromotionManagement() {
   useEffect(() => {
     let active = true;
     const params = {
-      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
       ...(yearFilter !== 'all' ? { year: Number(yearFilter) } : {}),
       ...(activeFilter !== 'all' ? { isActive: activeFilter } : {}),
       ...(kindFilter !== 'all' ? { promotionKind: kindFilter } : {}),
@@ -96,12 +100,14 @@ export default function PromotionManagement() {
     return () => {
       active = false;
     };
-  }, [search, yearFilter, activeFilter, kindFilter, fromDate, toDate, requestKey, toast]);
+  }, [debouncedSearch, yearFilter, activeFilter, kindFilter, fromDate, toDate, requestKey, toast]);
 
   const handleToggleActive = async (campaign, e) => {
     e?.stopPropagation();
+    if (togglingId === campaign.id) return;
     const nextState = !campaign.isActive;
     try {
+      setTogglingId(campaign.id);
       await promotionsApi.toggleActive(campaign.id, nextState);
       toast.success(
         nextState
@@ -111,6 +117,8 @@ export default function PromotionManagement() {
       fetchCampaigns();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Thay đổi trạng thái kích hoạt thất bại');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -165,7 +173,7 @@ export default function PromotionManagement() {
             Chương trình Khuyến mãi Hàng năm
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Mô hình Main–Sub: Kích hoạt đợt KM theo năm gồm KM theo Loại sản phẩm · Mức tiền Hóa đơn · Voucher chi tiết
+            Quản lý đợt khuyến mãi theo năm gồm KM theo Loại sản phẩm · Mức tiền Hóa đơn · Voucher đi kèm
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -276,11 +284,20 @@ export default function PromotionManagement() {
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {campaigns.map((c) => {
                 const isSelected = selectedCampaign?.id === c.id;
+                const isToggling = togglingId === c.id;
                 return (
                   <div
                     key={c.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setSelectedCampaign(c)}
-                    className={`px-3.5 py-3 cursor-pointer transition-colors border-l-[3px] space-y-2 ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedCampaign(c);
+                      }
+                    }}
+                    className={`px-3.5 py-3 cursor-pointer transition-colors border-l-[3px] space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1A3A2C] ${
                       isSelected
                         ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/35 border-l-[#1A3A2C] dark:border-l-[#C9A84C]'
                         : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
@@ -307,15 +324,20 @@ export default function PromotionManagement() {
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
+                          disabled={isToggling}
                           onClick={(e) => handleToggleActive(c, e)}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                             c.isActive
-                              ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
                           }`}
                         >
-                          <Power className="w-3 h-3" />
-                          {c.isActive ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+                          {isToggling ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Power className="w-3 h-3" />
+                          )}
+                          {isToggling ? 'ĐANG LƯU' : c.isActive ? 'ĐANG BẬT' : 'ĐANG TẮT'}
                         </button>
                         <Button
                           variant="ghost"
@@ -527,8 +549,8 @@ export default function PromotionManagement() {
                                 {v.usedQuantity || 0} / {v.quantity}
                               </td>
                               <td className="px-3 py-2.5 text-right">
-                                <Badge variant={v.status === 'active' ? 'success' : 'default'}>
-                                  {v.status}
+                                <Badge variant={VOUCHER_STATUS_META[v.status]?.variant || 'default'}>
+                                  {VOUCHER_STATUS_META[v.status]?.label || v.status}
                                 </Badge>
                               </td>
                             </tr>

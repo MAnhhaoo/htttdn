@@ -89,7 +89,7 @@ export function BaseVoucherFormModal({
   const selectedCampaign = !isVendorMode
     ? campaigns.find((c) => c.id === formData.campaignId) || null
     : null;
-  const isLinkedToCampaign = !isVendorMode && Boolean(formData.campaignId);
+  const isLinkedToCampaign = !isVendorMode && Boolean(formData.campaignId && selectedCampaign);
   const campaignDerived = selectedCampaign ? deriveVoucherFromCampaign(selectedCampaign) : null;
 
   const handleCampaignChange = (nextCampaignId) => {
@@ -302,19 +302,7 @@ export function BaseVoucherFormModal({
     if (saving || (isVendorMode && (productsLoading || productsError))) return;
     setError('');
     try {
-      const effectiveFormData =
-        isLinkedToCampaign && campaignDerived
-          ? {
-              ...formData,
-              discountType: campaignDerived.discountType,
-              discountValue: campaignDerived.discountValue,
-              minOrderAmount: campaignDerived.minOrderAmount,
-              maxDiscountAmount: campaignDerived.maxDiscountAmount,
-              targetMode: campaignDerived.targetMode,
-              categoryIds: campaignDerived.categoryIds,
-              productIds: campaignDerived.productIds,
-            }
-          : formData;
+      const effectiveFormData = formData;
       const payload = buildBaseVoucherPayload(effectiveFormData, voucherToEdit);
 
       if (isVendorMode) {
@@ -433,13 +421,16 @@ export function BaseVoucherFormModal({
             onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
           />
 
-          {!isVendorMode && campaigns.length > 0 && (
+          {!isVendorMode && (campaigns.length > 0 || Boolean(formData.campaignId)) && (
             <div className="md:col-span-2 space-y-2">
               <Select
                 label="Thuộc chương trình KM năm (tuỳ chọn)"
                 aria-label="Promotion Campaign"
                 options={[
                   { value: '', label: '— Độc lập (không gắn chương trình) —' },
+                  ...(!selectedCampaign && formData.campaignId
+                    ? [{ value: formData.campaignId, label: '(Chương trình đã lưu trữ / không còn hoạt động)' }]
+                    : []),
                   ...campaigns.map((c) => ({
                     value: c.id,
                     label: `[${c.year}] ${c.code} — ${c.name}`,
@@ -585,15 +576,6 @@ export function BaseVoucherFormModal({
                 <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   Sản phẩm áp dụng * ({formData.productIds.length}/100)
                 </h3>
-                {targetProductList.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleToggleAllProducts}
-                    className="text-xs font-medium text-[#1A3A2C] hover:text-[#2A5C4A] dark:text-[#DEC47E] hover:underline cursor-pointer"
-                  >
-                    {isAllProductsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả các sản phẩm'}
-                  </button>
-                )}
               </div>
               <Input
                 aria-label="Tìm sản phẩm áp dụng"
@@ -691,8 +673,12 @@ export function BaseVoucherFormModal({
                         formData.discountType === 'percentage'
                           ? (price * Math.min(Number(formData.discountValue), 100)) / 100
                           : Number(formData.discountValue);
-                      if (voucherToEdit?.maxDiscountAmount != null) {
-                        discount = Math.min(discount, Number(voucherToEdit.maxDiscountAmount));
+                      const maxCap =
+                        formData.maxDiscountAmount !== '' && formData.maxDiscountAmount != null
+                          ? Number(formData.maxDiscountAmount)
+                          : null;
+                      if (maxCap && maxCap > 0) {
+                        discount = Math.min(discount, maxCap);
                       }
                       return (
                         <p key={product.id}>
@@ -802,6 +788,19 @@ export function BaseVoucherFormModal({
                     />
                     {productsLoading ? (
                       <p className="text-xs text-slate-500 py-2">Đang tải sản phẩm...</p>
+                    ) : productsError ? (
+                      <div role="alert" className="text-xs text-red-600 dark:text-rose-400 py-2">
+                        {productsError}{' '}
+                        <button
+                          type="button"
+                          className="underline cursor-pointer"
+                          onClick={() => setReloadProducts((v) => v + 1)}
+                        >
+                          Thử lại
+                        </button>
+                      </div>
+                    ) : filteredProducts.length === 0 ? (
+                      <p className="text-xs text-slate-500 py-2">Không tìm thấy sản phẩm phù hợp.</p>
                     ) : (
                       <div className="max-h-44 overflow-y-auto space-y-1">
                         {filteredProducts.map((product) => {
@@ -814,12 +813,13 @@ export function BaseVoucherFormModal({
                               <input
                                 type="checkbox"
                                 checked={checked}
+                                disabled={!checked && formData.productIds.length >= 100}
                                 onChange={(e) => {
                                   const selected = e.target.checked;
                                   setFormData((curr) => ({
                                     ...curr,
                                     productIds: selected
-                                      ? [...new Set([...curr.productIds, product.id])]
+                                      ? [...new Set([...curr.productIds, product.id])].slice(0, 100)
                                       : curr.productIds.filter((id) => id !== product.id),
                                   }));
                                 }}

@@ -32,35 +32,35 @@ export function SurveyResultsPanel({ loading, surveyResults, onBack }) {
         <>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-              <div className="text-xs text-slate-500 font-medium">Tổng người được mời</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Tổng người được mời</div>
               <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
                 {surveyResults.summary?.invitedCount || 0}
               </div>
             </div>
 
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-              <div className="text-xs text-slate-500 font-medium">Đã mở xem</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Đã mở xem</div>
               <div className="text-2xl font-bold text-[#2A5C4A] dark:text-[#8BBAA1] mt-1">
                 {surveyResults.summary?.openedCount || 0}
               </div>
             </div>
 
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-              <div className="text-xs text-slate-500 font-medium">Đã trả lời</div>
-              <div className="text-2xl font-bold text-emerald-600 mt-1">
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Đã trả lời</div>
+              <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
                 {surveyResults.summary?.responseCount || 0}
               </div>
             </div>
 
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-              <div className="text-xs text-slate-500 font-medium">Chưa trả lời</div>
-              <div className="text-2xl font-bold text-amber-500 mt-1">
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Chưa trả lời</div>
+              <div className="text-2xl font-bold text-amber-500 dark:text-amber-400 mt-1">
                 {surveyResults.summary?.pendingCount || 0}
               </div>
             </div>
 
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm col-span-2 sm:col-span-1">
-              <div className="text-xs text-slate-500 font-medium">Tỷ lệ hoàn thành</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">Tỷ lệ hoàn thành</div>
               <div className="text-2xl font-bold text-[#B08A2E] dark:text-[#DEC47E] mt-1">
                 {((surveyResults.summary?.completionRate || 0) * 100).toFixed(1)}%
               </div>
@@ -111,12 +111,12 @@ export function SurveyResultsPanel({ loading, surveyResults, onBack }) {
                             className={`w-5 h-5 ${
                               s <= Math.round(q.result.average || 0)
                                 ? 'fill-amber-400 text-amber-400'
-                                : 'text-slate-300'
+                                : 'text-slate-300 dark:text-slate-700'
                             }`}
                           />
                         ))}
                       </div>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
                         ({q.result.answeredCount || 0} đánh giá)
                       </span>
                     </div>
@@ -162,7 +162,7 @@ export function SurveyResultsPanel({ loading, surveyResults, onBack }) {
                             <div
                               className="h-full rounded-full transition-all duration-500"
                               style={{
-                                width: `${opt.percentage || 0}%`,
+                                width: `${Math.max(0, Math.min(100, Number(opt.percentage || 0)))}%`,
                                 backgroundColor: BAR_COLORS[oIdx % BAR_COLORS.length],
                               }}
                             />

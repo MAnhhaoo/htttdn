@@ -3,6 +3,11 @@ import {
   groupOrdersByCheckoutBatch,
   computeBatchOrderFinancials,
 } from '@shared/utils/orderBatchHelpers';
+import {
+  isCoordinatorDepartment,
+  isExceptionDepartment,
+  isShippingDepartment,
+} from './departmentHelpers';
 
 export {
   formatShortOrderCode,
@@ -10,6 +15,99 @@ export {
   groupOrdersByCheckoutBatch,
   computeBatchOrderFinancials,
 };
+
+export const ORDER_STATUS_CONFIG = {
+  pending: {
+    label: 'Chờ xác nhận',
+    color:
+      'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  },
+  confirmed: {
+    label: 'Đã xác nhận',
+    color:
+      'bg-[#EEF5F1] text-[#1A3A2C] border-[#B9D6C6] dark:bg-[#1A3A2C]/50 dark:text-[#8BBAA1] dark:border-[#2A5C4A]',
+  },
+  processing: {
+    label: 'Đang xử lý',
+    color:
+      'bg-[#FBF7EC] text-[#8C6B1F] border-[#E6D39A] dark:bg-[#C9A84C]/15 dark:text-[#DEC47E] dark:border-[#C9A84C]/35',
+  },
+  shipping: {
+    label: 'Đang vận chuyển',
+    color:
+      'bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30',
+  },
+  completed: {
+    label: 'Đã hoàn thành',
+    color:
+      'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+  },
+  cancelled: {
+    label: 'Đã hủy / Từ chối',
+    color:
+      'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
+  },
+};
+
+export function formatOrderStatus(status) {
+  if (!status) return 'Khởi tạo';
+  const key = String(status).toLowerCase();
+  return ORDER_STATUS_CONFIG[key]?.label || status;
+}
+
+const PAYMENT_METHOD_LABELS = {
+  cod: 'Thanh toán khi nhận hàng',
+  bank_transfer: 'Chuyển khoản ngân hàng',
+  vnpay: 'Cổng thanh toán VNPay',
+  momo: 'Ví MoMo',
+  zalopay: 'Ví ZaloPay',
+  credit_card: 'Thẻ tín dụng / Ghi nợ',
+  pay_later: 'Thanh toán trả sau',
+};
+
+const PAYMENT_METHOD_SHORT_LABELS = {
+  cod: 'Tiền mặt',
+  bank_transfer: 'Chuyển khoản',
+  vnpay: 'VNPay',
+  momo: 'MoMo',
+  zalopay: 'ZaloPay',
+  credit_card: 'Thẻ tín dụng',
+  pay_later: 'Trả sau',
+};
+
+export function formatPaymentMethod(method) {
+  const key = String(method || '').toLowerCase();
+  return PAYMENT_METHOD_LABELS[key] || 'Thanh toán trực tuyến';
+}
+
+export function formatPaymentMethodShort(method) {
+  const key = String(method || '').toLowerCase();
+  return PAYMENT_METHOD_SHORT_LABELS[key] || 'Trực tuyến';
+}
+
+export function formatPaymentStatus(status) {
+  const key = String(status || '').toLowerCase();
+  const map = {
+    paid: 'Đã thanh toán',
+    refunded: 'Đã hoàn tiền',
+    cancelled: 'Đã hủy thanh toán',
+    failed: 'Thanh toán thất bại',
+    pending: 'Chờ thu tiền',
+  };
+  return map[key] || 'Chờ thu tiền';
+}
+
+export function isValidPhone(phone) {
+  if (!phone) return false;
+  const trimmed = String(phone).trim();
+  if (!trimmed || trimmed === 'Chưa cập nhật') return false;
+  const digits = trimmed.replace(/\D/g, '');
+  return digits.length >= 8;
+}
+
+export function formatTelHref(phone) {
+  return `tel:${String(phone || '').replace(/[^\d+]/g, '')}`;
+}
 
 // Map real backend order to employee UI representation
 export const formatOrder = (item) => {
@@ -29,7 +127,7 @@ export const formatOrder = (item) => {
         `Gian hàng đối tác (${directVendorId.slice(0, 8)})`,
       storeName: directVendor?.storeName || directVendor?.fullName || 'Gian hàng đối tác',
       code: formatVendorCode(directVendorId, directVendor?.vendorCode),
-      phone: directVendor?.phone || '0900000000',
+      phone: directVendor?.phone || '',
       region: directVendor?.address || 'Kho hàng đối tác MIVA',
       slaHours: 12,
       avatarUrl: directVendor?.avatarUrl,
@@ -45,7 +143,7 @@ export const formatOrder = (item) => {
         name: v?.storeName || v?.fullName || `Gian hàng đối tác (${vId.slice(0, 8)})`,
         storeName: v?.storeName || v?.fullName || 'Gian hàng đối tác',
         code: formatVendorCode(vId, v?.vendorCode),
-        phone: v?.phone || '0900000000',
+        phone: v?.phone || '',
         region: v?.address || 'Kho hàng đối tác MIVA',
         slaHours: 12,
         avatarUrl: v?.avatarUrl,
@@ -139,8 +237,8 @@ export const formatOrder = (item) => {
     shortOrderCode: formatShortOrderCode(item.orderCode || item.id),
     clientId: item.clientId,
     receiverName: item.receiverName || 'Khách hàng',
-    receiverPhone: item.receiverPhone || '0900000000',
-    shippingAddress: item.shippingAddress || 'Việt Nam',
+    receiverPhone: item.receiverPhone || '',
+    shippingAddress: item.shippingAddress || 'Chưa cập nhật địa chỉ',
     region,
     status: item.status,
     subtotalAmount: Number(item.subtotalAmount) || 0,
@@ -200,10 +298,10 @@ export const formatOrder = (item) => {
     })(),
     assignedEmployee: item.assignedEmployee || null,
     handlingEmployee:
-      (item.assignedEmployee && !item.assignedEmployee.department?.includes('Sự cố')
+      (item.assignedEmployee && !isExceptionDepartment(item.assignedEmployee.department)
         ? item.assignedEmployee
         : null) ||
-      item.statusHistory?.find((h) => h.employee && h.employee?.department?.includes('Điều phối'))
+      item.statusHistory?.find((h) => h.employee && isCoordinatorDepartment(h.employee?.department))
         ?.employee ||
       null,
     assignedCarrier:
@@ -211,21 +309,16 @@ export const formatOrder = (item) => {
       item.statusHistory
         ?.slice()
         .reverse()
-        .find(
-          (h) =>
-            h.employee &&
-            (h.employee?.department?.includes('Vận chuyển') ||
-              h.employee?.department?.includes('Giao nhận')),
-        )?.employee ||
+        .find((h) => h.employee && isShippingDepartment(h.employee?.department))?.employee ||
       null,
     exceptionEmployee:
-      (item.assignedEmployee && item.assignedEmployee.department?.includes('Sự cố')
+      (item.assignedEmployee && isExceptionDepartment(item.assignedEmployee.department)
         ? item.assignedEmployee
         : null) ||
       item.statusHistory
         ?.slice()
         .reverse()
-        .find((h) => h.employee && h.employee?.department?.includes('Sự cố'))?.employee ||
+        .find((h) => h.employee && isExceptionDepartment(h.employee?.department))?.employee ||
       null,
     exception: (() => {
       const hasIncidentHistory = item.statusHistory?.some(
@@ -242,7 +335,7 @@ export const formatOrder = (item) => {
       const excEmp = item.statusHistory
         ?.slice()
         .reverse()
-        .find((h) => h.employee && h.employee?.department?.includes('Sự cố'))?.employee;
+        .find((h) => h.employee && isExceptionDepartment(h.employee?.department))?.employee;
 
       if (hasIncidentHistory || hasFailedShipment || isCancelled || excEmp) {
         return {

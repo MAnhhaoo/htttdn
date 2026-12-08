@@ -164,10 +164,6 @@ export default function VendorShop() {
                   </span>
                 </div>
 
-                <p className="text-xs text-light-muted dark:text-dark-muted flex items-center justify-center sm:justify-start gap-1.5">
-                  Tham gia {stats.joinedText || 'gần đây'}
-                </p>
-
                 <div className="flex items-center justify-center sm:justify-start gap-3 pt-1">
                   <a
                     href="#vendor-products-list"
@@ -187,13 +183,19 @@ export default function VendorShop() {
             <div className="grid grid-cols-3 gap-y-4 gap-x-4 sm:gap-x-8 text-xs bg-light-surface/60 dark:bg-dark-surface/60 p-5 rounded-xl border border-light-border/70 dark:border-dark-border/70">
               <div>
                 <span className="text-light-muted dark:text-dark-muted block mb-1">Đánh giá:</span>
-                <span className="text-base font-bold text-amber-500 flex items-center gap-1">
-                  <Star className="w-4 h-4 fill-amber-500" />
-                  {stats.rating || 5.0}
-                  <span className="text-xs font-normal text-light-muted dark:text-dark-muted">
-                    ({stats.reviewCount || 0})
+                {Number(stats.reviewCount || 0) > 0 ? (
+                  <span className="text-base font-bold text-amber-500 flex items-center gap-1">
+                    <Star className="w-4 h-4 fill-amber-500" />
+                    {Number(stats.rating || 0).toFixed(1)}
+                    <span className="text-xs font-normal text-light-muted dark:text-dark-muted">
+                      ({stats.reviewCount})
+                    </span>
                   </span>
-                </span>
+                ) : (
+                  <span className="text-sm font-semibold text-light-muted dark:text-dark-muted">
+                    Chưa có đánh giá
+                  </span>
+                )}
               </div>
 
               <div>

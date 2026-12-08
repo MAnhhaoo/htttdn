@@ -121,12 +121,12 @@ export default function AuthLayout() {
       </div>
 
       {/* Right Side - Form Container with Luxury Ambient Background */}
-      <div className="w-full lg:w-[48%] flex items-center justify-center p-6 sm:p-10 lg:p-14 relative overflow-y-auto max-h-screen z-10">
+      <div className="w-full lg:w-[48%] flex items-start sm:items-center justify-center p-6 sm:p-10 lg:p-14 relative overflow-y-auto max-h-screen z-10">
         {/* Decorative warm glow rings behind form card */}
         <div className="pointer-events-none absolute top-12 right-12 w-64 h-64 rounded-full bg-gradient-to-br from-[#C9A84C]/20 to-transparent blur-3xl" />
         <div className="pointer-events-none absolute bottom-12 left-12 w-72 h-72 rounded-full bg-gradient-to-tr from-[#1A3A2C]/15 dark:from-[#2A5C4A]/25 to-transparent blur-3xl" />
 
-        <div className="w-full max-w-[460px] bg-white/90 dark:bg-[#131B17]/95 backdrop-blur-xl rounded-3xl p-8 sm:p-10 shadow-[0_24px_60px_-15px_rgba(26,58,44,0.14)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] border border-white/90 dark:border-[#223029] ring-1 ring-[#1A3A2C]/10 dark:ring-[#C9A84C]/20 relative transition-colors">
+        <div className="w-full max-w-[460px] my-auto bg-white/90 dark:bg-[#131B17]/95 backdrop-blur-xl rounded-3xl p-8 sm:p-10 shadow-[0_24px_60px_-15px_rgba(26,58,44,0.14)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] border border-white/90 dark:border-[#223029] ring-1 ring-[#1A3A2C]/10 dark:ring-[#C9A84C]/20 relative transition-colors">
           {/* Subtle top gold/emerald accent bar */}
           <div className="absolute top-0 inset-x-10 h-1 rounded-b-full bg-gradient-to-r from-transparent via-[#1A3A2C] dark:via-[#C9A84C] to-transparent opacity-80" />
           <Outlet />

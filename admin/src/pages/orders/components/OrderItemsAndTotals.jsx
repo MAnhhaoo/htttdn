@@ -1,7 +1,7 @@
 import { Package, Store, TicketPercent } from 'lucide-react';
 import { Badge } from '../../../components/ui';
 import { formatCurrency } from '../../../utils/formatHelpers';
-import { getOrderStatusBadgeVariant } from '../../../utils/orderHelpers';
+import { getOrderStatusBadgeVariant, getOrderStatusLabel } from '../../../utils/orderHelpers';
 
 export default function OrderItemsAndTotals({
   order,
@@ -86,7 +86,7 @@ export default function OrderItemsAndTotals({
                         variant={getOrderStatusBadgeVariant(item.subOrderStatus)}
                         className="text-[10px] py-0 px-1.5 shrink-0"
                       >
-                        {item.subOrderStatus.toUpperCase()}
+                        {getOrderStatusLabel(item.subOrderStatus)}
                       </Badge>
                     )}
                   </div>
@@ -127,43 +127,7 @@ export default function OrderItemsAndTotals({
         </div>
       </div>
 
-      {/* 2. THÔNG TIN CHI TIẾT SẢN PHẨM ĐANG CHỌN */}
-      {selectedProductRow && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 px-3.5 py-2.5 space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Chi tiết sản phẩm đang chọn
-              {isMergedGroup ? ` • Đơn #${selectedSubIndex + 1} (#${selectedProductRow.subOrderShortCode})` : ''}
-            </div>
-            <Badge
-              variant={getOrderStatusBadgeVariant(selectedProductRow.subOrderStatus)}
-              className="text-[10px] py-0 px-1.5"
-            >
-              {selectedProductRow.subOrderStatus.toUpperCase()}
-            </Badge>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-            <div className="min-w-0">
-              <span className="font-semibold text-slate-800 dark:text-slate-100">
-                {selectedProductRow.productName}
-              </span>
-              <span className="text-slate-500 dark:text-slate-400">
-                {selectedProductRow.colorName ? ` • ${selectedProductRow.colorName}` : ''}
-                {selectedProductRow.size ? ` • Size ${selectedProductRow.size}` : ''}
-                {selectedProductRow.vendorName ? ` • ${selectedProductRow.vendorName}` : ''}
-              </span>
-            </div>
-            <div className="shrink-0 text-slate-600 dark:text-slate-300">
-              {formatCurrency(selectedProductRow.price)} × {selectedProductRow.quantity} ={' '}
-              <strong className="text-slate-900 dark:text-white">
-                {formatCurrency(selectedProductRow.price * selectedProductRow.quantity)}
-              </strong>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. KHUYẾN MÃI (CHỈ HIỂN THỊ KHI CÓ ÁP DỤNG) */}
+      {/* 2. KHUYẾN MÃI (CHỈ HIỂN THỊ KHI CÓ ÁP DỤNG) */}
       {hasDiscount && (
         <div className="bg-emerald-50/50 dark:bg-emerald-950/20 rounded-xl px-3 py-2.5 border border-emerald-200/70 dark:border-emerald-900/50 space-y-1.5">
           <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">

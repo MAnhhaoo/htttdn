@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Store,
   Save,
   Loader2,
   Calendar,
@@ -23,6 +22,8 @@ export default function StoreSettings() {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [subscription, setSubscription] = useState(null);
+  const [subscriptionLoading, setSubscriptionLoading] = useState(true);
+  const [subscriptionError, setSubscriptionError] = useState('');
 
   const [draft, setDraft] = useState(null);
   const baseForm = {
@@ -41,11 +42,18 @@ export default function StoreSettings() {
   const [nowTs] = useState(() => Date.now());
 
   const loadSubscription = useCallback(async () => {
+    setSubscriptionLoading(true);
+    setSubscriptionError('');
     try {
       const data = await userService.getSubscription();
       setSubscription(data);
-    } catch {
-      // keep silent fallback if subscription endpoint fails
+    } catch (err) {
+      setSubscriptionError(
+        err?.response?.data?.message ||
+          'Không thể tải thông tin gói kinh doanh. Vui lòng thử lại.',
+      );
+    } finally {
+      setSubscriptionLoading(false);
     }
   }, []);
 
@@ -54,10 +62,19 @@ export default function StoreSettings() {
     userService
       .getSubscription()
       .then((data) => {
-        if (active) setSubscription(data);
+        if (!active) return;
+        setSubscription(data);
+        setSubscriptionError('');
       })
-      .catch(() => {
-        // keep silent fallback
+      .catch((err) => {
+        if (!active) return;
+        setSubscriptionError(
+          err?.response?.data?.message ||
+            'Không thể tải thông tin gói kinh doanh. Vui lòng thử lại.',
+        );
+      })
+      .finally(() => {
+        if (active) setSubscriptionLoading(false);
       });
     return () => {
       active = false;
@@ -126,135 +143,161 @@ export default function StoreSettings() {
       <div className="bg-gradient-to-r from-[#08130E] via-[#132A20] to-[#0E2219] border border-[#1A3327] text-white rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
         <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 w-64 h-64 bg-[#C9A84C]/15 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#C9A84C]/15 text-[#DEC47E] border border-[#C9A84C]/35">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#C9A84C]" />
-                {subscription?.subscriptionPlan === '2_years'
-                  ? 'Gói Ưu đãi 2 Năm'
-                  : 'Gói Tiêu chuẩn 1 Năm'}
-              </span>
-
-              {subscription?.isExpired ? (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40">
-                  <AlertTriangle className="w-3.5 h-3.5" /> Đã hết hạn (Tạm khóa)
-                </span>
-              ) : subscription?.isExpiringSoon ? (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  <Clock className="w-3.5 h-3.5" /> Sắp hết hạn ({subscription.daysRemaining} ngày)
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Đang hoạt động
-                </span>
-              )}
-
-              {subscription?.renewalRequested && (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-[#2A5C4A]/35 text-[#E2EFE8] border border-[#35755B]/50">
-                  <RefreshCw className="w-3 h-3 animate-spin" /> Đang chờ duyệt gia hạn (
-                  {subscription.renewalPlan === '2_years' ? '2 Năm' : '1 Năm'})
-                </span>
-              )}
-            </div>
-
-            <h2 className="text-2xl font-bold text-white tracking-tight">
-              {form.storeName || user?.fullName || 'Gian hàng của bạn'}
-            </h2>
-
-            <p className="text-[#C7D6CE] text-sm max-w-2xl leading-relaxed">
-              Đối tác đăng ký gói duy trì theo kỳ hạn 1 năm (1.200.000 ₫) hoặc 2 năm (2.000.000 ₫). Mức chiết khấu dịch vụ sàn áp dụng cố định{' '}
-              <strong className="text-[#DEC47E]">{subscription?.commissionRate || 8}%</strong> khi đơn hàng giao thành công.
-            </p>
+        {subscriptionLoading && !subscription ? (
+          <div className="relative z-10 py-8 flex items-center justify-center gap-3 text-sm text-[#C7D6CE]">
+            <Loader2 className="w-5 h-5 animate-spin text-[#DEC47E]" />
+            <span>Đang tải thông tin gói kinh doanh...</span>
           </div>
-
-          <div className="shrink-0">
+        ) : subscriptionError && !subscription ? (
+          <div
+            role="alert"
+            className="relative z-10 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-bold text-white">
+                  Không tải được thông tin gói kinh doanh
+                </h2>
+                <p className="text-sm text-[#C7D6CE] mt-0.5">{subscriptionError}</p>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => setShowRenewModal(true)}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#C9A84C] to-[#B08A2E] hover:from-[#D4B45A] hover:to-[#C9A84C] text-[#08130E] font-bold text-sm shadow-lg shadow-[#C9A84C]/25 transition-all active:scale-95"
+              onClick={loadSubscription}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-semibold transition-colors cursor-pointer self-start sm:self-auto shrink-0"
             >
               <RefreshCw className="w-4 h-4" />
-              Gia hạn gói kinh doanh
+              Thử lại
             </button>
           </div>
-        </div>
+        ) : (
+          <>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#C9A84C]/15 text-[#DEC47E] border border-[#C9A84C]/35">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#C9A84C]" />
+                    {subscription?.subscriptionPlan === '2_years'
+                      ? 'Gói Ưu đãi 2 Năm'
+                      : 'Gói Tiêu chuẩn 1 Năm'}
+                  </span>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8 pt-6 border-t border-[#1A3327]">
-          <div>
-            <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
-              <Calendar className="w-3.5 h-3.5 text-indigo-400" /> Ngày hết hạn
-            </div>
-            <div className="text-sm font-semibold text-white">
-              {formatExpireDate(subscription?.subscriptionExpiresAt)}
-            </div>
-          </div>
+                  {subscription?.isExpired ? (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                      <AlertTriangle className="w-3.5 h-3.5" /> Đã hết hạn (Tạm khóa)
+                    </span>
+                  ) : subscription?.isExpiringSoon ? (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                      <Clock className="w-3.5 h-3.5" /> Sắp hết hạn ({subscription.daysRemaining} ngày)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Đang hoạt động
+                    </span>
+                  )}
 
-          <div>
-            <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
-              <Clock className="w-3.5 h-3.5 text-indigo-400" /> Thời gian còn lại
-            </div>
-            <div className="text-sm font-semibold text-white">
-              {subscription?.subscriptionExpiresAt
-                ? subscription.daysRemaining > 0
-                  ? `${subscription.daysRemaining} ngày`
-                  : 'Đã hết hạn'
-                : 'Vô thời hạn'}
-            </div>
-          </div>
+                  {subscription?.renewalRequested && (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-[#2A5C4A]/35 text-[#E2EFE8] border border-[#35755B]/50">
+                      <RefreshCw className="w-3 h-3 animate-spin" /> Đang chờ duyệt gia hạn (
+                      {subscription.renewalPlan === '2_years' ? '2 Năm' : '1 Năm'})
+                    </span>
+                  )}
+                </div>
 
-          <div>
-            <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
-              <Percent className="w-3.5 h-3.5 text-indigo-400" /> Chiết khấu hoa hồng
-            </div>
-            <div className="text-sm font-semibold text-emerald-400">
-              {subscription?.commissionRate ? `${subscription.commissionRate}%` : '8%'}
-              <span className="text-[11px] text-slate-400 font-normal ml-1">/ đơn hoàn tất</span>
-            </div>
-          </div>
+                <h2 className="text-2xl font-bold text-white tracking-tight">
+                  {form.storeName || user?.fullName || 'Gian hàng của bạn'}
+                </h2>
 
-          <div>
-            <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
-              <CreditCard className="w-3.5 h-3.5 text-indigo-400" /> Phí gói duy trì
+                <p className="text-[#C7D6CE] text-sm max-w-2xl leading-relaxed">
+                  Đối tác đăng ký gói duy trì theo kỳ hạn 1 năm (1.200.000 ₫) hoặc 2 năm (2.000.000 ₫). Mức chiết khấu dịch vụ sàn áp dụng cố định{' '}
+                  <strong className="text-[#DEC47E]">{subscription?.commissionRate ?? '—'}%</strong> khi đơn hàng giao thành công.
+                </p>
+              </div>
+
+              <div className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowRenewModal(true)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#C9A84C] to-[#B08A2E] hover:from-[#D4B45A] hover:to-[#C9A84C] text-[#08130E] font-bold text-sm shadow-lg shadow-[#C9A84C]/25 transition-all active:scale-95 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Gia hạn gói kinh doanh
+                </button>
+              </div>
             </div>
-            <div className="text-sm font-semibold text-white">
-              {formatPrice(
-                subscription?.subscriptionFee ||
-                  (subscription?.subscriptionPlan === '2_years' ? 2000000 : 1200000),
-              )}
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8 pt-6 border-t border-[#1A3327]">
+              <div>
+                <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
+                  <Calendar className="w-3.5 h-3.5 text-indigo-400" /> Ngày hết hạn
+                </div>
+                <div className="text-sm font-semibold text-white">
+                  {formatExpireDate(subscription?.subscriptionExpiresAt)}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
+                  <Clock className="w-3.5 h-3.5 text-indigo-400" /> Thời gian còn lại
+                </div>
+                <div className="text-sm font-semibold text-white">
+                  {subscription?.subscriptionExpiresAt
+                    ? subscription.daysRemaining > 0
+                      ? `${subscription.daysRemaining} ngày`
+                      : 'Đã hết hạn'
+                    : 'Chưa cập nhật'}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
+                  <Percent className="w-3.5 h-3.5 text-indigo-400" /> Chiết khấu hoa hồng
+                </div>
+                <div className="text-sm font-semibold text-emerald-400">
+                  {subscription?.commissionRate != null ? `${subscription.commissionRate}%` : '—'}
+                  <span className="text-[11px] text-slate-400 font-normal ml-1">/ đơn hoàn tất</span>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
+                  <CreditCard className="w-3.5 h-3.5 text-indigo-400" /> Phí gói duy trì
+                </div>
+                <div className="text-sm font-semibold text-white">
+                  {subscription?.subscriptionFee != null
+                    ? formatPrice(subscription.subscriptionFee)
+                    : '—'}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          </>
+        )}
       </div>
 
       {/* Store Information Form */}
       <div className="bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 sm:p-8 space-y-6">
-        <div className="flex items-center gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/50 flex items-center justify-center shrink-0 overflow-hidden">
-            {form.avatarUrl?.trim() || user?.avatarUrl ? (
-              <img
-                src={form.avatarUrl?.trim() || user?.avatarUrl}
-                alt={form.storeName || user?.fullName || 'Gian hàng'}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <Store className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
-            )}
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
-              {form.storeName || user?.fullName || 'Thông tin pháp lý gian hàng'}
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{user?.email}</p>
-          </div>
+        <div className="pb-4 border-b border-slate-200 dark:border-slate-800">
+          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+            Thông tin pháp lý &amp; Hồ sơ gian hàng
+          </h2>
+          {user?.email && (
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Tài khoản đăng nhập: {user.email}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label
+              htmlFor="store-name"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Tên gian hàng hiển thị
             </label>
             <input
+              id="store-name"
               type="text"
               value={form.storeName}
               onChange={(e) => handleChange('storeName', e.target.value)}
@@ -264,10 +307,14 @@ export default function StoreSettings() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label
+              htmlFor="store-full-name"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Người đại diện pháp luật
             </label>
             <input
+              id="store-full-name"
               type="text"
               value={form.fullName}
               onChange={(e) => handleChange('fullName', e.target.value)}
@@ -276,10 +323,14 @@ export default function StoreSettings() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label
+              htmlFor="store-phone"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Số điện thoại liên hệ
             </label>
             <input
+              id="store-phone"
               type="text"
               value={form.phone}
               onChange={(e) => handleChange('phone', e.target.value)}
@@ -289,10 +340,14 @@ export default function StoreSettings() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label
+              htmlFor="store-tax-id"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
               Mã số thuế / Số ĐKKD
             </label>
             <input
+              id="store-tax-id"
               type="text"
               value={form.taxId}
               onChange={(e) => handleChange('taxId', e.target.value)}
@@ -314,10 +369,14 @@ export default function StoreSettings() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+          <label
+            htmlFor="store-address"
+            className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+          >
             Địa chỉ kinh doanh / Kho lấy hàng
           </label>
           <textarea
+            id="store-address"
             value={form.address}
             onChange={(e) => handleChange('address', e.target.value)}
             rows={3}
@@ -383,7 +442,7 @@ export default function StoreSettings() {
               onClick={() => setSelectedPlan('1_year')}
               className={`cursor-pointer rounded-2xl p-5 border-2 transition-all relative ${
                 selectedPlan === '1_year'
-                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30'
+                  ? 'border-indigo-600 dark:border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30'
                   : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
@@ -408,7 +467,7 @@ export default function StoreSettings() {
               onClick={() => setSelectedPlan('2_years')}
               className={`cursor-pointer rounded-2xl p-5 border-2 transition-all relative ${
                 selectedPlan === '2_years'
-                  ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30'
+                  ? 'border-indigo-600 dark:border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30'
                   : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >

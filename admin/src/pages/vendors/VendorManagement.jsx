@@ -20,13 +20,16 @@ import {
   MapPin,
   ShieldCheck,
   X,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import { usersApi, vendorsApi } from '../../api';
-import { Button, Input, Select, Badge, PaginationFooter, useToast } from '../../components/ui';
+import { Button, Input, Select, Badge, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 import { formatPrice, formatDateOnly } from '../../utils/formatHelpers';
 
 export default function VendorManagement() {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [vendors, setVendors] = useState([]);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -50,6 +53,7 @@ export default function VendorManagement() {
   // Main-Sub selection state
   const [selectedVendorId, setSelectedVendorId] = useState(null);
   const [vendorDetailMap, setVendorDetailMap] = useState({});
+  const [detailErrorMap, setDetailErrorMap] = useState({});
   const [detailReloadKey, setDetailReloadKey] = useState(0);
   const [activeDetailTab, setActiveDetailTab] = useState(null); // 'products' | 'orders' | 'vouchers' | null
   const [detailPage, setDetailPage] = useState(1);
@@ -95,11 +99,12 @@ export default function VendorManagement() {
   const detailCacheKey = selectedVendorId ? `${selectedVendorId}|${detailReloadKey}` : '';
   const selectedListVendor = vendors.find((v) => v.id === selectedVendorId) || null;
   const enrichedVendor = detailCacheKey ? vendorDetailMap[detailCacheKey] : null;
+  const detailError = detailCacheKey ? detailErrorMap[detailCacheKey] : null;
   const selectedVendor = enrichedVendor || selectedListVendor;
-  const loadingDetail = Boolean(selectedVendorId && !enrichedVendor);
+  const loadingDetail = Boolean(selectedVendorId && !enrichedVendor && !detailError);
 
   useEffect(() => {
-    if (!selectedVendorId || vendorDetailMap[detailCacheKey]) return;
+    if (!selectedVendorId || vendorDetailMap[detailCacheKey] || detailErrorMap[detailCacheKey]) return;
     let active = true;
     vendorsApi
       .getVendor(selectedVendorId)
@@ -108,18 +113,25 @@ export default function VendorManagement() {
         const enriched = res.data?.data !== undefined ? res.data.data : res.data;
         if (enriched) {
           setVendorDetailMap((prev) => ({ ...prev, [detailCacheKey]: enriched }));
+        } else {
+          setDetailErrorMap((prev) => ({
+            ...prev,
+            [detailCacheKey]: 'Không tìm thấy dữ liệu chi tiết cửa hàng.',
+          }));
         }
       })
       .catch((err) => {
         if (active) {
-          toast.error(err.response?.data?.message || 'Không thể tải chi tiết cửa hàng');
+          const errMsg = err.response?.data?.message || 'Không thể tải chi tiết cửa hàng';
+          setDetailErrorMap((prev) => ({ ...prev, [detailCacheKey]: errMsg }));
+          toast.error(errMsg);
         }
       });
 
     return () => {
       active = false;
     };
-  }, [selectedVendorId, detailCacheKey, vendorDetailMap, toast]);
+  }, [selectedVendorId, detailCacheKey, vendorDetailMap, detailErrorMap, toast]);
 
   const handleSelectVendor = (vendor) => {
     if (vendor.id !== selectedVendorId) {
@@ -129,25 +141,35 @@ export default function VendorManagement() {
     }
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
+  const getVendorStatusMeta = (status) => {
+    switch (status?.toLowerCase()) {
       case 'active':
-        return 'success';
+        return { variant: 'success', label: 'Đang hoạt động' };
       case 'pending':
-        return 'warning';
+        return { variant: 'warning', label: 'Chờ duyệt' };
+      case 'suspended':
+        return { variant: 'error', label: 'Đình chỉ' };
       case 'inactive':
-        return 'error';
+        return { variant: 'error', label: 'Tạm khóa' };
       default:
-        return 'default';
+        return { variant: 'default', label: status || 'Không xác định' };
     }
   };
 
-  const handleStatusChange = async (vendorId, newStatus) => {
+  const handleStatusChange = async (vendor, newStatus) => {
+    const vendorName = vendor.storeName || vendor.fullName || 'cửa hàng này';
+    const ok = await confirm(
+      newStatus === 'active'
+        ? `Bạn có chắc chắn muốn kích hoạt lại cửa hàng "${vendorName}"?`
+        : `Bạn có chắc chắn muốn đình chỉ / tạm khóa cửa hàng "${vendorName}"? Cửa hàng sẽ ngừng hoạt động cho đến khi được kích hoạt lại.`,
+    );
+    if (!ok) return;
+
     try {
-      await usersApi.updateUserStatus(vendorId, newStatus);
+      await usersApi.updateUserStatus(vendor.id, newStatus);
       toast.success(newStatus === 'active' ? 'Đã kích hoạt cửa hàng đối tác' : 'Đã tạm khóa cửa hàng đối tác');
       fetchVendors();
-      if (selectedVendorId === vendorId) {
+      if (selectedVendorId === vendor.id) {
         setDetailReloadKey((k) => k + 1);
       }
     } catch (err) {
@@ -208,7 +230,7 @@ export default function VendorManagement() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
-            <Store className="w-7 h-7 text-indigo-600" />
+            <Store className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
             Quản lý Đối tác Cửa hàng (Vendors)
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -224,19 +246,19 @@ export default function VendorManagement() {
           {/* Filter Bar */}
           <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 placeholder="Tìm mã shop (VND-...), tên shop, email, MST..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
+                inputClassName="pl-9"
               />
             </div>
             <Select
               options={[
                 { value: '', label: 'Tất cả trạng thái' },
-                { value: 'active', label: 'Active (Hoạt động)' },
-                { value: 'inactive', label: 'Inactive (Đình chỉ / Tạm khóa)' },
+                { value: 'active', label: 'Đang hoạt động' },
+                { value: 'inactive', label: 'Đình chỉ / Tạm khóa' },
               ]}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -248,8 +270,8 @@ export default function VendorManagement() {
           <div className="overflow-x-auto">
             {loading ? (
               <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
-                <span className="ml-2 text-xs text-slate-500">Đang tải danh sách vendor...</span>
+                <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
+                <span className="ml-2 text-xs text-slate-500">Đang tải danh sách đối tác...</span>
               </div>
             ) : vendors.length === 0 ? (
               <div className="text-center py-16 text-sm text-slate-500 dark:text-slate-400">
@@ -267,11 +289,19 @@ export default function VendorManagement() {
                   {vendors.map((vendor) => {
                     const isSelected = selectedVendorId === vendor.id;
                     const code = vendor.vendorCode || vendor.storeCode || `VND-${vendor.id.slice(0, 8).toUpperCase()}`;
+                    const statusMeta = getVendorStatusMeta(vendor.status);
                     return (
                       <tr
                         key={vendor.id}
+                        tabIndex={0}
                         onClick={() => handleSelectVendor(vendor)}
-                        className={`transition-colors cursor-pointer border-l-[3px] ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectVendor(vendor);
+                          }
+                        }}
+                        className={`transition-colors cursor-pointer border-l-[3px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                           isSelected
                             ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
                             : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
@@ -303,17 +333,18 @@ export default function VendorManagement() {
                         </td>
                         <td className="px-3 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-flex items-center gap-1">
-                            <Badge variant={getStatusBadge(vendor.status)} className="text-[10px]">
-                              {vendor.status?.toUpperCase()}
+                            <Badge variant={statusMeta.variant} className="text-[10px]">
+                              {statusMeta.label}
                             </Badge>
                             {vendor.status === 'inactive' && (
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 icon={CheckCircle}
-                                className="text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 !p-1"
-                                onClick={() => handleStatusChange(vendor.id, 'active')}
+                                className="text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 !p-1"
+                                onClick={() => handleStatusChange(vendor, 'active')}
                                 title="Kích hoạt gian hàng"
+                                aria-label="Kích hoạt gian hàng"
                               />
                             )}
                             {vendor.status === 'active' && (
@@ -321,9 +352,10 @@ export default function VendorManagement() {
                                 variant="ghost"
                                 size="sm"
                                 icon={XCircle}
-                                className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 !p-1"
-                                onClick={() => handleStatusChange(vendor.id, 'inactive')}
+                                className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 !p-1"
+                                onClick={() => handleStatusChange(vendor, 'inactive')}
                                 title="Đình chỉ / Tạm khóa"
+                                aria-label="Đình chỉ / Tạm khóa gian hàng"
                               />
                             )}
                           </div>
@@ -357,7 +389,7 @@ export default function VendorManagement() {
               {/* Sticky Header */}
               <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950 flex items-center justify-center text-indigo-600 font-bold text-lg shrink-0">
+                  <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold text-lg shrink-0">
                     {selectedVendor.avatarUrl ? (
                       <img src={selectedVendor.avatarUrl} alt="" className="w-full h-full object-cover rounded-xl" />
                     ) : (
@@ -369,8 +401,8 @@ export default function VendorManagement() {
                       <h2 className="font-bold text-base text-slate-800 dark:text-slate-100 truncate">
                         {selectedVendor.storeName || selectedVendor.fullName}
                       </h2>
-                      <Badge variant={getStatusBadge(selectedVendor.status)}>
-                        {selectedVendor.status?.toUpperCase()}
+                      <Badge variant={getVendorStatusMeta(selectedVendor.status).variant}>
+                        {getVendorStatusMeta(selectedVendor.status).label}
                       </Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-0.5">
@@ -390,7 +422,7 @@ export default function VendorManagement() {
                       variant="danger"
                       size="sm"
                       icon={XCircle}
-                      onClick={() => handleStatusChange(selectedVendor.id, 'inactive')}
+                      onClick={() => handleStatusChange(selectedVendor, 'inactive')}
                     >
                       Đình chỉ
                     </Button>
@@ -399,7 +431,7 @@ export default function VendorManagement() {
                       variant="primary"
                       size="sm"
                       icon={CheckCircle}
-                      onClick={() => handleStatusChange(selectedVendor.id, 'active')}
+                      onClick={() => handleStatusChange(selectedVendor, 'active')}
                     >
                       Kích hoạt
                     </Button>
@@ -411,8 +443,30 @@ export default function VendorManagement() {
               <div className="flex-1 overflow-y-auto p-5 space-y-5 text-sm">
                 {loadingDetail ? (
                   <div className="flex flex-col items-center justify-center py-12 text-slate-400">
-                    <Loader2 className="w-7 h-7 animate-spin text-indigo-600 mb-2" />
+                    <Loader2 className="w-7 h-7 animate-spin text-indigo-600 dark:text-indigo-400 mb-2" />
                     <span className="text-xs">Đang tải thông tin chi tiết và số liệu kinh doanh...</span>
+                  </div>
+                ) : detailError ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
+                    <div className="w-11 h-11 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                        Không thể tải chi tiết cửa hàng
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+                        {detailError}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={RefreshCw}
+                      onClick={() => setDetailReloadKey((k) => k + 1)}
+                    >
+                      Thử lại
+                    </Button>
                   </div>
                 ) : (
                   <>
@@ -443,7 +497,14 @@ export default function VendorManagement() {
                             setActiveDetailTab(activeDetailTab === 'products' ? null : 'products');
                             setDetailPage(1);
                           }}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setActiveDetailTab(activeDetailTab === 'products' ? null : 'products');
+                              setDetailPage(1);
+                            }
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                             activeDetailTab === 'products'
                               ? 'bg-indigo-50/80 dark:bg-indigo-950/60 border-indigo-500 ring-2 ring-indigo-400/30 shadow-xs'
                               : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-indigo-300'
@@ -467,7 +528,14 @@ export default function VendorManagement() {
                             setActiveDetailTab(activeDetailTab === 'orders' ? null : 'orders');
                             setDetailPage(1);
                           }}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setActiveDetailTab(activeDetailTab === 'orders' ? null : 'orders');
+                              setDetailPage(1);
+                            }
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2A5C4A] ${
                             activeDetailTab === 'orders'
                               ? 'bg-[#EEF5F1]/80 dark:bg-[#1A3A2C]/60 border-[#2A5C4A] ring-2 ring-[#2A5C4A]/30 shadow-xs'
                               : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-[#2A5C4A]/50'
@@ -491,7 +559,14 @@ export default function VendorManagement() {
                             setActiveDetailTab(activeDetailTab === 'vouchers' ? null : 'vouchers');
                             setDetailPage(1);
                           }}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setActiveDetailTab(activeDetailTab === 'vouchers' ? null : 'vouchers');
+                              setDetailPage(1);
+                            }
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                             activeDetailTab === 'vouchers'
                               ? 'bg-amber-50/80 dark:bg-amber-950/60 border-amber-500 ring-2 ring-amber-400/30 shadow-xs'
                               : 'bg-slate-50 dark:bg-slate-800/60 border-slate-100 dark:border-slate-800 hover:border-amber-300'
@@ -728,7 +803,7 @@ export default function VendorManagement() {
                     <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-indigo-600" /> Gói kinh doanh &amp; Phí sàn
+                          <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Gói kinh doanh &amp; Phí sàn
                         </span>
                         <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300">
                           {selectedVendor.subscriptionPlan === '2_years' ? 'Gói 2 Năm' : 'Gói 1 Năm'}

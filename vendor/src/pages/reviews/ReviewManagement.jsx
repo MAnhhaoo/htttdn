@@ -55,6 +55,28 @@ export default function ReviewManagement({ embedded = false, products = [] }) {
     [products],
   );
 
+  const overallStatsByKey = useMemo(() => {
+    const map = new Map();
+    for (const r of reviews) {
+      const name = r.productName || 'Sản phẩm của Shop';
+      const key = r.productId || name.toLowerCase();
+      const entry = map.get(key) || { sum: 0, count: 0 };
+      entry.sum += Number(r.rating || 0);
+      entry.count += 1;
+      map.set(key, entry);
+    }
+    const result = new Map();
+    for (const [key, { sum, count }] of map.entries()) {
+      result.set(key, {
+        overallCount: count,
+        overallAvgRating: count > 0 ? sum / count : 0,
+      });
+    }
+    return result;
+  }, [reviews]);
+
+  const isFiltered = ratingFilter !== 'all' || Boolean(debouncedSearch.trim());
+
   const filteredReviews = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return reviews.filter((r) => {
@@ -73,7 +95,7 @@ export default function ReviewManagement({ embedded = false, products = [] }) {
     });
   }, [reviews, ratingFilter, debouncedSearch]);
 
-  // Group filtered reviews by Product for Main–Sub display
+  // Group filtered reviews by Product for Main–Sub display while preserving overall product rating
   const productGroups = useMemo(() => {
     const map = new Map();
     for (const r of filteredReviews) {
@@ -101,18 +123,20 @@ export default function ReviewManagement({ embedded = false, products = [] }) {
         const sortedReviews = [...group.reviews].sort(
           (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
         );
-        const sum = sortedReviews.reduce((acc, item) => acc + Number(item.rating || 0), 0);
-        const avgRating = sortedReviews.length > 0 ? sum / sortedReviews.length : 0;
+        const overall = overallStatsByKey.get(group.key);
+        const filteredSum = sortedReviews.reduce((acc, item) => acc + Number(item.rating || 0), 0);
+        const filteredAvg = sortedReviews.length > 0 ? filteredSum / sortedReviews.length : 0;
         return {
           ...group,
           reviews: sortedReviews,
           count: sortedReviews.length,
-          avgRating,
+          overallCount: overall?.overallCount ?? sortedReviews.length,
+          avgRating: overall?.overallAvgRating ?? filteredAvg,
           latestAt: sortedReviews[0]?.createdAt || null,
         };
       })
       .sort((a, b) => b.count - a.count || new Date(b.latestAt || 0) - new Date(a.latestAt || 0));
-  }, [filteredReviews, productMetaById, productMetaByName]);
+  }, [filteredReviews, overallStatsByKey, productMetaById, productMetaByName]);
 
   const selectedGroup =
     productGroups.find((g) => g.key === selectedGroupKey) || productGroups[0] || null;
@@ -120,7 +144,7 @@ export default function ReviewManagement({ embedded = false, products = [] }) {
   if (loading) {
     return (
       <div className="flex h-[40vh] items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+        <Loader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-indigo-400" />
       </div>
     );
   }
@@ -221,7 +245,9 @@ export default function ReviewManagement({ embedded = false, products = [] }) {
                     </div>
 
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
-                      {group.count} đánh giá
+                      {isFiltered
+                        ? `${group.count}/${group.overallCount} đánh giá`
+                        : `${group.overallCount} đánh giá`}
                     </span>
                   </button>
                 );
@@ -260,17 +286,29 @@ export default function ReviewManagement({ embedded = false, products = [] }) {
                       {selectedGroup.productName}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {selectedGroup.count} đánh giá từ khách hàng
+                      {isFiltered
+                        ? `Đang hiển thị ${selectedGroup.count} / ${selectedGroup.overallCount} đánh giá khớp bộ lọc`
+                        : `${selectedGroup.overallCount} đánh giá từ khách hàng`}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 shrink-0">
-                  <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                  <span className="text-sm font-extrabold text-amber-700 dark:text-amber-300">
-                    {selectedGroup.avgRating.toFixed(1)}
-                  </span>
-                  <span className="text-xs text-amber-600/70 dark:text-amber-400/70">/ 5</span>
+                <div
+                  className="flex flex-col items-end shrink-0"
+                  title="Điểm trung bình toàn bộ đánh giá của sản phẩm"
+                >
+                  <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
+                    <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                    <span className="text-sm font-extrabold text-amber-700 dark:text-amber-300">
+                      {selectedGroup.avgRating.toFixed(1)}
+                    </span>
+                    <span className="text-xs text-amber-600/70 dark:text-amber-400/70">/ 5</span>
+                  </div>
+                  {isFiltered && (
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      TB chung ({selectedGroup.overallCount})
+                    </span>
+                  )}
                 </div>
               </div>
 

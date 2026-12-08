@@ -23,9 +23,12 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { getOrderStatusLabel, getOrderStatusBadgeVariant } from '@shared/utils/statusConfig';
+import ProductPeriodStatsPanel from '@shared/components/analytics/ProductPeriodStatsPanel';
+import VendorBuyersSection from './components/VendorBuyersSection';
 import { useAuth } from '../../contexts/useAuth';
 import { useTheme } from '../../contexts/ThemeContext';
 import { dashboardService } from '../../services/dashboardService';
+import { triggerBlobDownload } from '../../services/productService';
 import { reviewService } from '../../services/reviewService';
 import { formatCurrency, formatShortOrderCode } from '../../utils/formatHelpers';
 import { Badge, useToast } from '../../components/ui';
@@ -75,14 +78,46 @@ export default function Dashboard() {
   const [allProducts, setAllProducts] = useState([]);
   const [allVendorOrderDetails, setAllVendorOrderDetails] = useState([]);
   const [reviewSummary, setReviewSummary] = useState({ avgRating: '0.0', reviewCount: 0 });
+  const [customerReport, setCustomerReport] = useState(null);
+  const [periodRefreshToken, setPeriodRefreshToken] = useState(0);
+
+  const handleFetchPeriodStats = useCallback(
+    (params) => dashboardService.getTopProductsPeriod(params),
+    [],
+  );
+
+  const handleExportPeriodExcel = useCallback(
+    async ({ granularity, year: targetYear, limit, productId }) => {
+      try {
+        const blob = await dashboardService.exportTopProductsPeriodExcel({
+          granularity,
+          year: targetYear,
+          limit,
+          productId,
+        });
+        const suffix =
+          granularity === 'month'
+            ? `Thang_${targetYear}`
+            : granularity === 'year'
+              ? 'Nam'
+              : `Quy_${targetYear}`;
+        triggerBlobDownload(blob, `MIVA_Top${limit}_SanPham_${suffix}.xlsx`);
+        toast.success('Đã xuất file Excel thống kê sản phẩm gian hàng');
+      } catch (err) {
+        toast.error(err?.response?.data?.message || 'Xuất Excel thống kê sản phẩm thất bại');
+      }
+    },
+    [toast],
+  );
 
   const currentVendorId = user?.id || user?.userID;
 
   const applyDashboardPayload = useCallback(
-    ([productsRes, ordersRes, reviewSummaryRes]) => {
+    ([productsRes, ordersRes, reviewSummaryRes, customerReportRes]) => {
       const products = Array.isArray(productsRes) ? productsRes : productsRes?.list || [];
       const orders = Array.isArray(ordersRes) ? ordersRes : ordersRes?.list || [];
       setAllProducts(products);
+      setCustomerReport(customerReportRes || null);
 
       const summary = reviewSummaryRes?.summary;
       setReviewSummary({
@@ -124,6 +159,7 @@ export default function Dashboard() {
           dashboardService.getProducts(),
           dashboardService.getOrders(),
           reviewService.getVendorReviews({ summaryOnly: 'true' }).catch(() => null),
+          dashboardService.getCustomersReport({ limit: 10 }).catch(() => null),
         ]);
         applyDashboardPayload(results);
       } catch {
@@ -141,6 +177,7 @@ export default function Dashboard() {
       dashboardService.getProducts(),
       dashboardService.getOrders(),
       reviewService.getVendorReviews({ summaryOnly: 'true' }).catch(() => null),
+      dashboardService.getCustomersReport({ limit: 10 }).catch(() => null),
     ])
       .then((results) => {
         if (active) applyDashboardPayload(results);
@@ -152,7 +189,10 @@ export default function Dashboard() {
         if (active) setLoading(false);
       });
 
-    const handleRealtimeRefresh = () => fetchDashboardData(true);
+    const handleRealtimeRefresh = () => {
+      fetchDashboardData(true);
+      setPeriodRefreshToken((n) => n + 1);
+    };
     window.addEventListener('miva:dashboard', handleRealtimeRefresh);
     return () => {
       active = false;
@@ -302,7 +342,7 @@ export default function Dashboard() {
   if (loading) {
     return (
       <div className="flex h-[50vh] items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+        <Loader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-indigo-400" />
       </div>
     );
   }
@@ -366,11 +406,11 @@ export default function Dashboard() {
           subtitle={`${overviewStats.periodCompleted} đơn hoàn tất • Tỷ lệ ${overviewStats.conversionRate}%`}
         />
         <StatCard
-          title="Tổng đơn hàng của Shop"
-          value={overviewStats.totalOrders}
+          title="Tổng đơn hàng (Kỳ chọn)"
+          value={overviewStats.periodOrders}
           icon={ShoppingCart}
           color="bg-[#2A5C4A]"
-          subtitle={`${overviewStats.pendingOrders} đơn cần theo dõi / xử lý`}
+          subtitle={`Lũy kế toàn thời gian: ${overviewStats.totalOrders} đơn • ${overviewStats.pendingOrders} cần xử lý`}
         />
         <StatCard
           title="Sản phẩm & Tồn kho"
@@ -442,6 +482,13 @@ export default function Dashboard() {
                   formatter={(val, name) =>
                     name === 'Doanh thu (VNĐ)' ? [formatCurrency(val), name] : [val, name]
                   }
+                  labelStyle={{
+                    color: isDark ? '#DEC47E' : '#1A3A2C',
+                    fontWeight: 600,
+                  }}
+                  itemStyle={{
+                    color: isDark ? '#F0EDE6' : '#1A241E',
+                  }}
                   contentStyle={{
                     backgroundColor: isDark ? '#15201B' : '#FFFFFF',
                     color: isDark ? '#F0EDE6' : '#1A241E',
@@ -526,6 +573,13 @@ export default function Dashboard() {
                   <RechartsTooltip
                     formatter={(val) => [formatCurrency(val), 'Doanh thu']}
                     cursor={{ fill: isDark ? 'rgba(42, 92, 74, 0.16)' : '#EEF5F1' }}
+                    labelStyle={{
+                      color: isDark ? '#DEC47E' : '#1A3A2C',
+                      fontWeight: 600,
+                    }}
+                    itemStyle={{
+                      color: isDark ? '#F0EDE6' : '#1A241E',
+                    }}
                     contentStyle={{
                       backgroundColor: isDark ? '#15201B' : '#FFFFFF',
                       color: isDark ? '#F0EDE6' : '#1A241E',
@@ -552,6 +606,19 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Top 5 Product Statistics by Month / Quarter / Year */}
+      <ProductPeriodStatsPanel
+        fetchReport={handleFetchPeriodStats}
+        onExportExcel={handleExportPeriodExcel}
+        limit={5}
+        isDark={isDark}
+        refreshToken={periodRefreshToken}
+        scopeLabel="Gian hàng của bạn"
+      />
+
+      {/* Customers Who Purchased From This Vendor */}
+      <VendorBuyersSection customerReport={customerReport} isDark={isDark} />
+
       {/* Recent Orders & Operational Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
@@ -561,7 +628,7 @@ export default function Dashboard() {
             </h2>
             <Link
               to="/orders"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
             >
               Xem &amp; Đóng gói tất cả <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -651,7 +718,7 @@ export default function Dashboard() {
               </Link>
             ) : (
               <div className="flex items-start p-3.5 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-800/70">
-                <Package className="w-5 h-5 text-emerald-600 mr-3 mt-0.5 shrink-0" />
+                <Package className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mr-3 mt-0.5 shrink-0" />
                 <div>
                   <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                     Tồn kho ổn định

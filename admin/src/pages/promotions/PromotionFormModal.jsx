@@ -491,25 +491,32 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                     Đang tải sản phẩm thuộc loại sản phẩm đã chọn...
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                    {availableProducts.slice(0, 40).map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleAddProduct(p)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 transition-colors"
-                      >
-                        <Plus className="w-3 h-3 shrink-0" />
-                        <span className="truncate max-w-[180px]">{p.name}</span>
-                        {p._categoryName && (
-                          <span className="text-[10px] text-slate-400">({p._categoryName})</span>
-                        )}
-                      </button>
-                    ))}
-                    {availableProducts.length === 0 && (
-                      <span className="text-xs text-slate-400">
-                        Không còn sản phẩm phù hợp để thêm trong các loại sản phẩm đã chọn.
-                      </span>
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                      {availableProducts.slice(0, 40).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => handleAddProduct(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3 shrink-0" />
+                          <span className="truncate max-w-[180px]">{p.name}</span>
+                          {p._categoryName && (
+                            <span className="text-[10px] text-slate-400">({p._categoryName})</span>
+                          )}
+                        </button>
+                      ))}
+                      {availableProducts.length === 0 && (
+                        <span className="text-xs text-slate-400">
+                          Không còn sản phẩm phù hợp để thêm trong các loại sản phẩm đã chọn.
+                        </span>
+                      )}
+                    </div>
+                    {availableProducts.length > 40 && (
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                        Đang hiển thị 40 / {availableProducts.length} sản phẩm. Hãy nhập từ khóa tìm kiếm để lọc nhanh hoặc bấm &ldquo;Chọn tất cả&rdquo;.
+                      </p>
                     )}
                   </div>
                 )}
@@ -522,16 +529,16 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
               {form.productDiscounts.map((pd, idx) => (
                 <div
                   key={pd.productId}
-                  className="grid grid-cols-12 gap-2 items-end p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs"
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs"
                 >
-                  <div className="col-span-5 truncate font-medium text-slate-800 dark:text-slate-100 self-center">
+                  <div className="sm:col-span-5 truncate font-medium text-slate-800 dark:text-slate-100 self-center">
                     <div className="truncate">{pd.productName}</div>
                     <div className="text-[11px] text-slate-400 truncate">
                       {pd.categoryName ? `${pd.categoryName} • ` : ''}
                       {pd.originalPrice > 0 ? `Giá gốc: ${formatCurrency(pd.originalPrice)}` : ''}
                     </div>
                   </div>
-                  <div className="col-span-3">
+                  <div className="sm:col-span-3">
                     <Select
                       label="Kiểu giảm"
                       value={pd.discountType}
@@ -546,9 +553,9 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                       }}
                     />
                   </div>
-                  <div className="col-span-3">
+                  <div className="sm:col-span-3">
                     <Input
-                      label="Mức tối đa"
+                      label="Giá trị giảm"
                       type="number"
                       min="1"
                       max={pd.discountType === 'percentage' ? 100 : 999999999}
@@ -560,16 +567,17 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                       }}
                     />
                   </div>
-                  <div className="col-span-1 text-right pb-1">
+                  <div className="sm:col-span-1 text-right pb-1">
                     <button
                       type="button"
+                      aria-label={`Xóa sản phẩm ${pd.productName}`}
                       onClick={() =>
                         setForm({
                           ...form,
                           productDiscounts: form.productDiscounts.filter((_, i) => i !== idx),
                         })
                       }
-                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded"
+                      className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -600,9 +608,9 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
           {form.invoiceTiers.map((tier, idx) => (
             <div
               key={idx}
-              className="grid grid-cols-12 gap-2 items-end p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30"
+              className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2 items-end p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30"
             >
-              <div className="col-span-3">
+              <div className="sm:col-span-2 md:col-span-3">
                 <Input
                   label="Tên bậc"
                   required
@@ -614,7 +622,7 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                   }}
                 />
               </div>
-              <div className="col-span-2">
+              <div className="md:col-span-2">
                 <Select
                   label="Loại HĐ"
                   value={tier.invoiceType}
@@ -631,7 +639,7 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                   }}
                 />
               </div>
-              <div className="col-span-2">
+              <div className="md:col-span-2">
                 <Input
                   label="Mức tối thiểu (₫)"
                   type="number"
@@ -645,7 +653,7 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                   }}
                 />
               </div>
-              <div className="col-span-2">
+              <div className="md:col-span-2">
                 <Select
                   label="Kiểu giảm"
                   value={tier.discountType}
@@ -660,11 +668,12 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                   }}
                 />
               </div>
-              <div className="col-span-2">
+              <div className="md:col-span-2">
                 <Input
                   label="Giá trị giảm"
                   type="number"
                   min="1"
+                  max={tier.discountType === 'percentage' ? 100 : undefined}
                   required
                   value={tier.discountValue}
                   onChange={(e) => {
@@ -674,16 +683,17 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
                   }}
                 />
               </div>
-              <div className="col-span-1 text-right pb-1">
+              <div className="md:col-span-1 text-right pb-1">
                 <button
                   type="button"
+                  aria-label={`Xóa bậc hóa đơn ${tier.tierName || idx + 1}`}
                   onClick={() =>
                     setForm({
                       ...form,
                       invoiceTiers: form.invoiceTiers.filter((_, i) => i !== idx),
                     })
                   }
-                  className="p-2 text-rose-500 hover:bg-rose-50 rounded"
+                  className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

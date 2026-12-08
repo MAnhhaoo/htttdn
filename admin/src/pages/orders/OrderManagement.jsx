@@ -19,10 +19,12 @@ import {
   computeBatchOrderFinancials,
   extractOrderEmployees,
   formatShortOrderCode,
+  getOrderStatusBadgeVariant,
+  getOrderStatusLabel,
   groupOrdersByCheckoutBatch,
 } from '../../utils/orderHelpers';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
-import { Button, Select, useToast } from '../../components/ui';
+import { Badge, Button, Select, useToast } from '../../components/ui';
 import OrderDetailModal from './OrderDetailModal';
 
 export default function OrderManagement() {
@@ -84,7 +86,6 @@ export default function OrderManagement() {
     setPage,
     totalPages,
     totalItems,
-    reusedFromCache,
     fetchList: fetchOrders,
     handleResetAndReuseList: resetPaginatedList,
   } = usePaginatedCacheList({
@@ -183,11 +184,6 @@ export default function OrderManagement() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Quản lý đơn hàng &amp; Hóa đơn</h1>
-            {reusedFromCache && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
-                ⚡ Tái sử dụng DS gốc (Cache)
-              </span>
-            )}
           </div>
           <p className="text-slate-500 dark:text-slate-400">
             {totalItems} hóa đơn trong hệ thống • Tự động gộp các đơn cùng lượt đặt và tách chi tiết từng đơn khi bấm xem
@@ -201,10 +197,10 @@ export default function OrderManagement() {
               size="sm"
               onClick={handleResetAndReuseList}
               className="flex items-center gap-1.5 border-indigo-200 text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
-              title="Khôi phục danh sách gốc từ bộ nhớ đệm mà không cần truy vấn lại CSDL"
+              title="Đặt lại tất cả bộ lọc về mặc định"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Bỏ tìm kiếm (Dùng lại DS gốc)
+              Xóa bộ lọc
             </Button>
           )}
 
@@ -213,10 +209,10 @@ export default function OrderManagement() {
             size="sm"
             onClick={handleExportOrdersExcel}
             disabled={exportingExcel}
-            className="flex items-center gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+            className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            {exportingExcel ? 'Đang xuất...' : 'Xuất Excel (2 Sheet)'}
+            {exportingExcel ? 'Đang xuất...' : 'Xuất Excel'}
           </Button>
 
           {selectedOrder && (
@@ -224,7 +220,7 @@ export default function OrderManagement() {
               variant="outline"
               size="sm"
               onClick={() => printInvoicePdf(selectedOrder, { onBlocked: (m) => toast.warning(m) })}
-              className="flex items-center gap-1.5 text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+              className="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
             >
               <Printer className="w-3.5 h-3.5" />
               In / Xuất PDF Hóa đơn
@@ -236,10 +232,10 @@ export default function OrderManagement() {
             size="sm"
             onClick={() => fetchOrders(true)}
             className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200"
-            title="Chủ động đọc lại danh sách mới nhất từ CSDL PostgreSQL"
+            title="Tải lại danh sách đơn hàng mới nhất"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Tải lại từ CSDL
+            Làm mới
           </Button>
         </div>
       </div>
@@ -262,9 +258,13 @@ export default function OrderManagement() {
               {search && (
                 <button
                   type="button"
-                  onClick={handleResetAndReuseList}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 ml-1"
-                  title="Xóa tìm kiếm và dùng lại danh sách đã tải"
+                  onClick={() => {
+                    setSearch('');
+                    setPage(1);
+                  }}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 ml-1 cursor-pointer"
+                  title="Xóa từ khóa tìm kiếm"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -274,12 +274,12 @@ export default function OrderManagement() {
               <Select
                 options={[
                   { value: 'all', label: 'Tất cả trạng thái' },
-                  { value: 'pending', label: 'Chờ xử lý (Pending)' },
-                  { value: 'confirmed', label: 'Đã xác nhận (Confirmed)' },
-                  { value: 'processing', label: 'Vendor đang xử lý (Processing)' },
-                  { value: 'shipping', label: 'Đang vận chuyển (Shipping)' },
-                  { value: 'completed', label: 'Hoàn tất (Completed)' },
-                  { value: 'cancelled', label: 'Đã hủy (Cancelled)' }
+                  { value: 'pending', label: 'Chờ xác nhận' },
+                  { value: 'confirmed', label: 'Đã xác nhận' },
+                  { value: 'processing', label: 'Đang đóng gói' },
+                  { value: 'shipping', label: 'Đang giao hàng' },
+                  { value: 'completed', label: 'Hoàn thành' },
+                  { value: 'cancelled', label: 'Đã hủy' }
                 ]}
                 value={statusFilter}
                 onChange={e => {
@@ -304,8 +304,8 @@ export default function OrderManagement() {
 
               <Select
                 options={[
-                  { value: 'desc', label: 'Sắp xếp: Mới nhất (DESC)' },
-                  { value: 'asc', label: 'Sắp xếp: Cũ nhất (ASC)' },
+                  { value: 'desc', label: 'Sắp xếp: Mới nhất' },
+                  { value: 'asc', label: 'Sắp xếp: Cũ nhất' },
                 ]}
                 value={sortOrder}
                 onChange={e => {
@@ -320,7 +320,7 @@ export default function OrderManagement() {
               <button
                 type="button"
                 onClick={() => setShowAdvanced((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
               >
                 <Filter className="w-3.5 h-3.5" />
                 {showAdvanced ? 'Ẩn tìm kiếm nâng cao' : 'Tìm kiếm nâng cao (Ngày, PTTT, Khoảng tiền, KM)'}
@@ -328,29 +328,39 @@ export default function OrderManagement() {
             </div>
 
             {showAdvanced && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <Select
                   value={paymentFilter}
                   onChange={(e) => { setPaymentFilter(e.target.value); setPage(1); }}
                   options={[
                     { value: 'all', label: 'Tất cả PTTT' },
-                    { value: 'cod', label: 'COD (Tiền mặt)' },
-                    { value: 'momo', label: 'MoMo' },
+                    { value: 'cod', label: 'Thanh toán khi nhận hàng (COD)' },
+                    { value: 'momo', label: 'Ví MoMo' },
                   ]}
                 />
+                <label className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={hasDiscountOnly}
+                    onChange={(e) => { setHasDiscountOnly(e.target.checked); setPage(1); }}
+                  />
+                  <span>Chỉ đơn có khuyến mãi</span>
+                </label>
                 <input
                   type="date"
                   value={fromDate}
                   onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
                   title="Từ ngày"
-                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  aria-label="Từ ngày"
+                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                 />
                 <input
                   type="date"
                   value={toDate}
                   onChange={(e) => { setToDate(e.target.value); setPage(1); }}
                   title="Đến ngày"
-                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  aria-label="Đến ngày"
+                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                 />
                 <input
                   type="number"
@@ -358,31 +368,21 @@ export default function OrderManagement() {
                   placeholder="Tiền từ (VNĐ)"
                   value={minTotal}
                   onChange={(e) => { setMinTotal(e.target.value); setPage(1); }}
-                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                 />
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Đến (VNĐ)"
-                    value={maxTotal}
-                    onChange={(e) => { setMaxTotal(e.target.value); setPage(1); }}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                  />
-                  <label className="flex items-center gap-1 whitespace-nowrap cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={hasDiscountOnly}
-                      onChange={(e) => { setHasDiscountOnly(e.target.checked); setPage(1); }}
-                    />
-                    Có KM
-                  </label>
-                </div>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Đến (VNĐ)"
+                  value={maxTotal}
+                  onChange={(e) => { setMaxTotal(e.target.value); setPage(1); }}
+                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                />
               </div>
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="w-full">
             {loading ? (
               <div className="flex items-center justify-center py-20">
                 <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
@@ -393,12 +393,12 @@ export default function OrderManagement() {
                 Không tìm thấy đơn hàng nào.
               </div>
             ) : (
-              <table className="w-full text-left">
+              <table className="w-full table-fixed text-left">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase whitespace-nowrap">Mã đơn hàng</th>
-                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase whitespace-nowrap">Ngày tạo</th>
-                    <th className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right whitespace-nowrap">Tổng tiền</th>
+                    <th className="px-3 py-2.5 w-[33%] text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Mã đơn hàng</th>
+                    <th className="px-2.5 py-2.5 w-[33%] text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Khách hàng</th>
+                    <th className="px-3 py-2.5 w-[34%] text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">Tổng tiền &amp; TT</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -410,59 +410,75 @@ export default function OrderManagement() {
                     const fullOrderCode = order.orderCode || order.id;
                     const displayOrderCode = `#${formatShortOrderCode(fullOrderCode)}`;
                     const isSelected = selectedOrder?.id === order.id;
+                    const uniqueStatuses = [...new Set(subOrders.map((so) => so.status))];
+                    const effectiveStatus = uniqueStatuses.length === 1 ? uniqueStatuses[0] : 'mixed';
 
                     return (
                       <tr
                         key={order.id}
+                        tabIndex={0}
                         onClick={() => setSelectedOrder({ ...order, userName })}
-                        className={`border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer ${isSelected
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedOrder({ ...order, userName });
+                          }
+                        }}
+                        className={`border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${isSelected
                           ? 'bg-blue-50/80 dark:bg-blue-950/35'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
                           }`}
                       >
-                        <td className="px-3 py-3 text-sm font-mono font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap" title={fullOrderCode}>
-                          <div className="flex items-center gap-1.5">
-                            <span>{displayOrderCode}</span>
+                        <td className="px-3 py-3 align-top" title={fullOrderCode}>
+                          <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm font-mono font-bold text-blue-600 dark:text-blue-400">
+                            <span className="truncate">{displayOrderCode}</span>
                             {isMerged && (
-                              <span className="text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                              <span className="text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
                                 {subOrders.length} đơn
                               </span>
                             )}
                           </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                            {formatDate(order.createdAt)}
+                          </div>
                         </td>
-                        <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {formatDate(order.createdAt)}
+                        <td className="px-2.5 py-3 text-xs text-slate-700 dark:text-slate-200 align-top">
+                          <div className="font-semibold truncate" title={userName}>{userName}</div>
+                          {(order.receiverPhone || order.client?.phone) && (
+                            <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                              {order.receiverPhone || order.client?.phone}
+                            </div>
+                          )}
                         </td>
-                        <td className="px-3 py-3 text-sm text-right whitespace-nowrap">
+                        <td className="px-3 py-3 text-right align-top">
                           {fin.isPartiallyCancelled ? (
                             <div className="leading-tight">
-                              <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block whitespace-nowrap">
                                 {formatCurrency(fin.activeTotalAmount)}
                               </span>
-                              <span className="text-[11px] text-slate-400 line-through">
+                              <span className="text-[10px] text-slate-400 line-through block whitespace-nowrap">
                                 {formatCurrency(fin.originalTotalAmount)}
-                              </span>
-                              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
-                                • Hủy {fin.cancelledCount}/{fin.totalSubCount}
                               </span>
                             </div>
                           ) : fin.isAllCancelled ? (
                             <div className="leading-tight">
-                              <span className="font-bold text-slate-400 dark:text-slate-500 block">
+                              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 block whitespace-nowrap">
                                 0 ₫
                               </span>
-                              <span className="text-[11px] text-slate-400 line-through">
+                              <span className="text-[10px] text-slate-400 line-through block whitespace-nowrap">
                                 {formatCurrency(fin.originalTotalAmount)}
-                              </span>
-                              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold ml-1">
-                                • {isMerged ? `Đã hủy ${fin.totalSubCount}/${fin.totalSubCount}` : 'Đã hủy'}
                               </span>
                             </div>
                           ) : (
-                            <span className="font-bold text-slate-900 dark:text-slate-100">
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block whitespace-nowrap">
                               {formatCurrency(fin.activeTotalAmount)}
                             </span>
                           )}
+                          <div className="mt-1 flex justify-end">
+                            <Badge variant={getOrderStatusBadgeVariant(effectiveStatus)} className="text-[10px]">
+                              {getOrderStatusLabel(effectiveStatus)}
+                            </Badge>
+                          </div>
                         </td>
                       </tr>
                     );

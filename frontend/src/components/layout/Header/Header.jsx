@@ -64,7 +64,7 @@ export default function Header() {
     <>
       {/* ── Top Announcement Bar ── */}
       <div className="bg-[#1A3A2C] text-white text-xs sm:text-sm font-medium py-2.5 text-center flex items-center justify-center gap-2">
-        <span className="opacity-90">Miễn phí vận chuyển cho đơn hàng từ 499K</span>
+        <span className="opacity-90">Miễn phí vận chuyển toàn quốc cho mọi đơn hàng</span>
         <Link to="/products" className="hover:underline flex items-center gap-1 font-bold">
           Khám phá ngay <ArrowRight className="w-3.5 h-3.5" />
         </Link>
@@ -118,6 +118,7 @@ export default function Header() {
               to="/favorites"
               className="p-2 text-light-muted dark:text-dark-muted hover:text-[#1A3A2C] dark:hover:text-primary transition-colors"
               title="Sản phẩm yêu thích"
+              aria-label="Sản phẩm yêu thích"
             >
               <Heart className="w-5 h-5 text-[#1A3A2C] dark:text-white" strokeWidth={2.5} />
             </Link>
@@ -126,18 +127,19 @@ export default function Header() {
               <div className="flex items-center gap-4">
                 <Link
                   to="/vouchers"
-                  className="text-sm font-medium text-light-muted hover:text-primary transition-colors hidden sm:block"
+                  className="text-sm font-medium text-light-muted dark:text-dark-muted hover:text-primary dark:hover:text-primary transition-colors hidden sm:block"
                 >
                   Voucher
                 </Link>
                 <Link
                   to="/orders"
-                  className="text-sm font-medium text-light-muted hover:text-primary transition-colors hidden sm:block"
+                  className="text-sm font-medium text-light-muted dark:text-dark-muted hover:text-primary dark:hover:text-primary transition-colors hidden sm:block"
                 >
                   Đơn hàng
                 </Link>
                 <Link
                   to="/profile"
+                  aria-label="Tài khoản của tôi"
                   className="flex items-center gap-2 text-[#1A3A2C] dark:text-dark-text hover:text-primary transition-colors p-2"
                 >
                   {user?.avatarUrl ? (
@@ -159,6 +161,7 @@ export default function Header() {
                 to="/login"
                 className="flex items-center gap-2 text-[#1A3A2C] dark:text-dark-text hover:text-primary transition-colors p-2"
                 title="Đăng nhập"
+                aria-label="Đăng nhập"
               >
                 <User className="w-5 h-5" strokeWidth={2.5} />
               </Link>
@@ -168,10 +171,11 @@ export default function Header() {
               to="/cart"
               className="relative p-2 text-light-muted dark:text-dark-muted hover:text-[#1A3A2C] dark:hover:text-primary transition-colors"
               title="Giỏ hàng"
+              aria-label="Giỏ hàng"
             >
               <ShoppingBag className="w-5 h-5 text-[#1A3A2C] dark:text-white" strokeWidth={2.5} />
               {isAuthenticated && totalItems > 0 && (
-                <span className="absolute top-0.5 right-0.5 w-4 h-4 bg-[#1A3A2C] text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-[#FAF7F2] dark:border-dark-card">
+                <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 bg-[#1A3A2C] text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-[#FAF7F2] dark:border-dark-card">
                   {totalItems > 99 ? '99+' : totalItems}
                 </span>
               )}
@@ -191,12 +195,13 @@ export default function Header() {
             <div className="relative group">
               <button
                 type="button"
-                className="hover:text-primary transition-colors whitespace-nowrap uppercase flex items-center gap-1"
+                aria-haspopup="true"
+                className="hover:text-primary transition-colors whitespace-nowrap uppercase flex items-center gap-1 cursor-pointer"
               >
                 Loại sản phẩm
-                <ChevronDown className="w-4 h-4 transition-transform group-hover:rotate-180" />
+                <ChevronDown className="w-4 h-4 transition-transform group-hover:rotate-180 group-focus-within:rotate-180" />
               </button>
-              <div className="absolute top-full left-1/2 -translate-x-1/2 pt-4 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 z-50 w-56">
+              <div className="absolute top-full left-1/2 -translate-x-1/2 pt-4 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-300 z-50 w-56">
                 <div className="bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md rounded-2xl shadow-xl border border-light-border dark:border-dark-border overflow-hidden py-2 flex flex-col">
                   {categories?.map((cat) => (
                     <Link

@@ -210,7 +210,7 @@ export default function VendorRegistrationManagement() {
       {/* Title & Description */}
       <div>
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
-          <ShieldCheck className="w-7 h-7 text-indigo-600" />
+          <ShieldCheck className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
           Phê duyệt &amp; Quản lý Đăng ký Kinh doanh Đối tác
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -295,8 +295,15 @@ export default function VendorRegistrationManagement() {
                     return (
                       <tr
                         key={vendor.id}
+                        tabIndex={0}
                         onClick={() => setSelectedVendorId(vendor.id)}
-                        className={`transition-colors cursor-pointer border-l-[3px] ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedVendorId(vendor.id);
+                          }
+                        }}
+                        className={`transition-colors cursor-pointer border-l-[3px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
                           isSelected
                             ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-l-indigo-600 dark:border-l-indigo-400'
                             : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
@@ -385,8 +392,10 @@ export default function VendorRegistrationManagement() {
                       </h2>
                       {renderStatusPill(selectedVendor)}
                     </div>
-                    <p className="text-xs text-slate-400 font-mono truncate mt-0.5">
-                      ID: {selectedVendor.id}
+                    <p className="text-xs text-slate-400 truncate mt-0.5">
+                      {selectedVendor.vendorCode || selectedVendor.storeCode
+                        ? `${selectedVendor.vendorCode || selectedVendor.storeCode} • ${selectedVendor.email}`
+                        : selectedVendor.email}
                     </p>
                   </div>
                 </div>
@@ -432,7 +441,8 @@ export default function VendorRegistrationManagement() {
                   <div>
                     <div className="text-slate-400 mb-0.5">Hoa hồng sàn</div>
                     <div className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <Percent className="w-3.5 h-3.5" /> 8.00% (Toàn sàn)
+                      <Percent className="w-3.5 h-3.5" />{' '}
+                      {Number(selectedVendor.commissionRate ?? 8).toFixed(2)}% (Toàn sàn)
                     </div>
                     <div className="text-[11px] text-slate-400">/ đơn giao thành công</div>
                   </div>
@@ -483,17 +493,10 @@ export default function VendorRegistrationManagement() {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-100 dark:border-slate-700/60">
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-100 dark:border-slate-700/60 sm:col-span-2">
                     <div className="text-slate-400 mb-0.5">Ngày đăng ký</div>
                     <div className="font-semibold text-slate-700 dark:text-slate-200">
                       {formatDate(selectedVendor.createdAt)}
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-100 dark:border-slate-700/60">
-                    <div className="text-slate-400 mb-0.5">Ngày hết hạn</div>
-                    <div className="font-semibold text-slate-700 dark:text-slate-200">
-                      {formatDate(selectedVendor.subscriptionExpiresAt)}
                     </div>
                   </div>
                 </div>
@@ -511,7 +514,12 @@ export default function VendorRegistrationManagement() {
                       Lịch sử phê duyệt gần nhất:
                     </div>
                     <div className="text-slate-600 dark:text-slate-300">
-                      Người duyệt: <strong>{selectedVendor.approvedBy}</strong>
+                      Người duyệt:{' '}
+                      <strong>
+                        {/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(selectedVendor.approvedBy))
+                          ? 'Quản trị viên hệ thống'
+                          : selectedVendor.approvedBy}
+                      </strong>
                     </div>
                     <div className="text-slate-600 dark:text-slate-300">
                       Thời gian: {formatDate(selectedVendor.approvedAt)}
@@ -560,7 +568,15 @@ export default function VendorRegistrationManagement() {
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setApprovePlan('1_year')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setApprovePlan('1_year');
+                    }
+                  }}
                   className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${
                     approvePlan === '1_year'
                       ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50 shadow-xs'
@@ -572,7 +588,15 @@ export default function VendorRegistrationManagement() {
                 </div>
 
                 <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setApprovePlan('2_years')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setApprovePlan('2_years');
+                    }
+                  }}
                   className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${
                     approvePlan === '2_years'
                       ? 'border-indigo-600 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50 shadow-xs'

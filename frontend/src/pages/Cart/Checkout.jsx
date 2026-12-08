@@ -332,6 +332,7 @@ export default function Checkout() {
           <form onSubmit={handleSubmit} className="space-y-6">
             <CheckoutAddressSection
               addresses={addresses}
+              isLoadingAddresses={isLoadingAddresses}
               hasReorderAddress={hasReorderAddress}
               reorderData={reorderData}
               reorderAddressId={REORDER_ADDRESS_ID}

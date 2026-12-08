@@ -7,14 +7,16 @@ import {
   ShieldCheck, Bell,
 } from 'lucide-react';
 import { employeesApi } from '../../api';
-import { Button, Input, Badge, PaginationFooter, useToast } from '../../components/ui';
+import { Button, Input, Badge, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 import EmployeeFormModal from './EmployeeFormModal';
 import AssignScheduleModal from './AssignScheduleModal';
 import SendNotificationModal from './SendNotificationModal';
 
 export default function EmployeeManagement() {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [employees, setEmployees] = useState([]);
+  const [allActiveEmployees, setAllActiveEmployees] = useState([]);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
@@ -116,6 +118,12 @@ export default function EmployeeManagement() {
   // Toggle Lock/Unlock
   const handleToggleStatus = async (emp) => {
     const newStatus = emp.status === 'active' ? 'inactive' : 'active';
+    const ok = await confirm(
+      newStatus === 'inactive'
+        ? `Bạn có chắc chắn muốn khóa tài khoản nhân viên "${emp.fullName}" (${emp.employeeCode})? Nhân viên sẽ không thể đăng nhập cho đến khi được mở khóa.`
+        : `Bạn có chắc chắn muốn mở khóa tài khoản nhân viên "${emp.fullName}" (${emp.employeeCode})?`,
+    );
+    if (!ok) return;
     try {
       await employeesApi.updateStatus(emp.id, newStatus);
       toast.success(newStatus === 'active' ? 'Đã mở khóa nhân viên' : 'Đã khóa tài khoản nhân viên');
@@ -124,6 +132,31 @@ export default function EmployeeManagement() {
       toast.error(err.response?.data?.message || 'Không thể cập nhật trạng thái nhân viên');
     }
   };
+
+  const handleOpenNotifModal = useCallback(async (targetEmp = null) => {
+    setEmployeeForNotif(targetEmp);
+    setIsNotifOpen(true);
+    try {
+      const firstRes = await employeesApi.getEmployees({ page: 1, itemPerPage: 100, status: 'active' });
+      const firstList = firstRes.data?.list || [];
+      const pages = firstRes.data?.totalPages || 1;
+      if (pages > 1) {
+        const rest = await Promise.all(
+          Array.from({ length: pages - 1 }, (_, idx) =>
+            employeesApi
+              .getEmployees({ page: idx + 2, itemPerPage: 100, status: 'active' })
+              .then((r) => r.data?.list || [])
+              .catch(() => []),
+          ),
+        );
+        setAllActiveEmployees([...firstList, ...rest.flat()]);
+      } else {
+        setAllActiveEmployees(firstList);
+      }
+    } catch {
+      // Fallback to active employees on current page if fetch fails
+    }
+  }, []);
 
   return (
     <div className="space-y-6 pb-12">
@@ -152,10 +185,7 @@ export default function EmployeeManagement() {
           </Button>
 
           <Button
-            onClick={() => {
-              setEmployeeForNotif(null);
-              setIsNotifOpen(true);
-            }}
+            onClick={() => handleOpenNotifModal(null)}
             className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white shadow-md shadow-amber-200 dark:shadow-none"
           >
             <Bell className="w-4 h-4" />
@@ -181,33 +211,33 @@ export default function EmployeeManagement() {
           {
             title: 'Tổng Nhân Viên',
             value: totalItems.toLocaleString(),
-            sub: 'Đang quản lý trên hệ thống',
+            sub: 'Tổng khớp bộ lọc hiện tại',
             icon: Users,
-            color: 'text-indigo-600',
+            color: 'text-indigo-600 dark:text-indigo-400',
             bg: 'bg-indigo-50 dark:bg-indigo-950/50',
           },
           {
             title: 'Đang Hoạt Động',
             value: employees.filter((e) => e.status === 'active').length.toString(),
-            sub: 'Được phép đăng nhập portal',
+            sub: `Trên trang ${page} (${employees.length} NV đang hiển thị)`,
             icon: CheckCircle,
-            color: 'text-emerald-600',
+            color: 'text-emerald-600 dark:text-emerald-400',
             bg: 'bg-emerald-50 dark:bg-emerald-950/50',
           },
           {
             title: 'Toàn Thời Gian',
             value: employees.filter((e) => e.employmentType === 'full_time').length.toString(),
-            sub: 'Hợp đồng làm việc chính thức',
+            sub: `Trên trang ${page} • Hợp đồng chính thức`,
             icon: Briefcase,
-            color: 'text-blue-600',
+            color: 'text-blue-600 dark:text-blue-400',
             bg: 'bg-blue-50 dark:bg-blue-950/50',
           },
           {
             title: 'Bán Thời Gian',
             value: employees.filter((e) => e.employmentType === 'part_time').length.toString(),
-            sub: 'Làm việc linh hoạt theo ca',
+            sub: `Trên trang ${page} • Làm việc theo ca`,
             icon: Clock,
-            color: 'text-amber-600',
+            color: 'text-amber-600 dark:text-amber-400',
             bg: 'bg-amber-50 dark:bg-amber-950/50',
           },
         ].map((item, idx) => (
@@ -231,12 +261,12 @@ export default function EmployeeManagement() {
       {/* Filter and Search Bar */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Tìm theo Mã NV, Tên, Email, SĐT..."
-            className="pl-9 text-xs"
+            inputClassName="pl-9 text-xs"
           />
         </div>
 
@@ -273,8 +303,8 @@ export default function EmployeeManagement() {
             className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="active">Hoạt động (Active)</option>
-            <option value="inactive">Đã khóa (Inactive)</option>
+            <option value="active">Đang hoạt động</option>
+            <option value="inactive">Đã khóa</option>
           </select>
         </div>
       </div>
@@ -283,7 +313,7 @@ export default function EmployeeManagement() {
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         {loading ? (
           <div className="h-64 flex items-center justify-center">
-            <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+            <Loader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-indigo-400" />
           </div>
         ) : employees.length === 0 ? (
           <div className="h-64 flex flex-col items-center justify-center text-slate-400 text-sm">
@@ -309,12 +339,14 @@ export default function EmployeeManagement() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {employees.map((emp) => {
                   const perms = emp.permissions || {};
-                  const activePermCount = Object.values(perms).filter(Boolean).length;
+                  const activePermCount = Object.entries(perms).filter(
+                    ([key, value]) => key !== 'schedule' && Boolean(value),
+                  ).length;
                   const sch = perms.schedule || {};
 
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-indigo-600">
+                      <td className="py-3 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400">
                         {emp.employeeCode}
                       </td>
                       <td className="py-3 px-4">
@@ -356,7 +388,7 @@ export default function EmployeeManagement() {
                       <td className="py-3 px-4">
                         {sch.shiftStart ? (
                           <div className="font-mono text-[11px]">
-                            <span className="text-indigo-600 font-bold block">{sch.shiftName || 'Ca phân công'}</span>
+                            <span className="text-indigo-600 dark:text-indigo-400 font-bold block">{sch.shiftName || 'Ca phân công'}</span>
                             <span className="text-slate-700 dark:text-slate-300">{sch.shiftStart} - {sch.shiftEnd}</span>
                             <span className="text-slate-400 ml-1">({sch.shiftHours || 8}h)</span>
                           </div>
@@ -384,42 +416,47 @@ export default function EmployeeManagement() {
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
+                            type="button"
                             onClick={() => {
                               setEmployeeForSchedule(emp);
                               setIsScheduleOpen(true);
                             }}
                             title="Phân công lịch làm việc"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors"
+                            aria-label={`Phân công lịch làm việc cho ${emp.fullName}`}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
                             <Clock className="w-4 h-4" />
                           </button>
 
                           <button
-                            onClick={() => {
-                              setEmployeeForNotif(emp);
-                              setIsNotifOpen(true);
-                            }}
+                            type="button"
+                            onClick={() => handleOpenNotifModal(emp)}
                             title="Gửi thông báo / Cảnh báo"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors"
+                            aria-label={`Gửi thông báo cho ${emp.fullName}`}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
                             <Bell className="w-4 h-4" />
                           </button>
 
                           <button
+                            type="button"
                             onClick={() => {
                               setEmployeeToEdit(emp);
                               setIsFormOpen(true);
                             }}
                             title="Chỉnh sửa thông tin"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors"
+                            aria-label={`Chỉnh sửa nhân viên ${emp.fullName}`}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
 
                           <button
+                            type="button"
                             onClick={() => handleToggleStatus(emp)}
                             title={emp.status === 'active' ? 'Khóa nhân viên' : 'Mở khóa'}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors"
+                            aria-label={emp.status === 'active' ? `Khóa nhân viên ${emp.fullName}` : `Mở khóa nhân viên ${emp.fullName}`}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
                             {emp.status === 'active' ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
                           </button>
@@ -468,7 +505,11 @@ export default function EmployeeManagement() {
         <SendNotificationModal
           isOpen={isNotifOpen}
           onClose={() => setIsNotifOpen(false)}
-          allEmployees={employees}
+          allEmployees={
+            allActiveEmployees.length > 0
+              ? allActiveEmployees
+              : employees.filter((e) => e.status === 'active')
+          }
           selectedEmployee={employeeForNotif}
           onSent={fetchEmployees}
         />

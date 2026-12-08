@@ -19,6 +19,7 @@ export function SharedNotificationDropdown({
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const dropdownRef = useRef(null);
 
   const loadUnreadCount = useCallback(async () => {
@@ -45,6 +46,7 @@ export function SharedNotificationDropdown({
     if (!enabled || !fetchNotificationsFn) return;
     try {
       setLoading(true);
+      setLoadError(false);
       const res = await fetchNotificationsFn({ page: 1, itemPerPage: 20 });
       const raw = res?.data ?? res;
       const items = raw?.list || (Array.isArray(raw) ? raw : []);
@@ -53,7 +55,7 @@ export function SharedNotificationDropdown({
         setUnreadCount(items.filter((n) => !n.isRead).length);
       }
     } catch {
-      // Bỏ qua lỗi mạng tạm thời khi tải thông báo
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -85,8 +87,15 @@ export function SharedNotificationDropdown({
         setIsOpen(false);
       }
     }
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setIsOpen(false);
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleMarkAllAsRead = async () => {
@@ -123,8 +132,11 @@ export function SharedNotificationDropdown({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 relative p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 relative p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         title={title}
+        aria-label={title}
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
@@ -135,7 +147,7 @@ export function SharedNotificationDropdown({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden text-slate-800 dark:text-slate-100">
+        <div className="fixed sm:absolute right-4 sm:right-0 top-16 sm:top-auto sm:mt-2 w-[calc(100vw-2rem)] sm:w-96 max-w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden text-slate-800 dark:text-slate-100">
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-[#1A3A2C] dark:text-[#C9A84C]" />
@@ -164,6 +176,19 @@ export function SharedNotificationDropdown({
               <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-2">
                 <div className="w-6 h-6 border-2 border-[#1A3A2C] dark:border-[#8BBAA1] border-t-transparent rounded-full animate-spin" />
                 <span className="text-xs">Đang tải thông báo...</span>
+              </div>
+            ) : loadError ? (
+              <div className="py-10 px-4 text-center space-y-2.5">
+                <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                  Không thể tải danh sách thông báo.
+                </p>
+                <button
+                  type="button"
+                  onClick={loadNotifications}
+                  className="text-xs font-semibold text-[#1A3A2C] dark:text-[#8BBAA1] hover:underline cursor-pointer"
+                >
+                  Thử lại
+                </button>
               </div>
             ) : notifications.length === 0 ? (
               <div className="py-12 text-center text-slate-400 dark:text-slate-500">
@@ -213,11 +238,11 @@ export function SharedNotificationDropdown({
                         )}
                         {isSurvey &&
                           (isSubmitted ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 bg-emerald-100/60 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-100/60 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded">
                               <CheckCircle2 className="w-3 h-3" /> Đã phản hồi
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 bg-amber-100/60 dark:bg-amber-900/40 px-1.5 py-0.5 rounded">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-100/60 dark:bg-amber-900/40 px-1.5 py-0.5 rounded">
                               Khảo sát mới
                             </span>
                           ))}
@@ -249,7 +274,7 @@ export function SharedNotificationDropdown({
                           </span>
                         )}
                         {notif.expiresAt && (
-                          <span className="flex items-center gap-1 text-slate-500">
+                          <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
                             <Clock className="w-3 h-3" />
                             Hạn: {new Date(notif.expiresAt).toLocaleDateString('vi-VN')}
                           </span>

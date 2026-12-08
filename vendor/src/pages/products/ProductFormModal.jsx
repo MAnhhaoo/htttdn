@@ -59,16 +59,19 @@ function ProductFormModalContent({
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadingColorId, setUploadingColorId] = useState(null);
+  const [formError, setFormError] = useState('');
 
   const initialState = buildInitialFormData(productToEdit);
   const [formData, setFormData] = useState(initialState.formData);
   const [expandedColorId, setExpandedColorId] = useState(initialState.expandedColorId);
 
   const handleChange = (field, value) => {
+    if (formError) setFormError('');
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleAddColor = () => {
+    if (formError) setFormError('');
     const newColor = {
       id: `temp-color-${Date.now()}`,
       color: '',
@@ -81,6 +84,7 @@ function ProductFormModalContent({
   };
 
   const handleUpdateColor = (colorId, field, value) => {
+    if (formError) setFormError('');
     setFormData((prev) => ({
       ...prev,
       colors: prev.colors.map((c) => (c.id === colorId ? { ...c, [field]: value } : c)),
@@ -160,6 +164,7 @@ function ProductFormModalContent({
   };
 
   const handleAddVariant = (colorId) => {
+    if (formError) setFormError('');
     setFormData((prev) => ({
       ...prev,
       colors: prev.colors.map((c) => {
@@ -184,6 +189,7 @@ function ProductFormModalContent({
   };
 
   const handleUpdateVariant = (colorId, variantId, field, value) => {
+    if (formError) setFormError('');
     setFormData((prev) => ({
       ...prev,
       colors: prev.colors.map((c) => {
@@ -216,15 +222,47 @@ function ProductFormModalContent({
   };
 
   const handleSubmit = async () => {
+    setFormError('');
     if (!formData.name?.trim() || !formData.categoryId) {
-      toast.error('Vui lòng điền đầy đủ thông tin bắt buộc (Tên sản phẩm, Loại sản phẩm).');
+      const msg = 'Vui lòng điền đầy đủ thông tin bắt buộc (Tên sản phẩm, Loại sản phẩm).';
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    if (!formData.colors || formData.colors.length === 0) {
+      const msg = 'Vui lòng thêm ít nhất 1 phân loại màu sắc cho sản phẩm.';
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
     for (let i = 0; i < formData.colors.length; i++) {
-      if (!formData.colors[i].color?.trim()) {
-        toast.error(`Vui lòng nhập tên cho phân loại màu #${i + 1}.`);
+      const color = formData.colors[i];
+      if (!color.color?.trim()) {
+        const msg = `Vui lòng nhập tên cho phân loại màu #${i + 1}.`;
+        setExpandedColorId(color.id);
+        setFormError(msg);
+        toast.error(msg);
         return;
+      }
+      if (!color.variants || color.variants.length === 0) {
+        const msg = `Phân loại màu "${color.color.trim()}" cần có ít nhất 1 biến thể kích cỡ.`;
+        setExpandedColorId(color.id);
+        setFormError(msg);
+        toast.error(msg);
+        return;
+      }
+      for (let j = 0; j < color.variants.length; j++) {
+        const variant = color.variants[j];
+        if (!Number.isFinite(Number(variant.price)) || Number(variant.price) <= 0) {
+          const sizeLabel = String(variant.size || '').trim() || `#${j + 1}`;
+          const msg = `Giá bán của kích cỡ "${sizeLabel}" (màu "${color.color.trim()}") phải lớn hơn 0.`;
+          setExpandedColorId(color.id);
+          setFormError(msg);
+          toast.error(msg);
+          return;
+        }
       }
     }
 
@@ -291,6 +329,15 @@ function ProductFormModalContent({
       }
     >
       <div className="space-y-8">
+        {formError && (
+          <div
+            role="alert"
+            className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-sm text-rose-700 dark:text-rose-300 font-medium"
+          >
+            {formError}
+          </div>
+        )}
+
         {/* 1. THÔNG TIN CƠ BẢN */}
         <section>
           <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 mb-4 border-b border-slate-200 dark:border-slate-800 pb-2">
@@ -347,7 +394,7 @@ function ProductFormModalContent({
               size="sm"
               icon={Plus}
               onClick={handleAddColor}
-              className="hover:border-indigo-500 hover:text-indigo-600"
+              className="hover:border-indigo-500 hover:text-indigo-600 dark:hover:border-indigo-400 dark:hover:text-indigo-400"
             >
               Thêm màu sắc
             </Button>
@@ -381,19 +428,23 @@ function ProductFormModalContent({
                       <span className="font-semibold text-slate-800 dark:text-slate-100">
                         {color.color || `Phân loại màu #${index + 1}`}
                       </span>
-                      <Badge variant="info" className="bg-indigo-100 text-indigo-700">
+                      <Badge
+                        variant="info"
+                        className="bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                      >
                         {color.variants.length} biến thể
                       </Badge>
                     </div>
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                      className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-950/30"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleRemoveColor(color.id);
                       }}
                       title="Xóa phân loại màu"
+                      aria-label="Xóa phân loại màu"
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -423,7 +474,7 @@ function ProductFormModalContent({
                               }`}
                             >
                               {uploadingColorId === color.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                                <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
                               ) : (
                                 <Upload className="w-4 h-4" />
                               )}
@@ -446,11 +497,17 @@ function ProductFormModalContent({
                         <div className="flex gap-2 items-center">
                           <div className="flex-1">
                             <Input
-                              placeholder="Hoặc dán đường dẫn ảnh trực tiếp (https://...)"
+                              placeholder="Hoặc dán đường dẫn ảnh trực tiếp (https://...) rồi nhấn Enter"
                               value={color.inputUrl || ''}
                               onChange={(e) =>
                                 handleUpdateColor(color.id, 'inputUrl', e.target.value)
                               }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddUrlImage(color.id);
+                                }
+                              }}
                             />
                           </div>
                           <Button

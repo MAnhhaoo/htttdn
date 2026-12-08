@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
@@ -30,6 +30,7 @@ export default function Vouchers() {
 
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [collectedIds, setCollectedIds] = useState(() =>
     voucherService.getCollectedIds(userId),
   );
@@ -37,32 +38,40 @@ export default function Vouchers() {
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'collected' | 'platform' | 'shop'
   const [search, setSearch] = useState('');
   const [copiedCode, setCopiedCode] = useState('');
+  const detailPanelRef = useRef(null);
 
   useEffect(() => {
     setCollectedIds(voucherService.getCollectedIds(userId));
   }, [userId]);
 
+  const loadVouchers = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError('');
+      const data = await voucherService.getAvailable();
+      const list = Array.isArray(data) ? data : data?.list || [];
+      setVouchers(list);
+    } catch {
+      const msg = 'Không thể tải danh sách voucher hệ thống. Vui lòng thử lại.';
+      setLoadError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
   useEffect(() => {
-    let mounted = true;
-    const loadVouchers = async () => {
-      try {
-        setLoading(true);
-        const data = await voucherService.getAvailable();
-        const list = Array.isArray(data) ? data : data?.list || [];
-        if (mounted) {
-          setVouchers(list);
-        }
-      } catch {
-        toast.error('Không thể tải danh sách voucher hệ thống');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
     loadVouchers();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  }, [loadVouchers]);
+
+  const handleSelectVoucher = (voucher) => {
+    setSelectedVoucher(voucher);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      requestAnimationFrame(() => {
+        detailPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
 
   const handleCollect = (e, voucher) => {
     e?.stopPropagation();
@@ -172,6 +181,20 @@ export default function Vouchers() {
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
               <span>Đang tải kho voucher...</span>
             </div>
+          ) : loadError ? (
+            <div
+              role="alert"
+              className="py-12 px-4 text-center space-y-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900"
+            >
+              <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">{loadError}</p>
+              <button
+                type="button"
+                onClick={loadVouchers}
+                className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-bold transition cursor-pointer"
+              >
+                Thử lại
+              </button>
+            </div>
           ) : filteredVouchers.length === 0 ? (
             <div className="py-16 text-center space-y-2">
               <Ticket className="w-12 h-12 mx-auto text-light-muted/40" />
@@ -197,7 +220,7 @@ export default function Vouchers() {
                 return (
                   <div
                     key={v.id}
-                    onClick={() => setSelectedVoucher(v)}
+                    onClick={() => handleSelectVoucher(v)}
                     className={`group relative rounded-2xl border p-4 cursor-pointer transition-all flex flex-col justify-between gap-3 ${
                       isSelected
                         ? 'border-primary ring-2 ring-primary/20 bg-primary/5 dark:bg-primary/10 shadow-sm'
@@ -278,7 +301,10 @@ export default function Vouchers() {
         </div>
 
         {/* SUB PANEL: Voucher Detail */}
-        <div className="lg:col-span-4 card-surface rounded-2xl p-5 sm:p-6 lg:sticky lg:top-24 min-h-[280px] flex flex-col">
+        <div
+          ref={detailPanelRef}
+          className="lg:col-span-4 card-surface rounded-2xl p-5 sm:p-6 lg:sticky lg:top-36 scroll-mt-36 min-h-[280px] flex flex-col"
+        >
           <VoucherDetailPanel
             voucher={selectedVoucher}
             isCollected={selectedVoucher ? collectedIds.includes(selectedVoucher.id) : false}

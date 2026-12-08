@@ -6,6 +6,7 @@ import { Roles } from 'src/common/guards/access-control/roles.decorator';
 import { CustomerReportQueryDto } from './dto/customer-report.dto';
 import { AnalyticsReportQueryDto } from './dto/analytics-report.dto';
 import { UpdateFinanceConfigDto } from './dto/finance-config.dto';
+import { TopProductsPeriodQueryDto } from './dto/top-products-period.dto';
 import { ReportsService } from './reports.service';
 
 @Controller()
@@ -35,6 +36,15 @@ export class ReportsController {
   @Roles('admin')
   adminAnalytics(@Query() query: AnalyticsReportQueryDto) {
     return this.reportsService.analyticsOverview(query);
+  }
+
+  @Get('admin/reports/top-products-period')
+  @Roles('admin')
+  adminTopProductsPeriod(
+    @Query() query: TopProductsPeriodQueryDto,
+    @User() user: UserInfo,
+  ) {
+    return this.reportsService.topProductsByPeriod(user, query);
   }
 
   @Get('admin/reports/customers')
@@ -67,6 +77,15 @@ export class ReportsController {
     @User() user: UserInfo,
   ) {
     return this.reportsService.customerReport(user, query);
+  }
+
+  @Get('vendor/reports/top-products-period')
+  @Roles('vendor')
+  vendorTopProductsPeriod(
+    @Query() query: TopProductsPeriodQueryDto,
+    @User() user: UserInfo,
+  ) {
+    return this.reportsService.topProductsByPeriod(user, query);
   }
 
   @Get('client/reports/my-spending')

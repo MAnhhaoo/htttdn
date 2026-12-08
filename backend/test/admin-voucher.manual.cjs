@@ -67,8 +67,8 @@ async function main() {
     assert.equal(typeof created.payload.quantity, 'number');
     assert.equal(created.payload.startDate, '2030-01-01T17:00:00.000Z');
     assert.equal(created.payload.endDate, '2030-01-03T16:59:59.999Z');
-    await page.getByPlaceholder('Tìm theo mã, tên hoặc danh mục...').fill(percentageCode);
-    const row = page.locator('tr').filter({ hasText: percentageCode });
+    await page.getByPlaceholder(/Tìm theo mã, tên/).fill(percentageCode);
+    const row = page.locator('tr').filter({ hasText: percentageCode }).first();
     await row.getByText('10%', { exact: true }).waitFor();
     assert.equal(created.voucher.scope, 'platform');
     assert.equal(created.voucher.adminId, admin.id);
@@ -76,7 +76,8 @@ async function main() {
       'PASS: admin creates a percentage voucher with numeric fields, correct platform ownership and local day boundaries',
     );
 
-    await row.locator('button[title="Chỉnh sửa voucher"]').click();
+    await row.click();
+    await page.locator('button[title="Chỉnh sửa voucher"]').first().click();
     assert.equal(await startDateInput().inputValue(), '2030-01-02');
     assert.equal(await endDateInput().inputValue(), '2030-01-03');
     await nameInput().fill(`${percentageCode} edited`);

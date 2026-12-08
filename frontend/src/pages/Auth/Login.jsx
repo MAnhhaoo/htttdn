@@ -42,13 +42,19 @@ export default function Login() {
           </div>
         )}
         {loginError && (
-          <div className="bg-red-50 dark:bg-rose-950/40 text-red-500 dark:text-rose-300 border border-red-100 dark:border-rose-800/60 p-3 rounded-lg text-sm text-center font-medium">
+          <div
+            role="alert"
+            className="bg-red-50 dark:bg-rose-950/40 text-red-500 dark:text-rose-300 border border-red-100 dark:border-rose-800/60 p-3 rounded-lg text-sm text-center font-medium"
+          >
             {loginError.response?.data?.message || 'Email hoặc mật khẩu không chính xác'}
           </div>
         )}
 
         <div>
-          <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+          <label
+            htmlFor="login-email"
+            className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+          >
             Email
           </label>
           <div className="relative">
@@ -56,7 +62,9 @@ export default function Login() {
               <Mail className="h-[18px] w-[18px] text-gray-400 dark:text-[#7F948A]" strokeWidth={1.5} />
             </div>
             <input
+              id="login-email"
               type="email"
+              autoComplete="email"
               required
               className="block w-full pl-10 pr-4 py-3 border border-gray-200 dark:border-[#223029] rounded text-sm text-gray-900 dark:text-[#F0EDE6] placeholder:text-gray-400 dark:placeholder:text-[#687D73] transition-colors bg-white dark:bg-[#0B110E] outline-none focus:border-[#1A3A2C] dark:focus:border-[#C9A84C] focus:ring-1 focus:ring-[#1A3A2C] dark:focus:ring-[#C9A84C]"
               placeholder="ban@email.com"
@@ -67,7 +75,10 @@ export default function Login() {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+          <label
+            htmlFor="login-password"
+            className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+          >
             Mật khẩu
           </label>
           <div className="relative">
@@ -75,7 +86,9 @@ export default function Login() {
               <Lock className="h-[18px] w-[18px] text-gray-400 dark:text-[#7F948A]" strokeWidth={1.5} />
             </div>
             <input
+              id="login-password"
               type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
               required
               className="block w-full pl-10 pr-10 py-3 border border-gray-200 dark:border-[#223029] rounded text-sm text-gray-900 dark:text-[#F0EDE6] placeholder:text-gray-400 dark:placeholder:text-[#687D73] transition-colors bg-white dark:bg-[#0B110E] outline-none focus:border-[#1A3A2C] dark:focus:border-[#C9A84C] focus:ring-1 focus:ring-[#1A3A2C] dark:focus:ring-[#C9A84C]"
               placeholder="Nhập mật khẩu"
@@ -84,7 +97,8 @@ export default function Login() {
             />
             <button
               type="button"
-              className="absolute inset-y-0 right-0 pr-3.5 flex items-center outline-none"
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              className="absolute inset-y-0 right-0 pr-3.5 flex items-center outline-none cursor-pointer"
               onClick={() => setShowPassword(!showPassword)}
             >
               {showPassword ? (
@@ -102,35 +116,10 @@ export default function Login() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2 pb-4">
-          <div className="flex items-center">
-            <input
-              id="remember-me"
-              type="checkbox"
-              className="h-4 w-4 rounded border-gray-300 dark:border-[#223029] text-[#1A3A2C] dark:text-[#C9A84C] focus:ring-[#1A3A2C] dark:focus:ring-[#C9A84C] bg-white dark:bg-[#0B110E] cursor-pointer"
-            />
-            <label
-              htmlFor="remember-me"
-              className="ml-2.5 block text-[13px] text-gray-600 dark:text-[#94A89E] cursor-pointer"
-            >
-              Ghi nhớ đăng nhập
-            </label>
-          </div>
-
-          <div className="text-[13px]">
-            <a
-              href="#"
-              className="font-bold text-[#1A3A2C] dark:text-[#C9A84C] hover:opacity-80 transition-opacity"
-            >
-              Quên mật khẩu?
-            </a>
-          </div>
-        </div>
-
         <button
           type="submit"
           disabled={isLoggingIn}
-          className="w-full flex items-center justify-center gap-2 bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#C9A84C] dark:hover:bg-[#B08A2E] text-white dark:text-[#08130E] py-3.5 px-4 rounded-sm font-bold text-sm transition-colors disabled:opacity-70"
+          className="w-full flex items-center justify-center gap-2 bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#C9A84C] dark:hover:bg-[#B08A2E] text-white dark:text-[#08130E] py-3.5 px-4 rounded-sm font-bold text-sm transition-colors disabled:opacity-70 cursor-pointer"
         >
           {isLoggingIn ? 'Đang xử lý...' : 'Đăng nhập'}
           {!isLoggingIn && <ArrowRight className="w-4 h-4" strokeWidth={2} />}

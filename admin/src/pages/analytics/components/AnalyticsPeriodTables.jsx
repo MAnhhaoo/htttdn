@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Table2, Search, Database } from 'lucide-react';
+import { Table2, Search } from 'lucide-react';
 import { Badge } from '../../../components/ui';
 import { formatVND } from '../../../utils/formatHelpers';
 
@@ -119,13 +119,9 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
             <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
               Bảng Thống Kê Tổng Tiền Hóa Đơn Đa Chiều
             </h3>
-            <Badge variant="outline" className="text-[11px] border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-              <Database className="w-3 h-3 mr-1 inline" />
-              Tối ưu SQL GROUP BY
-            </Badge>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Tổng hợp trực tiếp từ CSDL theo Tháng, Quý, Năm / Các năm, theo Nhân viên phụ trách, và theo Sản phẩm
+            Tổng hợp chi tiết theo Tháng, Quý, Năm, theo Nhân viên phụ trách và theo từng Sản phẩm
           </p>
         </div>
 
@@ -163,11 +159,11 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
           <div className="text-xs text-slate-500 dark:text-slate-400">
             {statsTab === 'employee' ? (
               <span>
-                Thống kê tổng tiền hóa đơn theo từng <strong>Nhân viên phụ trách</strong> (kết hợp từ bảng <code className="font-mono text-indigo-600">Shipment.carrierId</code> &amp; <code className="font-mono text-indigo-600">OrderStatusHistory.employeeId</code>, mỗi hóa đơn tính 1 lần/NV).
+                Thống kê tổng giá trị hóa đơn theo từng <strong>Nhân viên phụ trách</strong> điều phối và giao nhận (mỗi hóa đơn tính 1 lần/nhân viên).
               </span>
             ) : (
               <span>
-                Thống kê tổng thành tiền và số lượng bán theo từng <strong>Sản phẩm</strong> (nhóm trực tiếp từ bảng <code className="font-mono text-indigo-600">OrderDetail</code>).
+                Thống kê tổng thành tiền và số lượng bán ra theo từng <strong>Sản phẩm</strong> trong hệ thống.
               </span>
             )}
           </div>

@@ -26,7 +26,7 @@ import ProductRelatedSection from './components/ProductRelatedSection';
 export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { product, offers, isLoading, isError } = useProductById(id);
+  const { product, offers, isLoading, isError, refetch } = useProductById(id);
   const { productPromos } = useActivePromotions(product?.id ? [product.id] : []);
   const activeProductPromo = product?.id ? productPromos[product.id] || null : null;
   const { addToCart, isAdding } = useCart();
@@ -259,11 +259,23 @@ export default function ProductDetail() {
   };
 
   if (isLoading) return <Loading text="Đang tải sản phẩm..." />;
-  if (isError || !product) {
+  if (isError) {
+    return (
+      <EmptyState
+        title="Không thể tải thông tin sản phẩm"
+        description="Đã xảy ra lỗi kết nối khi tải dữ liệu sản phẩm. Vui lòng thử lại."
+        actionText="Thử lại"
+        onAction={() => refetch()}
+      />
+    );
+  }
+  if (!product) {
     return (
       <EmptyState
         title="Không tìm thấy sản phẩm"
         description="Sản phẩm này không tồn tại hoặc đã bị xóa."
+        actionText="Xem sản phẩm khác"
+        onAction={() => navigate('/products')}
       />
     );
   }

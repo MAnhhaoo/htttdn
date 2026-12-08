@@ -216,6 +216,7 @@ export default function ProductSearch() {
 
           {/* Mobile filter button */}
           <button
+            type="button"
             onClick={() => setMobileFilterOpen(true)}
             className="lg:hidden inline-flex items-center gap-2 px-4 py-2.5 card-surface rounded-xl text-sm font-medium text-light-text dark:text-dark-text hover:border-primary transition-colors self-start"
           >
@@ -234,7 +235,12 @@ export default function ProductSearch() {
             {category && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary">
                 Loại sản phẩm: {activeCategoryName}
-                <button onClick={() => handleCategoryChange('')} className="hover:opacity-75">
+                <button
+                  type="button"
+                  aria-label="Bỏ lọc loại sản phẩm"
+                  onClick={() => handleCategoryChange('')}
+                  className="hover:opacity-75"
+                >
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -243,7 +249,12 @@ export default function ProductSearch() {
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                 Giá: {minPrice ? formatVND(Number(minPrice)) : '0đ'} -{' '}
                 {maxPrice ? formatVND(Number(maxPrice)) : 'Vô cực'}
-                <button onClick={() => handlePresetPrice('', '')} className="hover:opacity-75">
+                <button
+                  type="button"
+                  aria-label="Bỏ lọc khoảng giá"
+                  onClick={() => handlePresetPrice('', '')}
+                  className="hover:opacity-75"
+                >
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -306,6 +317,7 @@ export default function ProductSearch() {
               </span>
             )}
             <button
+              type="button"
               onClick={handleResetFilters}
               className="text-xs text-light-muted hover:text-primary transition-colors underline ml-1"
             >
@@ -318,7 +330,7 @@ export default function ProductSearch() {
         <div className="flex gap-8">
           {/* Desktop Sidebar */}
           <aside className="hidden lg:block w-64 shrink-0">
-            <div className="sticky top-24 card-surface rounded-2xl p-5 border border-light-border dark:border-dark-border">
+            <div className="sticky top-36 card-surface rounded-2xl p-5 border border-light-border dark:border-dark-border">
               <h3 className="text-sm font-bold uppercase tracking-widest text-light-text dark:text-dark-text mb-4 font-sans flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-primary" />
                 Bộ lọc
@@ -380,6 +392,8 @@ export default function ProductSearch() {
                 Bộ lọc
               </h2>
               <button
+                type="button"
+                aria-label="Đóng bộ lọc"
                 onClick={() => setMobileFilterOpen(false)}
                 className="p-2 text-light-muted hover:text-light-text dark:text-dark-muted dark:hover:text-dark-text transition-colors"
               >

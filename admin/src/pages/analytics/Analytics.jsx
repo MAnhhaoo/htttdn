@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { BarChart3, Trophy, Table2, Loader2 } from 'lucide-react';
 import { reportsApi, excelApi, downloadBlobResponse } from '../../api';
 import { useToast } from '../../components/ui';
 import { printAnalyticsReportPdf } from '@shared/utils/printPdfUtil';
@@ -59,6 +60,7 @@ export default function Analytics() {
   const [configSuccessMsg, setConfigSuccessMsg] = useState('');
   const [exportingExcel, setExportingExcel] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'rankings' | 'tables'
 
   // Backend Analytics Data
   const [analyticsData, setAnalyticsData] = useState({
@@ -255,7 +257,6 @@ export default function Analytics() {
     topProductsByRevenue = [],
     topCustomersBySpend = [],
     topCustomersByPurchase = [],
-    top5ProductsByQuarter,
     statisticsTables,
   } = analyticsData;
 
@@ -284,36 +285,86 @@ export default function Analytics() {
         summary={summary}
       />
 
-      <AnalyticsRevenueCharts
-        period={period}
-        startDate={startDate}
-        endDate={endDate}
-        financeConfig={financeConfig}
-        chartData={chartData}
-        topVendors={topVendors}
-        topProducts={topProducts}
-      />
+      {/* Sub-navigation: 3 clean focused sections (no duplicate blocks or endless scrolling) */}
+      <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1.5 shadow-sm">
+        {[
+          { id: 'overview', label: 'Tổng quan Tài chính', icon: BarChart3 },
+          { id: 'rankings', label: `Xếp hạng Top 5 / Top 10 & Quý (${selectedYear})`, icon: Trophy },
+          { id: 'tables', label: 'Bảng Thống kê Đa chiều', icon: Table2 },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSection(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-      <AnalyticsKpiGrid
-        summary={summary}
-        financeConfig={financeConfig}
-        period={period}
-      />
+      <div className="relative">
+        {loading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute inset-0 z-10 bg-[#F4F5F3]/75 dark:bg-[#0B110E]/75 backdrop-blur-[1px] rounded-xl flex items-start justify-center pt-20"
+          >
+            <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <Loader2 className="w-4 h-4 animate-spin text-[#1A3A2C] dark:text-[#DEC47E]" />
+              <span>Đang tải dữ liệu thống kê...</span>
+            </div>
+          </div>
+        )}
 
-      <AnalyticsPeriodTables
-        selectedYear={selectedYear}
-        statisticsTables={statisticsTables}
-      />
+        <div className={loading ? 'opacity-60 pointer-events-none transition-opacity' : 'transition-opacity'}>
+          {activeSection === 'overview' && (
+            <div className="space-y-6">
+              <AnalyticsKpiGrid
+                summary={summary}
+                financeConfig={financeConfig}
+                period={period}
+              />
 
-      <TopRankingCharts
-        year={selectedYear}
-        topProducts={topProducts}
-        topProductsByRevenue={topProductsByRevenue}
-        topVendors={topVendors}
-        topCustomersBySpend={topCustomersBySpend}
-        topCustomersByPurchase={topCustomersByPurchase}
-        top5ProductsByQuarter={top5ProductsByQuarter}
-      />
+              <AnalyticsRevenueCharts
+                period={period}
+                startDate={startDate}
+                endDate={endDate}
+                financeConfig={financeConfig}
+                chartData={chartData}
+              />
+            </div>
+          )}
+
+          {activeSection === 'rankings' && (
+            <TopRankingCharts
+              year={selectedYear}
+              financeConfig={financeConfig}
+              topProducts={topProducts}
+              topProductsByRevenue={topProductsByRevenue}
+              topVendors={topVendors}
+              topCustomersBySpend={topCustomersBySpend}
+              topCustomersByPurchase={topCustomersByPurchase}
+            />
+          )}
+
+          {activeSection === 'tables' && (
+            <AnalyticsPeriodTables
+              selectedYear={selectedYear}
+              statisticsTables={statisticsTables}
+            />
+          )}
+        </div>
+      </div>
 
       <AnalyticsFinanceModal
         isOpen={isConfigOpen}

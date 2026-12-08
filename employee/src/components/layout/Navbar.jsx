@@ -10,6 +10,7 @@ import { SharedNotificationDropdown } from '@shared/components/common/Notificati
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { notificationsApi } from '../../api/axiosClient';
+import { isShippingDepartment } from '../../utils/departmentHelpers';
 
 function resolvePageTitle(pathname, search) {
   if (pathname.startsWith('/shipping')) {
@@ -21,7 +22,6 @@ function resolvePageTitle(pathname, search) {
   const params = new URLSearchParams(search);
   const view = params.get('view');
   if (view === 'sla') return 'Giám Sát Tiến Độ & SLA Vendor';
-  if (view === 'audit') return 'Nhật Ký Kiểm Toán Đơn Hàng';
   return 'Điều Phối & Giám Sát Đơn Hàng';
 }
 
@@ -33,9 +33,7 @@ export const Navbar = ({ onOpenSidebar }) => {
 
   const pageTitle = resolvePageTitle(location.pathname, location.search);
   const scopeLabel = 'Đơn được phân công';
-  const deptLower = (user?.department || '').toLowerCase();
-  const isShippingEmployee =
-    deptLower.includes('vận chuyển') || deptLower.includes('giao nhận');
+  const isShippingEmployee = isShippingDepartment(user?.department);
 
   return (
     <header className="h-16 bg-white/95 dark:bg-[#131B17]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between shrink-0 z-20 transition-colors">

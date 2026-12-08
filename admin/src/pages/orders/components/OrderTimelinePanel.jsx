@@ -1,5 +1,6 @@
 import { Clock } from 'lucide-react';
 import { formatDate } from '../../../utils/formatHelpers';
+import { getOrderStatusLabel } from '../../../utils/orderHelpers';
 
 export default function OrderTimelinePanel({ statusHistory = [] }) {
   if (!statusHistory || statusHistory.length === 0) return null;
@@ -31,8 +32,8 @@ export default function OrderTimelinePanel({ statusHistory = [] }) {
                 <span>{formatDate(hist.createdAt)}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-600 dark:text-slate-400 uppercase">
-                  {hist.fromStatus || 'MỚI'} &rarr; {hist.toStatus}
+                <span className="font-semibold text-slate-600 dark:text-slate-400">
+                  {hist.fromStatus ? getOrderStatusLabel(hist.fromStatus) : 'Đơn mới'} &rarr; {getOrderStatusLabel(hist.toStatus)}
                 </span>
               </div>
               {hist.note && (

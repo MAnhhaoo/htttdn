@@ -1,7 +1,22 @@
 import { User, MapPin, FileText, Store } from 'lucide-react';
 import { Badge } from '../../../components/ui';
 import { formatDate } from '../../../utils/formatHelpers';
-import { getOrderStatusBadgeVariant } from '../../../utils/orderHelpers';
+import { getOrderStatusBadgeVariant, getOrderStatusLabel } from '../../../utils/orderHelpers';
+
+const PAYMENT_METHOD_LABELS = {
+  cod: 'Thanh toán khi nhận hàng (COD)',
+  momo: 'Ví MoMo',
+  vnpay: 'VNPay',
+  credit_card: 'Thẻ tín dụng',
+  debit_card: 'Thẻ ghi nợ',
+  bank_transfer: 'Chuyển khoản ngân hàng',
+  wallet: 'Ví điện tử',
+};
+
+function getPaymentMethodLabel(method) {
+  const key = String(method || 'cod').toLowerCase();
+  return PAYMENT_METHOD_LABELS[key] || method || 'Thanh toán khi nhận hàng (COD)';
+}
 
 function PaymentStatusBadge({ status }) {
   switch (status) {
@@ -81,7 +96,9 @@ export default function OrderDetailSummary({
                 #{shortOrderCode}
               </span>
             </p>
-            <Badge variant={getOrderStatusBadgeVariant(order.status)}>{order.status.toUpperCase()}</Badge>
+            <Badge variant={getOrderStatusBadgeVariant(order.status)}>
+              {getOrderStatusLabel(order.status)}
+            </Badge>
           </div>
           <p>
             <span className="text-slate-500 dark:text-slate-400">Ngày tạo:</span>{' '}
@@ -94,7 +111,7 @@ export default function OrderDetailSummary({
                 {orderVendors.map((v) => (
                   <div key={v.id} className="flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
-                      <Store className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <Store className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       {v.name}
                     </span>
                     <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
@@ -110,8 +127,8 @@ export default function OrderDetailSummary({
           <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div>
               <span className="text-slate-500 dark:text-slate-400">Thanh toán: </span>
-              <span className="font-semibold uppercase text-slate-700 dark:text-slate-300">
-                {order.payment?.method || order.paymentMethod || 'COD'}
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                {getPaymentMethodLabel(order.payment?.method || order.paymentMethod)}
               </span>
             </div>
             <div>

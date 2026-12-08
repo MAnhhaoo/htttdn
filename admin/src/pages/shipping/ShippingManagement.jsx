@@ -57,6 +57,7 @@ export default function ShippingManagement() {
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [isUpdateOpen, setIsUpdateOpen] = useState(false);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
+  const [loadingTimeline, setLoadingTimeline] = useState(false);
 
   // Assignment form
   const [employees, setEmployees] = useState([]);
@@ -244,12 +245,16 @@ export default function ShippingManagement() {
 
   // Open Timeline Modal
   const handleOpenTimeline = async (shipment) => {
+    setSelectedShipment(shipment);
+    setIsTimelineOpen(true);
+    setLoadingTimeline(true);
     try {
       const res = await shippingApi.getShipment(shipment.id);
       setSelectedShipment(res.data || res);
-      setIsTimelineOpen(true);
     } catch (err) {
-      toast.error(`Lỗi tải chi tiết: ${err.message}`);
+      toast.error(`Lỗi tải chi tiết: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setLoadingTimeline(false);
     }
   };
 
@@ -281,14 +286,14 @@ export default function ShippingManagement() {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Làm mới
           </Button>
-          <Button 
-            onClick={handleRandomAssignAll} 
+          <Button
+            onClick={handleRandomAssignAll}
             disabled={randomAssigning || loading}
             className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
             title="Tự động phân công ngẫu nhiên nhân viên vận chuyển cho tất cả đơn chờ"
           >
             <Shuffle className={`w-4 h-4 ${randomAssigning ? 'animate-spin' : ''}`} />
-            🎲 Phân công ngẫu nhiên tất cả
+            Phân công ngẫu nhiên tất cả
           </Button>
         </div>
       </div>
@@ -340,12 +345,13 @@ export default function ShippingManagement() {
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row gap-4 items-center justify-between">
         <div className="flex-1 w-full flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm theo mã vận đơn, mã đơn, người nhận, SĐT..."
-              className="pl-9 w-full bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700"
+              className="w-full"
+              inputClassName="pl-9 bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700"
             />
           </div>
 
@@ -402,7 +408,9 @@ export default function ShippingManagement() {
                   </td>
                 </tr>
               ) : (
-                shipments.map((s) => (
+                shipments.map((s) => {
+                  const isTerminal = s.status === 'delivered' || s.status === 'returned';
+                  return (
                     <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="px-5 py-4">
                         <div className="font-semibold text-blue-600 dark:text-blue-400 font-mono text-xs">
@@ -468,38 +476,49 @@ export default function ShippingManagement() {
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
+                            type="button"
                             onClick={() => handleRandomAssignSingle(s.id)}
-                            disabled={randomAssigning}
-                            className="p-1.5 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition"
-                            title="Phân công ngẫu nhiên nhân viên vận chuyển"
+                            disabled={randomAssigning || isTerminal}
+                            className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            title={isTerminal ? 'Vận đơn đã kết thúc, không thể phân công' : 'Phân công ngẫu nhiên nhân viên vận chuyển'}
+                            aria-label="Phân công ngẫu nhiên nhân viên vận chuyển"
                           >
                             <Shuffle className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleOpenAssign(s)}
-                            className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition"
-                            title="Phân công nhân sự vận chuyển thủ công"
+                            disabled={isTerminal}
+                            className="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            title={isTerminal ? 'Vận đơn đã kết thúc, không thể phân công' : 'Phân công nhân sự vận chuyển thủ công'}
+                            aria-label="Phân công nhân sự vận chuyển thủ công"
                           >
                             <UserCheck className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleOpenUpdate(s)}
-                            className="p-1.5 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition"
-                            title="Cập nhật trạng thái & vị trí"
+                            disabled={isTerminal}
+                            className="p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            title={isTerminal ? 'Vận đơn đã kết thúc, không thể cập nhật trạng thái' : 'Cập nhật trạng thái & vị trí'}
+                            aria-label="Cập nhật trạng thái và vị trí"
                           >
                             <RefreshCw className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleOpenTimeline(s)}
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+                            className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
                             title="Xem hành trình chi tiết"
+                            aria-label="Xem hành trình chi tiết"
                           >
                             <MapPin className="w-4 h-4" />
                           </button>
                         </div>
                       </td>
                     </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -578,11 +597,11 @@ export default function ShippingManagement() {
               variant="outline"
               onClick={() => handleRandomAssignSingle(selectedShipment.id)}
               disabled={randomAssigning}
-              className="text-indigo-600 hover:text-indigo-700 flex items-center gap-1.5 text-xs"
+              className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 flex items-center gap-1.5 text-xs"
               title="Chọn ngẫu nhiên một nhân viên thuộc Phòng Vận chuyển & Giao nhận"
             >
               <Shuffle className="w-3.5 h-3.5" />
-              🎲 Phân công ngẫu nhiên ngay
+              Phân công ngẫu nhiên ngay
             </Button>
             <div className="flex gap-2">
               <Button variant="outline" type="button" onClick={() => setIsAssignOpen(false)}>
@@ -612,12 +631,13 @@ export default function ShippingManagement() {
               onChange={(e) => setUpdateStatusVal(e.target.value)}
               className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium focus:ring-2 focus:ring-blue-500"
             >
-              <option value="picking_up">1. Đang lấy hàng tại kho Vendor (Picking up)</option>
-              <option value="in_transit">2. Đang luân chuyển qua Hub phân loại (In Transit)</option>
-              <option value="out_for_delivery">3. Đang trên đường giao người nhận (Out for Delivery)</option>
-              <option value="delivered">4. Đã giao thành công (Delivered - Tự động thu tiền COD nếu có)</option>
-              <option value="failed">5. Giao thất bại (Failed)</option>
-              <option value="returned">6. Hoàn hàng về kho (Returned)</option>
+              <option value="assigned">Đã phân công</option>
+              <option value="picking_up">Đang lấy hàng tại kho Vendor</option>
+              <option value="in_transit">Đang luân chuyển qua Hub phân loại</option>
+              <option value="out_for_delivery">Đang trên đường giao người nhận</option>
+              <option value="delivered">Đã giao thành công (Tự động thu tiền COD nếu có)</option>
+              <option value="failed">Giao thất bại</option>
+              <option value="returned">Hoàn hàng về kho</option>
             </select>
           </div>
 
@@ -718,36 +738,43 @@ export default function ShippingManagement() {
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">
                 Nhật ký hành trình kiện hàng ({selectedShipment.events?.length || 0} mốc)
               </h3>
-              <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
-                {selectedShipment.events && selectedShipment.events.length > 0 ? (
-                  selectedShipment.events.map((ev, idx) => (
-                    <div key={ev.id || idx} className="relative group">
-                      <div className="absolute -left-6 top-1 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-white dark:ring-slate-900" />
-                      <div className="bg-white dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 shadow-xs">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
-                            {ev.description}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-mono">
-                            {new Date(ev.createdAt).toLocaleString('vi-VN')}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{ev.location || 'Hub Vận Chuyển MIVA'}</span>
-                          {ev.actorRole && (
-                            <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded font-medium text-[10px]">
-                              {ev.actorRole}
+              {loadingTimeline ? (
+                <div className="flex items-center justify-center py-8 text-xs text-slate-400">
+                  <RefreshCw className="w-4 h-4 animate-spin mr-2 text-blue-600" />
+                  Đang tải nhật ký hành trình chi tiết...
+                </div>
+              ) : (
+                <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
+                  {selectedShipment.events && selectedShipment.events.length > 0 ? (
+                    selectedShipment.events.map((ev, idx) => (
+                      <div key={ev.id || idx} className="relative group">
+                        <div className="absolute -left-6 top-1 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-white dark:ring-slate-900" />
+                        <div className="bg-white dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 shadow-xs">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
+                              {ev.description}
                             </span>
-                          )}
+                            <span className="text-[11px] text-slate-400 font-mono">
+                              {new Date(ev.createdAt).toLocaleString('vi-VN')}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                            <span>{ev.location || 'Hub Vận Chuyển MIVA'}</span>
+                            {ev.actorRole && (
+                              <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded font-medium text-[10px]">
+                                {ev.actorRole}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-400 italic">Chưa có nhật ký hành trình được ghi nhận.</p>
-                )}
-              </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">Chưa có nhật ký hành trình được ghi nhận.</p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">

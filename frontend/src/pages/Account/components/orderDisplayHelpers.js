@@ -60,6 +60,26 @@ export function getStatusText(status) {
   }
 }
 
+export function getPaymentMethodText(method) {
+  const normalized = String(method || '').toLowerCase();
+  switch (normalized) {
+    case 'cod':
+      return 'Thanh toán khi nhận hàng (COD)';
+    case 'credit_card':
+      return 'Thẻ tín dụng / Ghi nợ';
+    case 'momo':
+      return 'Ví MoMo';
+    case 'vnpay':
+      return 'VNPay';
+    case 'bank_transfer':
+      return 'Chuyển khoản ngân hàng';
+    case 'pay_later':
+      return 'Thanh toán trả sau';
+    default:
+      return method || 'Thanh toán khi nhận hàng';
+  }
+}
+
 export function getCancelRefundState(orderObj) {
   let pending = null;
   let decision = null;

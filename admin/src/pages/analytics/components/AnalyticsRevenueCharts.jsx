@@ -10,8 +10,9 @@ import {
   AreaChart,
   Area,
 } from 'recharts';
-import { ShoppingBag, Package, Store, Sparkles, Award } from 'lucide-react';
+import { ShoppingBag, BarChart3 } from 'lucide-react';
 import { Badge } from '../../../components/ui';
+import { useTheme } from '../../../contexts/useTheme';
 import { formatVND } from '../../../utils/formatHelpers';
 
 export default function AnalyticsRevenueCharts({
@@ -19,35 +20,63 @@ export default function AnalyticsRevenueCharts({
   startDate,
   endDate,
   financeConfig,
-  chartData,
-  topVendors,
-  topProducts,
+  chartData = [],
 }) {
-  return (
-    <>
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Revenue & Tax Trends Chart */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 transition-colors p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-2">
-            <div>
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                {period === 'custom'
-                  ? `Biểu Đồ Tài Chính & Dòng Tiền Theo Ngày (${startDate} - ${endDate})`
-                  : 'Biểu Đồ Tài Chính & Dòng Tiền Theo Kỳ'}
-              </h3>
-              <p className="text-xs text-slate-400">
-                So sánh Thực thu sàn (Cash-in), GMV hàng hóa, và Doanh thu thuế Admin ({financeConfig.commissionTaxRate}%)
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50 text-xs">
-                Thuế sàn: {financeConfig.commissionTaxRate}%
-              </Badge>
-            </div>
-          </div>
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
 
-          <div className="h-80">
+  const hasChartData = Array.isArray(chartData) && chartData.length > 0;
+  const gridStroke = isDark ? '#334155' : '#cbd5e1';
+  const axisTickFill = isDark ? '#94a3b8' : '#64748b';
+  const tooltipContentStyle = isDark
+    ? {
+        backgroundColor: '#0f172a',
+        border: '1px solid #334155',
+        borderRadius: '10px',
+        color: '#f1f5f9',
+        boxShadow: '0 8px 20px -4px rgb(0 0 0 / 0.45)',
+        fontSize: '12px',
+      }
+    : {
+        backgroundColor: '#ffffff',
+        border: '1px solid rgba(201,168,76,0.25)',
+        borderRadius: '10px',
+        color: '#0f172a',
+        boxShadow: '0 8px 20px -4px rgb(0 0 0 / 0.12)',
+        fontSize: '12px',
+      };
+  const tooltipLabelStyle = { color: isDark ? '#f1f5f9' : '#0f172a', fontWeight: 600 };
+  const tooltipItemStyle = { color: isDark ? '#cbd5e1' : '#334155' };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Revenue & Tax Trends Chart */}
+      <div className="lg:col-span-2 bg-white dark:bg-slate-900 transition-colors p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-2">
+          <div>
+            <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              {period === 'custom'
+                ? `Biểu Đồ Tài Chính & Dòng Tiền Theo Ngày (${startDate} - ${endDate})`
+                : 'Biểu Đồ Tài Chính & Dòng Tiền Theo Kỳ'}
+            </h3>
+            <p className="text-xs text-slate-400">
+              So sánh Thực thu sàn (Cash-in), GMV hàng hóa, và Doanh thu thuế Admin ({financeConfig.commissionTaxRate}%)
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-xs">
+              Thuế sàn: {financeConfig.commissionTaxRate}%
+            </Badge>
+          </div>
+        </div>
+
+        <div className="h-80">
+          {!hasChartData ? (
+            <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 text-sm border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+              <BarChart3 className="w-8 h-8 mb-2 opacity-40" />
+              <p>Chưa có dữ liệu tài chính trong kỳ thống kê này.</p>
+            </div>
+          ) : (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData}>
                 <defs>
@@ -64,12 +93,12 @@ export default function AnalyticsRevenueCharts({
                     <stop offset="95%" stopColor="#0D9488" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" strokeOpacity={0.4} />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} dy={10} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridStroke} strokeOpacity={0.4} />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: axisTickFill, fontSize: 11 }} dy={10} />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#64748b', fontSize: 11 }}
+                  tick={{ fill: axisTickFill, fontSize: 11 }}
                   dx={-10}
                   tickFormatter={(val) =>
                     new Intl.NumberFormat('vi-VN', { notation: 'compact', compactDisplay: 'short' }).format(val)
@@ -78,11 +107,9 @@ export default function AnalyticsRevenueCharts({
                 />
                 <RechartsTooltip
                   formatter={(val, name) => [formatVND(val), name]}
-                  contentStyle={{
-                    borderRadius: '10px',
-                    border: '1px solid rgba(201,168,76,0.25)',
-                    boxShadow: '0 8px 20px -4px rgb(0 0 0 / 0.12)',
-                  }}
+                  contentStyle={tooltipContentStyle}
+                  labelStyle={tooltipLabelStyle}
+                  itemStyle={tooltipItemStyle}
                 />
                 <Legend />
                 <Area
@@ -114,168 +141,50 @@ export default function AnalyticsRevenueCharts({
                 />
               </AreaChart>
             </ResponsiveContainer>
+          )}
+        </div>
+      </div>
+
+      {/* Order Status Breakdown Chart */}
+      <div className="bg-white dark:bg-slate-900 transition-colors p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
+              {period === 'custom' ? 'Đơn Hoàn Tất vs Hủy Theo Ngày' : 'Đơn Hoàn Tất vs Hủy'}
+            </h3>
+            <p className="text-xs text-slate-400">
+              Số lượng đơn hàng phân theo mốc thời gian
+            </p>
           </div>
+          <ShoppingBag className="w-5 h-5 text-[#2A5C4A] dark:text-[#C9A84C]" />
         </div>
 
-        {/* Order Status Breakdown Chart */}
-        <div className="bg-white dark:bg-slate-900 transition-colors p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
-                {period === 'custom' ? 'Đơn Hoàn Tất vs Hủy Theo Ngày' : 'Đơn Hoàn Tất vs Hủy'}
-              </h3>
-              <p className="text-xs text-slate-400">
-                Số lượng đơn hàng phân theo mốc thời gian
-              </p>
+        <div className="h-80">
+          {!hasChartData ? (
+            <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 text-sm border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+              <ShoppingBag className="w-8 h-8 mb-2 opacity-40" />
+              <p>Chưa có dữ liệu đơn hàng trong kỳ thống kê này.</p>
             </div>
-            <ShoppingBag className="w-5 h-5 text-[#2A5C4A] dark:text-[#C9A84C]" />
-          </div>
-
-          <div className="h-80">
+          ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" strokeOpacity={0.4} />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} width={30} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridStroke} strokeOpacity={0.4} />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: axisTickFill, fontSize: 10 }} dy={10} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: axisTickFill, fontSize: 11 }} width={30} />
                 <RechartsTooltip
                   formatter={(val, name) => [`${val} đơn`, name]}
-                  contentStyle={{
-                    borderRadius: '10px',
-                    border: '1px solid rgba(201,168,76,0.25)',
-                    boxShadow: '0 8px 20px -4px rgb(0 0 0 / 0.12)',
-                  }}
+                  contentStyle={tooltipContentStyle}
+                  labelStyle={tooltipLabelStyle}
+                  itemStyle={tooltipItemStyle}
                 />
                 <Legend />
                 <Bar dataKey="completedOrders" name="Hoàn tất" fill="#2A5C4A" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="cancelledOrders" name="Bị hủy" fill="#E11D48" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Leaderboards: Top Vendors & Top Products */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Top Vendors */}
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                <Store className="w-5 h-5 text-indigo-600" />
-                Top 5 Gian Hàng Đạt Doanh Số Cao Nhất
-              </h3>
-              <p className="text-xs text-slate-400">
-                Thống kê theo GMV hoàn tất và số thuế đã nộp về sàn
-              </p>
-            </div>
-            <Award className="w-5 h-5 text-amber-500" />
-          </div>
-
-          {topVendors.length === 0 ? (
-            <div className="h-60 flex flex-col items-center justify-center text-slate-400 text-sm">
-              <Store className="w-10 h-10 mb-2 stroke-1 text-slate-300" />
-              Chưa có dữ liệu giao dịch trong kỳ đã chọn
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-500 font-semibold uppercase">
-                    <th className="pb-2.5">Gian hàng</th>
-                    <th className="pb-2.5 text-center">Đơn hàng</th>
-                    <th className="pb-2.5 text-right">Doanh số GMV</th>
-                    <th className="pb-2.5 text-right">Thuế nộp sàn ({financeConfig.commissionTaxRate}%)</th>
-                    <th className="pb-2.5 text-right">Thực nhận</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {topVendors.map((v, i) => (
-                    <tr key={v.id || i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="py-3 font-medium text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 font-bold flex items-center justify-center text-[10px]">
-                          {i + 1}
-                        </span>
-                        {v.name}
-                      </td>
-                      <td className="py-3 text-center text-slate-600 dark:text-slate-400 font-semibold">
-                        {v.orderCount}
-                      </td>
-                      <td className="py-3 text-right font-semibold text-slate-800 dark:text-slate-100">
-                        {formatVND(v.sales)}
-                      </td>
-                      <td className="py-3 text-right font-semibold text-emerald-600">
-                        {formatVND(v.tax)}
-                      </td>
-                      <td className="py-3 text-right font-medium text-slate-600 dark:text-slate-300">
-                        {formatVND(v.netEarnings)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        {/* Top Products */}
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                <Package className="w-5 h-5 text-purple-600" />
-                Top 5 Sản Phẩm Bán Chạy Nhất
-              </h3>
-              <p className="text-xs text-slate-400">
-                Thống kê theo số lượng sản phẩm bán ra và tổng doanh thu
-              </p>
-            </div>
-            <Sparkles className="w-5 h-5 text-amber-500" />
-          </div>
-
-          {topProducts.length === 0 ? (
-            <div className="h-60 flex flex-col items-center justify-center text-slate-400 text-sm">
-              <Package className="w-10 h-10 mb-2 stroke-1 text-slate-300" />
-              Chưa có dữ liệu sản phẩm trong kỳ đã chọn
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-500 font-semibold uppercase">
-                    <th className="pb-2.5">Sản phẩm</th>
-                    <th className="pb-2.5">Loại sản phẩm</th>
-                    <th className="pb-2.5 text-center">Đã bán</th>
-                    <th className="pb-2.5 text-right">Doanh số</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {topProducts.map((p, i) => (
-                    <tr key={p.id || i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="py-3 font-medium text-slate-800 dark:text-slate-200 flex items-center gap-2 max-w-[200px] truncate">
-                        <span className="w-5 h-5 rounded-full bg-purple-50 dark:bg-purple-950/60 text-purple-600 font-bold flex items-center justify-center text-[10px]">
-                          {i + 1}
-                        </span>
-                        <span className="truncate">{p.name}</span>
-                      </td>
-                      <td className="py-3 text-slate-500">
-                        <Badge variant="outline" className="text-[10px] py-0 px-2">
-                          {p.category}
-                        </Badge>
-                      </td>
-                      <td className="py-3 text-center font-bold text-slate-800 dark:text-slate-100">
-                        {p.quantity.toLocaleString()}
-                      </td>
-                      <td className="py-3 text-right font-semibold text-indigo-600">
-                        {formatVND(p.revenue)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

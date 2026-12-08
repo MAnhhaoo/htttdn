@@ -1,14 +1,19 @@
 import { NavLink } from 'react-router-dom';
 import { Package, Truck, User, LogOut, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import {
+  isCoordinatorDepartment,
+  isExceptionDepartment,
+  isShippingDepartment,
+} from '../../utils/departmentHelpers';
 
 export const Sidebar = ({ isOpen = false, onClose }) => {
   const { user, logout } = useAuth();
   const department = user?.department || '';
 
-  const isVendorLink = department.includes('Điều phối');
-  const isShipping = department.includes('Vận chuyển') || department.includes('Giao nhận');
-  const isExceptions = department.includes('Sự cố');
+  const isVendorLink = isCoordinatorDepartment(department);
+  const isShipping = isShippingDepartment(department);
+  const isExceptions = isExceptionDepartment(department);
 
   let navItems = [
     {
@@ -163,6 +168,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
               type="button"
               onClick={logout}
               title="Đăng xuất khỏi hệ thống"
+              aria-label="Đăng xuất khỏi hệ thống"
               className="p-2 text-[#A3B8AE] hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition shrink-0 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />

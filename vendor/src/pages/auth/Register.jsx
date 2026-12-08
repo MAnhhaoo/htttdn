@@ -265,12 +265,13 @@ export default function VendorRegister() {
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 required
+                inputClassName="pr-10"
               />
               <button
                 type="button"
-                className="absolute right-3 top-[32px] p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                className="absolute right-3 top-[30px] p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
                 onClick={() => setShowPassword(!showPassword)}
-                tabIndex={-1}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -409,19 +410,13 @@ export default function VendorRegister() {
                 />
                 <span className="text-slate-600 dark:text-slate-400 leading-relaxed text-xs">
                   Tôi cam kết các thông tin đăng ký kinh doanh và mã số thuế nêu trên là hoàn toàn chính xác và chịu trách nhiệm trước pháp luật. Tôi đồng ý với{' '}
-                  <a
-                    href="#"
-                    className="text-[#1A3A2C] dark:text-[#DEC47E] font-semibold hover:underline"
-                  >
+                  <strong className="text-[#1A3A2C] dark:text-[#DEC47E] font-semibold">
                     Điều khoản hợp tác
-                  </a>{' '}
+                  </strong>{' '}
                   và{' '}
-                  <a
-                    href="#"
-                    className="text-[#1A3A2C] dark:text-[#DEC47E] font-semibold hover:underline"
-                  >
+                  <strong className="text-[#1A3A2C] dark:text-[#DEC47E] font-semibold">
                     Quy chế hoạt động sàn TMĐT MIVA
-                  </a>
+                  </strong>
                   .
                 </span>
               </label>

@@ -1,21 +1,41 @@
+import { useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Crown } from 'lucide-react';
+import { LogOut, Crown, X } from 'lucide-react';
 import { useAuth } from '../../contexts/useAuth';
 import { WORKSPACE_GROUPS } from './workspaceConfig';
 
-export default function Sidebar() {
+const ROLE_LABELS = {
+  admin: 'Quản trị',
+  super_admin: 'Quản trị cấp cao',
+  superadmin: 'Quản trị cấp cao',
+  moderator: 'Kiểm duyệt',
+};
+
+export default function Sidebar({ mobileOpen = false, onClose }) {
   const navigate = useNavigate();
   const { logout, user } = useAuth();
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, onClose]);
+
   const handleLogout = async () => {
+    onClose?.();
     await logout();
     navigate('/login');
   };
 
   const userInitial = (user?.fullName || 'A').trim().charAt(0).toUpperCase();
+  const normalizedRole = (user?.role || '').toLowerCase();
+  const roleLabel = ROLE_LABELS[normalizedRole] || 'Quản trị';
 
-  return (
-    <aside className="w-64 bg-gradient-to-b from-[#08130E] to-[#0E2219] text-[#A3B8AE] h-screen flex flex-col shrink-0 border-r border-[#1A3327] shadow-xl select-none">
+  const renderSidebarBody = (showCloseButton) => (
+    <>
       {/* Brand Header */}
       <div className="h-16 flex items-center justify-between px-5 border-b border-[#1A3327] shrink-0 bg-[#08130E]/80 backdrop-blur-sm">
         <div className="flex items-center gap-3">
@@ -27,6 +47,16 @@ export default function Sidebar() {
             <p className="text-[11px] text-[#C9A84C] font-semibold mt-0.5">Quản trị sàn</p>
           </div>
         </div>
+        {showCloseButton && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng menu điều hướng"
+            className="p-1.5 rounded-lg text-[#A3B8AE] hover:text-white hover:bg-[#142920] transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* Consolidated 7 Workspaces Navigation */}
@@ -43,6 +73,7 @@ export default function Sidebar() {
                   <li key={item.path}>
                     <NavLink
                       to={item.path}
+                      onClick={() => onClose?.()}
                       className={({ isActive }) =>
                         `group flex items-center px-3 py-2.5 rounded-xl text-xs transition-all ${
                           isActive
@@ -93,18 +124,44 @@ export default function Sidebar() {
             </div>
           </div>
           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#C9A84C]/15 text-[#DEC47E] border border-[#C9A84C]/30 shrink-0">
-            ROOT
+            {roleLabel}
           </span>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="flex items-center justify-center w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:text-white hover:bg-rose-500/20 border border-rose-500/20 transition-all"
+          className="flex items-center justify-center w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:text-white hover:bg-rose-500/20 border border-rose-500/20 transition-all cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5 mr-2" />
           Đăng xuất
         </button>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside className="hidden lg:flex w-64 bg-gradient-to-b from-[#08130E] to-[#0E2219] text-[#A3B8AE] h-screen flex-col shrink-0 border-r border-[#1A3327] shadow-xl select-none">
+        {renderSidebarBody(false)}
+      </aside>
+
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu điều hướng quản trị"
+        >
+          <div
+            className="fixed inset-0 bg-[#08130E]/65 backdrop-blur-xs"
+            onClick={onClose}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-64 max-w-[85vw] bg-gradient-to-b from-[#08130E] to-[#0E2219] text-[#A3B8AE] h-full flex flex-col shrink-0 border-r border-[#1A3327] shadow-2xl select-none">
+            {renderSidebarBody(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

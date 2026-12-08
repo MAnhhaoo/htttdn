@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import {
   buildAnalyticsWorkbook,
   buildStockTemplateWorkbook,
+  buildTopProductsPeriodWorkbook,
 } from './excel-export.helper';
 import { parseStockImportExcel } from './excel-import.helper';
 
@@ -112,5 +113,72 @@ describe('Excel Import/Export Helpers', () => {
     expect(parsed.skippedZeroCount).toBe(1);
     expect(parsed.errors).toHaveLength(1);
     expect(parsed.errors[0].rowNumber).toBe(3);
+  });
+
+  it('builds 2-sheet top products period workbook (DoanhThu_TheoKy & SoLuong_TheoKy) with optional productId filter', async () => {
+    const sampleReport = {
+      granularity: 'quarter' as const,
+      year: 2026,
+      limit: 5,
+      buckets: [
+        { key: 'Q1', label: 'Q1' },
+        { key: 'Q2', label: 'Q2' },
+        { key: 'Q3', label: 'Q3' },
+        { key: 'Q4', label: 'Q4' },
+      ],
+      products: [
+        {
+          rank: 1,
+          productId: 'p-1',
+          productName: 'Áo Sơ Mi Lụa',
+          category: 'Áo',
+          totalQuantity: 10,
+          totalRevenue: 3_500_000,
+          revenueByBucket: {
+            Q1: 1_000_000,
+            Q2: 500_000,
+            Q3: 1_500_000,
+            Q4: 500_000,
+          },
+          quantityByBucket: { Q1: 3, Q2: 1, Q3: 4, Q4: 2 },
+        },
+        {
+          rank: 2,
+          productId: 'p-2',
+          productName: 'Quần Tây Suông',
+          category: 'Quần',
+          totalQuantity: 5,
+          totalRevenue: 2_000_000,
+          revenueByBucket: {
+            Q1: 400_000,
+            Q2: 800_000,
+            Q3: 400_000,
+            Q4: 400_000,
+          },
+          quantityByBucket: { Q1: 1, Q2: 2, Q3: 1, Q4: 1 },
+        },
+      ],
+    };
+
+    const fullBuf = await buildTopProductsPeriodWorkbook(sampleReport);
+    const wbFull = new ExcelJS.Workbook();
+    await wbFull.xlsx.load(fullBuf as unknown as ArrayBuffer);
+    expect(wbFull.worksheets.map((s) => s.name)).toEqual([
+      'DoanhThu_TheoKy',
+      'SoLuong_TheoKy',
+    ]);
+    // Header + 2 products + 1 TỔNG CỘNG row = 4 rows
+    expect(wbFull.getWorksheet('DoanhThu_TheoKy')?.rowCount).toBe(4);
+    expect(wbFull.getWorksheet('SoLuong_TheoKy')?.rowCount).toBe(4);
+
+    // Single product filter
+    const filteredBuf = await buildTopProductsPeriodWorkbook(
+      sampleReport,
+      'p-1',
+    );
+    const wbFiltered = new ExcelJS.Workbook();
+    await wbFiltered.xlsx.load(filteredBuf as unknown as ArrayBuffer);
+    // Header + 1 product + 1 TỔNG CỘNG row = 3 rows
+    expect(wbFiltered.getWorksheet('DoanhThu_TheoKy')?.rowCount).toBe(3);
   });
 });

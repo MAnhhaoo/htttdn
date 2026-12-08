@@ -3,12 +3,16 @@ import type { UserInfo } from 'src/common/decorators/user.decorator';
 import { PrismaService } from 'src/common/prisma/prisma.service';
 import { AnalyticsReportQueryDto } from './dto/analytics-report.dto';
 import { CustomerReportQueryDto } from './dto/customer-report.dto';
+import { TopProductsPeriodQueryDto } from './dto/top-products-period.dto';
 import { buildAnalyticsOverview } from './reports-analytics.helper';
 import {
   buildCustomerDemographicsAndPreferences,
   buildCustomerReport,
 } from './reports-customer.helper';
-import { buildClientPersonalSpending } from './reports-rankings.helper';
+import {
+  buildClientPersonalSpending,
+  buildTopProductsPeriodStats,
+} from './reports-rankings.helper';
 import {
   getFinanceTierForDate,
   loadFinanceConfigHistory,
@@ -80,5 +84,14 @@ export class ReportsService {
 
   clientPersonalSpending(clientId: string) {
     return buildClientPersonalSpending(this.prisma, clientId);
+  }
+
+  topProductsByPeriod(user: UserInfo, query: TopProductsPeriodQueryDto) {
+    return buildTopProductsPeriodStats(this.prisma, {
+      granularity: query.granularity,
+      year: query.year,
+      limit: query.limit,
+      vendorId: user.role === 'vendor' ? user.userID : undefined,
+    });
   }
 }

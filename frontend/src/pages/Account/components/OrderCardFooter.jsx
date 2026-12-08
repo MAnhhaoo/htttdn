@@ -1,6 +1,6 @@
 import { CreditCard, RotateCcw, Loader2 } from 'lucide-react';
 import { formatShortOrderCode } from '../../../utils/orderHelpers';
-import { getCancelRefundState } from './orderDisplayHelpers';
+import { getCancelRefundState, getPaymentMethodText } from './orderDisplayHelpers';
 
 export default function OrderCardFooter({
   order,
@@ -26,8 +26,8 @@ export default function OrderCardFooter({
         <CreditCard className="w-4 h-4 text-light-muted" />
         <span>
           Phương thức thanh toán:{' '}
-          <strong className="font-semibold uppercase text-light-text dark:text-dark-text">
-            {order.payment?.method || 'PAY_LATER'}
+          <strong className="font-semibold text-light-text dark:text-dark-text">
+            {getPaymentMethodText(order.payment?.method)}
           </strong>
         </span>
       </div>
@@ -47,7 +47,7 @@ export default function OrderCardFooter({
                   code: formatShortOrderCode(order.orderCode || order.id),
                 })
               }
-              className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 dark:border-rose-800 text-xs font-semibold transition cursor-pointer"
             >
               Hủy toàn bộ {subOrders.length} đơn hàng
             </button>
@@ -73,7 +73,7 @@ export default function OrderCardFooter({
                     code: formatShortOrderCode(order.orderCode || order.id),
                   })
                 }
-                className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 dark:border-rose-800 text-xs font-semibold transition cursor-pointer"
               >
                 {isSinglePaid ? 'Yêu cầu hủy & hoàn tiền' : 'Hủy đơn hàng'}
               </button>
@@ -106,14 +106,14 @@ export default function OrderCardFooter({
                     code: formatShortOrderCode(order.orderCode || order.id),
                   })
                 }
-                className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold transition cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 dark:text-amber-300 dark:border-amber-800 text-xs font-semibold transition cursor-pointer"
               >
                 Yêu cầu hoàn tiền
               </button>
             ) : null}
 
             {singleReqState?.status === 'rejected' && (
-              <span className="text-[11px] text-rose-600 font-medium">
+              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
                 Từ chối hoàn tiền: {singleReqState.note}
               </span>
             )}

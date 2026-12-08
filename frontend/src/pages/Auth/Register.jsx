@@ -67,7 +67,10 @@ export default function Register() {
 
       <form className="space-y-4" onSubmit={handleSubmit}>
         {registerError && (
-          <div className="bg-red-50 dark:bg-rose-950/40 text-red-500 dark:text-rose-300 border border-red-100 dark:border-rose-800/60 p-3 rounded-lg text-sm text-center font-medium">
+          <div
+            role="alert"
+            className="bg-red-50 dark:bg-rose-950/40 text-red-500 dark:text-rose-300 border border-red-100 dark:border-rose-800/60 p-3 rounded-lg text-sm text-center font-medium"
+          >
             {registerError.response?.data?.errors?.[0]?.message ||
               registerError.response?.data?.message ||
               "Đăng ký thất bại. Vui lòng thử lại."}
@@ -75,7 +78,10 @@ export default function Register() {
         )}
 
         <div>
-          <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+          <label
+            htmlFor="register-fullName"
+            className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+          >
             Họ và Tên
           </label>
           <div className="relative">
@@ -86,6 +92,9 @@ export default function Register() {
               />
             </div>
             <input
+              id="register-fullName"
+              type="text"
+              autoComplete="name"
               required
               className={INPUT_BASE_CLASS}
               placeholder="Nguyễn Minh Anh"
@@ -99,7 +108,10 @@ export default function Register() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+            <label
+              htmlFor="register-email"
+              className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+            >
               Email
             </label>
             <div className="relative">
@@ -110,7 +122,9 @@ export default function Register() {
                 />
               </div>
               <input
+                id="register-email"
                 type="email"
+                autoComplete="email"
                 required
                 className={INPUT_BASE_CLASS}
                 placeholder="ban@email.com"
@@ -123,7 +137,10 @@ export default function Register() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+            <label
+              htmlFor="register-phone"
+              className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+            >
               Số điện thoại
             </label>
             <div className="relative">
@@ -134,6 +151,9 @@ export default function Register() {
                 />
               </div>
               <input
+                id="register-phone"
+                type="tel"
+                autoComplete="tel"
                 required
                 className={INPUT_BASE_CLASS}
                 placeholder="0912 345 678"
@@ -148,7 +168,10 @@ export default function Register() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+            <label
+              htmlFor="register-dob"
+              className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+            >
               Ngày sinh
             </label>
             <div className="relative">
@@ -159,7 +182,9 @@ export default function Register() {
                 />
               </div>
               <input
+                id="register-dob"
                 type="date"
+                autoComplete="bday"
                 max={new Date().toISOString().split("T")[0]}
                 className="block w-full pl-10 pr-3 py-3 border border-gray-200 dark:border-[#223029] rounded text-sm text-[#1A3A2C] dark:text-[#F0EDE6] dark:[color-scheme:dark] transition-colors bg-white dark:bg-[#0B110E] outline-none focus:border-[#1A3A2C] dark:focus:border-[#C9A84C] focus:ring-1 focus:ring-[#1A3A2C] dark:focus:ring-[#C9A84C]"
                 value={formData.dateOfBirth}
@@ -171,7 +196,10 @@ export default function Register() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+            <label
+              htmlFor="register-gender"
+              className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+            >
               Giới tính
             </label>
             <div className="relative">
@@ -182,6 +210,8 @@ export default function Register() {
                 />
               </div>
               <select
+                id="register-gender"
+                autoComplete="sex"
                 className={INPUT_BASE_CLASS}
                 value={formData.gender}
                 onChange={(e) =>
@@ -199,7 +229,10 @@ export default function Register() {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+          <label
+            htmlFor="register-address"
+            className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+          >
             Địa chỉ
           </label>
           <div className="relative">
@@ -210,6 +243,9 @@ export default function Register() {
               />
             </div>
             <input
+              id="register-address"
+              type="text"
+              autoComplete="street-address"
               required
               className={INPUT_BASE_CLASS}
               placeholder="Nhập địa chỉ của bạn"
@@ -222,7 +258,10 @@ export default function Register() {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2">
+          <label
+            htmlFor="register-password"
+            className="block text-xs font-bold text-gray-800 dark:text-[#E2DFD7] mb-2"
+          >
             Mật khẩu
           </label>
           <div className="relative">
@@ -233,7 +272,9 @@ export default function Register() {
               />
             </div>
             <input
+              id="register-password"
               type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
               required
               className="block w-full pl-10 pr-10 py-3 border border-gray-200 dark:border-[#223029] rounded text-sm text-[#1A3A2C] dark:text-[#F0EDE6] placeholder:text-gray-400 dark:placeholder:text-[#687D73] transition-colors bg-white dark:bg-[#0B110E] outline-none focus:border-[#1A3A2C] dark:focus:border-[#C9A84C] focus:ring-1 focus:ring-[#1A3A2C] dark:focus:ring-[#C9A84C]"
               placeholder="Nhập mật khẩu"
@@ -244,7 +285,8 @@ export default function Register() {
             />
             <button
               type="button"
-              className="absolute inset-y-0 right-0 pr-3.5 flex items-center outline-none"
+              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              className="absolute inset-y-0 right-0 pr-3.5 flex items-center outline-none cursor-pointer"
               onClick={() => setShowPassword(!showPassword)}
             >
               {showPassword ? (
@@ -274,19 +316,19 @@ export default function Register() {
           <div className="ml-2.5 text-[11px] text-gray-600 dark:text-[#94A89E]">
             <label htmlFor="terms" className="cursor-pointer">
               Tôi đồng ý với{" "}
-              <a
-                href="#"
+              <Link
+                to="/about"
                 className="font-bold text-gray-800 dark:text-[#C9A84C] hover:underline"
               >
                 Điều khoản sử dụng
-              </a>{" "}
+              </Link>{" "}
               và{" "}
-              <a
-                href="#"
+              <Link
+                to="/contact"
                 className="font-bold text-gray-800 dark:text-[#C9A84C] hover:underline"
               >
                 Chính sách bảo mật
-              </a>{" "}
+              </Link>{" "}
               của MIVA.
             </label>
           </div>

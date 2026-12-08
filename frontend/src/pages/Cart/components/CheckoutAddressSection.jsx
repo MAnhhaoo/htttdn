@@ -4,6 +4,7 @@ import Button from '../../../components/common/Button/Button';
 
 export default function CheckoutAddressSection({
   addresses,
+  isLoadingAddresses = false,
   hasReorderAddress,
   reorderData,
   reorderAddressId,
@@ -41,7 +42,7 @@ export default function CheckoutAddressSection({
           <MapPin className="w-5 h-5 text-primary" />
           Địa chỉ nhận hàng
         </h2>
-        {addresses.length > 0 && !isAddingNewAddress && (
+        {!isLoadingAddresses && addresses.length > 0 && !isAddingNewAddress && (
           <Button
             type="button"
             variant="outline"
@@ -72,7 +73,23 @@ export default function CheckoutAddressSection({
         </div>
       )}
 
-      {(addresses.length > 0 || hasReorderAddress) && !isAddingNewAddress ? (
+      {isLoadingAddresses && !hasReorderAddress ? (
+        <div className="space-y-3 mb-4" aria-busy="true" aria-label="Đang tải địa chỉ giao hàng">
+          <div className="h-4 w-48 rounded bg-gray-200 dark:bg-dark-surface animate-pulse" />
+          {[0, 1].map((idx) => (
+            <div
+              key={idx}
+              className="p-4 border border-light-border dark:border-dark-border rounded-xl space-y-2.5 animate-pulse"
+            >
+              <div className="flex items-center gap-2">
+                <div className="h-4 w-32 rounded bg-gray-200 dark:bg-dark-surface" />
+                <div className="h-3.5 w-24 rounded bg-gray-200 dark:bg-dark-surface" />
+              </div>
+              <div className="h-3.5 w-3/4 rounded bg-gray-200 dark:bg-dark-surface" />
+            </div>
+          ))}
+        </div>
+      ) : (addresses.length > 0 || hasReorderAddress) && !isAddingNewAddress ? (
         <div className="space-y-3 mb-4">
           <p className="font-medium text-xs text-light-muted dark:text-dark-muted">
             Chọn địa chỉ giao hàng của bạn (
@@ -155,7 +172,7 @@ export default function CheckoutAddressSection({
         </div>
       ) : null}
 
-      {((addresses.length === 0 && !hasReorderAddress) || isAddingNewAddress) && (
+      {!isLoadingAddresses && ((addresses.length === 0 && !hasReorderAddress) || isAddingNewAddress) && (
         <div className="p-4 bg-light-bg dark:bg-dark-bg rounded-xl border border-light-border dark:border-dark-border space-y-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-bold text-light-text dark:text-dark-text uppercase tracking-wider">

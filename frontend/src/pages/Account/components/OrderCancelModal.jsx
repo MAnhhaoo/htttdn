@@ -12,8 +12,18 @@ const CANCEL_REASONS = [
   'Lý do khác',
 ];
 
+const REFUND_REASONS = [
+  'Sản phẩm bị lỗi hoặc hư hỏng khi nhận hàng',
+  'Sản phẩm không đúng mô tả hoặc sai phân loại',
+  'Giao thiếu sản phẩm hoặc thiếu phụ kiện',
+  'Chưa nhận được hàng dù hệ thống báo đã giao',
+  'Lý do khác',
+];
+
 export default function OrderCancelModal({ cancelTarget, onClose, onCancelled }) {
   const toast = useToast();
+  const isRefundMode = cancelTarget?.mode === 'refund';
+  const reasons = isRefundMode ? REFUND_REASONS : CANCEL_REASONS;
   const [selectedReason, setSelectedReason] = useState(CANCEL_REASONS[0]);
   const [customReason, setCustomReason] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,11 +31,23 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
 
   useEffect(() => {
     if (cancelTarget) {
-      setSelectedReason(CANCEL_REASONS[0]);
+      const initialReasons = cancelTarget.mode === 'refund' ? REFUND_REASONS : CANCEL_REASONS;
+      setSelectedReason(initialReasons[0]);
       setCustomReason('');
       setError('');
     }
   }, [cancelTarget]);
+
+  useEffect(() => {
+    if (!cancelTarget) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !loading) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [cancelTarget, loading, onClose]);
 
   if (!cancelTarget) return null;
 
@@ -39,7 +61,11 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
     let finalReason = selectedReason;
     if (selectedReason === 'Lý do khác') {
       if (!customReason.trim()) {
-        setError('Vui lòng nhập nội dung lý do bạn muốn hủy đơn hàng');
+        setError(
+          isRefundMode
+            ? 'Vui lòng nhập nội dung lý do bạn muốn yêu cầu hoàn tiền'
+            : 'Vui lòng nhập nội dung lý do bạn muốn hủy đơn hàng',
+        );
         return;
       }
       finalReason = customReason.trim();
@@ -87,10 +113,23 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white dark:bg-dark-card rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-light-border dark:border-dark-border space-y-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-cancel-modal-title"
+        className="bg-white dark:bg-dark-card rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-light-border dark:border-dark-border space-y-4"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-light-border dark:border-dark-border">
-          <h3 className="font-bold text-base text-rose-600 dark:text-rose-400 flex items-center gap-2">
+          <h3
+            id="order-cancel-modal-title"
+            className="font-bold text-base text-rose-600 dark:text-rose-400 flex items-center gap-2"
+          >
             <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
             {cancelTarget.mode === 'refund'
               ? `Yêu cầu hoàn tiền đơn #${cancelTarget.code}`
@@ -102,6 +141,7 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
           </h3>
           <button
             type="button"
+            aria-label="Đóng hộp thoại"
             onClick={handleClose}
             disabled={loading}
             className="text-light-muted hover:text-light-text dark:hover:text-dark-text p-1 rounded-lg cursor-pointer"
@@ -111,7 +151,10 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2"
+          >
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
             <span>{error}</span>
           </div>
@@ -120,10 +163,12 @@ export default function OrderCancelModal({ cancelTarget, onClose, onCancelled })
         <form onSubmit={handleConfirm} className="space-y-4">
           <div>
             <p className="text-xs font-semibold text-light-text dark:text-dark-text mb-2.5">
-              Vui lòng chọn lý do hủy đơn hàng của bạn:
+              {isRefundMode
+                ? 'Vui lòng chọn lý do yêu cầu hoàn tiền của bạn:'
+                : 'Vui lòng chọn lý do hủy đơn hàng của bạn:'}
             </p>
             <div className="space-y-2">
-              {CANCEL_REASONS.map((reason) => {
+              {reasons.map((reason) => {
                 const isSelected = selectedReason === reason;
                 return (
                   <label

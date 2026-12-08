@@ -51,7 +51,9 @@ export default function ProductVendorCard({ vendor, vendorProfile }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2">
             <span>Đánh Giá</span>
             <span className="font-semibold text-[#1A3A2C] dark:text-[#DEC47E]">
-              {vendorProfile?.stats?.rating || 5.0} ★ ({vendorProfile?.stats?.reviewCount || 0})
+              {Number(vendorProfile?.stats?.reviewCount || 0) > 0
+                ? `${Number(vendorProfile?.stats?.rating || 0).toFixed(1)} ★ (${vendorProfile.stats.reviewCount})`
+                : 'Chưa có đánh giá'}
             </span>
           </div>
 

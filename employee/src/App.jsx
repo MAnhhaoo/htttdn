@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import RealtimeBridge from './realtime/RealtimeBridge';
 
 import { DashboardLayout } from './components/layout/DashboardLayout';
+import { isShippingDepartment } from './utils/departmentHelpers';
 
 const OrdersPage = lazy(() =>
   import('./pages/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })),
@@ -40,8 +41,7 @@ const AppContent = () => {
     );
   }
 
-  const isShippingUser =
-    user?.department?.includes('Vận chuyển') || user?.department?.includes('Giao nhận');
+  const isShippingUser = isShippingDepartment(user?.department);
   const defaultRoute = isShippingUser ? '/shipping' : '/orders';
 
   return (
@@ -56,10 +56,6 @@ const AppContent = () => {
           <Route
             path="/vendor-tracking"
             element={<Navigate to={isShippingUser ? '/shipping' : '/orders?view=sla'} replace />}
-          />
-          <Route
-            path="/audit-history"
-            element={<Navigate to={isShippingUser ? '/shipping' : '/orders?view=audit'} replace />}
           />
           <Route path="/permissions-faq" element={<Navigate to="/profile" replace />} />
           <Route

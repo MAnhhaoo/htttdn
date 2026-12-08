@@ -153,7 +153,7 @@ export default function SubOrderCard({
                     code: formatShortOrderCode(subOrder.orderCode || subOrder.id),
                   })
                 }
-                className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 dark:border-rose-800 text-[11px] font-semibold transition cursor-pointer"
               >
                 {isPaid
                   ? `Yêu cầu hủy & hoàn tiền #${subIdx + 1}`
@@ -184,7 +184,7 @@ export default function SubOrderCard({
                     code: formatShortOrderCode(subOrder.orderCode || subOrder.id),
                   })
                 }
-                className="px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-semibold transition cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 dark:text-amber-300 dark:border-amber-800 text-[11px] font-semibold transition cursor-pointer"
               >
                 Yêu cầu hoàn tiền #{subIdx + 1}
               </button>
@@ -207,7 +207,7 @@ export default function SubOrderCard({
             )}
 
             {reqState?.status === 'rejected' && (
-              <span className="text-[11px] text-rose-600 font-medium w-full text-right">
+              <span className="text-[11px] text-rose-600 dark:text-rose-400 font-medium w-full text-right">
                 Từ chối hoàn tiền: {reqState.note}
               </span>
             )}

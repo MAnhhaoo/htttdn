@@ -36,13 +36,13 @@ async function main() {
     await admin.goto('http://localhost:5174/catalog?tab=categories');
 
     const name = `TEST-REALTIME-CATEGORY-${Date.now()}`;
-    await admin.getByRole('button', { name: 'Thêm danh mục' }).click();
+    await admin.getByRole('button', { name: /Thêm (danh mục|loại sản phẩm)/i }).click();
     await admin.getByPlaceholder('VD: Sneakers').fill(name);
     const createResponse = admin.waitForResponse(
       (response) =>
         response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/categories',
     );
-    await admin.getByRole('button', { name: 'Lưu danh mục' }).click();
+    await admin.getByRole('button', { name: /Lưu (danh mục|loại sản phẩm)/i }).click();
     const response = await createResponse;
     assert.equal(response.status(), 201, 'Category creation failed');
     const body = await response.json();
@@ -52,14 +52,16 @@ async function main() {
     console.log('PASS: admin creates category, customer homepage updates without reload');
 
     // Khóa mềm trên giao diện Admin -> ẩn ngay trên trang chủ khách hàng mà không F5
-    await admin.getByPlaceholder('Tìm kiếm danh mục...').fill(name);
-    const originalRow = admin.locator('tr').filter({ has: admin.getByRole('cell', { name, exact: true }) });
+    await admin.getByPlaceholder(/Tìm kiếm (danh mục|loại sản phẩm)/i).fill(name);
+    const originalRow = admin.locator('tr').filter({ hasText: name }).first();
+    await originalRow.waitFor();
+    await originalRow.click();
     const lockResponse = admin.waitForResponse(
       (res) =>
         res.request().method() === 'PATCH' &&
         new URL(res.url()).pathname === `/api/categories/${created.id}/toggle-lock`,
     );
-    await originalRow.locator('button[title="Khóa danh mục"]').click();
+    await admin.getByRole('button', { name: 'Khóa', exact: true }).click();
     await confirmModal(admin);
     assert.equal((await lockResponse).status(), 200);
     await home.getByRole('heading', { name, exact: true }).waitFor({ state: 'hidden', timeout: 12000 });
@@ -71,7 +73,7 @@ async function main() {
         res.request().method() === 'PATCH' &&
         new URL(res.url()).pathname === `/api/categories/${created.id}/toggle-lock`,
     );
-    await originalRow.locator('button[title="Mở khóa danh mục"]').click();
+    await admin.getByRole('button', { name: 'Mở khóa', exact: true }).click();
     await confirmModal(admin);
     assert.equal((await unlockResponse).status(), 200);
     await home.getByRole('heading', { name, exact: true }).waitFor({ state: 'visible', timeout: 12000 });
@@ -84,8 +86,8 @@ async function main() {
     console.log('PASS: an active category still rejects duplicate creation');
 
     // Đổi tên danh mục -> đồng bộ realtime sang trang chủ
-    const row = admin.locator('tr').filter({ has: admin.getByRole('cell', { name, exact: true }) });
-    await row.locator('button[title="Chỉnh sửa tên danh mục"]').click();
+    await originalRow.click();
+    await admin.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
     const renamed = `${name}-RENAMED`;
     await admin.getByPlaceholder('VD: Sneakers').fill(renamed);
     const editResponse = admin.waitForResponse(
@@ -93,7 +95,7 @@ async function main() {
         res.request().method() === 'PATCH' &&
         new URL(res.url()).pathname === `/api/categories/${created.id}`,
     );
-    await admin.getByRole('button', { name: 'Lưu danh mục' }).click();
+    await admin.getByRole('button', { name: /Lưu (danh mục|loại sản phẩm)/i }).click();
     assert.equal((await editResponse).status(), 200);
     await home.getByRole('heading', { name: renamed, exact: true }).waitFor({ state: 'visible', timeout: 12000 });
     console.log('PASS: admin renames category, customer homepage updates without reload');

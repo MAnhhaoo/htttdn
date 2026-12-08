@@ -175,10 +175,7 @@ const ProductCard = memo(function ProductCard({ product }) {
 
   return (
     <>
-      <Link
-        to={`/products/${product.id}`}
-        className="group flex flex-col card-surface rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-[#C9A84C]/60 transition-all duration-300"
-      >
+      <article className="relative group flex flex-col card-surface rounded-xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 hover:border-[#C9A84C]/60 transition-all duration-300">
         {/* Image */}
         <div className="relative aspect-[4/5] overflow-hidden bg-light-surface dark:bg-dark-surface">
           {imageUrl && !imgError ? (
@@ -200,17 +197,8 @@ const ProductCard = memo(function ProductCard({ product }) {
           {deal.hasDiscount && (
             <DiscountCornerBadge
               percent={deal.discountPercent}
-              className="absolute top-0 right-0 z-10"
+              className="absolute top-0 right-0 z-10 pointer-events-none"
             />
-          )}
-
-          {/* Out of stock overlay */}
-          {totalStock === 0 && (
-            <div className="absolute top-2.5 left-2.5 z-10">
-              <span className="px-2.5 py-1 bg-[#0E2219]/85 text-[#F5ECD7] border border-[#C9A84C]/30 text-[10px] font-bold uppercase tracking-wider rounded-full backdrop-blur-sm">
-                Hết hàng
-              </span>
-            </div>
           )}
 
           {/* Bottom-left Promotional Ribbon (VOUCHER XTRA | SIÊU RẺ) */}
@@ -225,13 +213,14 @@ const ProductCard = memo(function ProductCard({ product }) {
           {/* Wishlist Button (bottom-right so it never overlaps -XX% badge) */}
           <button
             type="button"
+            aria-pressed={favorited}
             onClick={handleToggleFavorite}
             className={`absolute bottom-2 right-2 w-7.5 h-7.5 flex items-center justify-center rounded-full shadow-sm transition-all duration-200 z-10 cursor-pointer ${
               favorited
                 ? 'bg-[#FBF7EC] text-[#C9A84C] border border-[#C9A84C]/40 hover:scale-110'
                 : 'bg-white/90 text-[#1A3A2C] hover:text-[#C9A84C] hover:scale-110 backdrop-blur-xs'
             }`}
-            aria-label="Yêu thích"
+            aria-label={favorited ? 'Bỏ yêu thích' : 'Yêu thích'}
           >
             <Heart className={`w-4 h-4 ${favorited ? 'fill-current' : ''}`} strokeWidth={1.7} />
           </button>
@@ -239,82 +228,87 @@ const ProductCard = memo(function ProductCard({ product }) {
 
         {/* Content */}
         <div className="p-3 sm:p-3.5 flex flex-col flex-1">
-          {/* Name with inline Yêu thích+ badge */}
-          <h3 className="font-sans font-medium text-light-text dark:text-dark-text text-xs sm:text-sm leading-snug line-clamp-2 mb-2 group-hover:text-[#1A3A2C] dark:group-hover:text-[#DEC47E] transition-colors">
-            {showPreferredBadge && <PreferredBadge />}
-            <span>{product.name}</span>
-          </h3>
+          <Link
+            to={`/products/${product.id}`}
+            className="flex flex-col flex-1 after:absolute after:inset-0 after:z-[1] focus:outline-none group/link"
+          >
+            {/* Name with inline Yêu thích+ badge */}
+            <h3 className="font-sans font-medium text-light-text dark:text-dark-text text-xs sm:text-sm leading-snug line-clamp-2 mb-2 group-hover:text-[#1A3A2C] dark:group-hover:text-[#DEC47E] group-focus-visible/link:underline transition-colors">
+              {showPreferredBadge && <PreferredBadge />}
+              <span>{product.name}</span>
+            </h3>
 
-          {/* Promo Outline Tags */}
-          {deal.hasDiscount ? (
-            <div className="flex flex-wrap items-center gap-1 mb-2">
-              <PromoOutlineTag>
-                {deal.discountPercent >= 20
-                  ? 'Ưu Đãi Độc Quyền'
-                  : formatVoucherShortLabel(deal.vendorOffer || deal.platformOffer)}
-              </PromoOutlineTag>
-              <PromoOutlineTag>Giá Sau Voucher</PromoOutlineTag>
-            </div>
-          ) : deal.nextUnlockOffer ? (
-            <div className="flex flex-wrap items-center gap-1 mb-2">
-              <PromoOutlineTag>
-                {formatVoucherShortLabel(deal.nextUnlockOffer)} đơn từ{' '}
-                {formatCompactVnd(deal.nextUnlockOffer.minOrderAmount)}₫
-              </PromoOutlineTag>
-            </div>
-          ) : product.category?.name ? (
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-light-muted dark:text-dark-muted mb-2 truncate">
-              {product.category.name}
-            </span>
-          ) : null}
-
-          {/* Price + Location & Sold Meta */}
-          <div className="mt-auto">
-            {price ? (
-              deal.hasDiscount ? (
-                <div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-extrabold text-base sm:text-lg text-[#1A3A2C] dark:text-[#DEC47E] leading-tight">
-                      {formatPrice(deal.unitFinalPrice)}
-                    </span>
-                    <VoucherTicketCheckIcon className="w-4 h-4" />
-                  </div>
-                  <p className="text-[11px] text-light-muted dark:text-dark-muted line-through leading-tight mt-0.5">
-                    {showPriceRange ? 'Từ ' : ''}
-                    {formatPrice(price)}
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <p className="font-bold text-sm sm:text-base text-[#1A3A2C] dark:text-[#DEC47E] leading-tight">
-                    {showPriceRange && (
-                      <span className="text-[11px] font-normal text-light-muted dark:text-dark-muted mr-1">
-                        Từ
-                      </span>
-                    )}
-                    {formatPrice(price)}
-                  </p>
-                </div>
-              )
-            ) : (
-              <p className="text-sm text-light-muted dark:text-dark-muted italic">Liên hệ</p>
-            )}
-
-            {/* Meta Footer: Vendor Location + Sold Count */}
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-light-muted dark:text-dark-muted">
-              <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                <MapPin className="w-3 h-3 shrink-0" />
-                <span className="truncate">{vendorLocation}</span>
+            {/* Promo Outline Tags */}
+            {deal.hasDiscount ? (
+              <div className="flex flex-wrap items-center gap-1 mb-2">
+                <PromoOutlineTag>
+                  {deal.discountPercent >= 20
+                    ? 'Ưu Đãi Độc Quyền'
+                    : formatVoucherShortLabel(deal.vendorOffer || deal.platformOffer)}
+                </PromoOutlineTag>
+                <PromoOutlineTag>Giá Sau Voucher</PromoOutlineTag>
+              </div>
+            ) : deal.nextUnlockOffer ? (
+              <div className="flex flex-wrap items-center gap-1 mb-2">
+                <PromoOutlineTag>
+                  {formatVoucherShortLabel(deal.nextUnlockOffer)} đơn từ{' '}
+                  {formatCompactVnd(deal.nextUnlockOffer.minOrderAmount)}₫
+                </PromoOutlineTag>
+              </div>
+            ) : product.category?.name ? (
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-light-muted dark:text-dark-muted mb-2 truncate">
+                {product.category.name}
               </span>
-              {soldCount > 0 && (
-                <span className="shrink-0">Đã bán {formatCompactSold(soldCount)}</span>
+            ) : null}
+
+            {/* Price + Location & Sold Meta */}
+            <div className="mt-auto">
+              {price ? (
+                deal.hasDiscount ? (
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-extrabold text-base sm:text-lg text-[#1A3A2C] dark:text-[#DEC47E] leading-tight">
+                        {formatPrice(deal.unitFinalPrice)}
+                      </span>
+                      <VoucherTicketCheckIcon className="w-4 h-4" />
+                    </div>
+                    <p className="text-[11px] text-light-muted dark:text-dark-muted line-through leading-tight mt-0.5">
+                      {showPriceRange ? 'Từ ' : ''}
+                      {formatPrice(price)}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="font-bold text-sm sm:text-base text-[#1A3A2C] dark:text-[#DEC47E] leading-tight">
+                      {showPriceRange && (
+                        <span className="text-[11px] font-normal text-light-muted dark:text-dark-muted mr-1">
+                          Từ
+                        </span>
+                      )}
+                      {formatPrice(price)}
+                    </p>
+                  </div>
+                )
+              ) : (
+                <p className="text-sm text-light-muted dark:text-dark-muted italic">Liên hệ</p>
               )}
+
+              {/* Meta Footer: Vendor Location + Sold Count */}
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-light-muted dark:text-dark-muted">
+                <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                  <MapPin className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{vendorLocation}</span>
+                </span>
+                {soldCount > 0 && (
+                  <span className="shrink-0">Đã bán {formatCompactSold(soldCount)}</span>
+                )}
+              </div>
             </div>
-          </div>
+          </Link>
 
           {/* Action buttons (Mua ngay + icon giỏ hàng) */}
           {totalStock > 0 ? (
-            <div className="mt-2.5 pt-2.5 border-t border-light-border/60 dark:border-dark-border/40 flex items-center gap-1.5">
+            <div className="relative z-10 mt-2.5 pt-2.5 border-t border-light-border/60 dark:border-dark-border/40 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleBuyNowClick}
@@ -347,13 +341,13 @@ const ProductCard = memo(function ProductCard({ product }) {
             </div>
           ) : (
             <div className="mt-2.5 pt-2.5 border-t border-light-border/60 dark:border-dark-border/40">
-              <span className="block w-full py-1 text-center text-xs font-semibold text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-lg">
+              <span className="block w-full py-1 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-lg">
                 Hết hàng
               </span>
             </div>
           )}
         </div>
-      </Link>
+      </article>
 
       {/* Quick Add Modal */}
       {showQuickAdd && (
