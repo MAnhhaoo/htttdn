@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../errors/http.error';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '../../errors/http.error';
 import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 
 import type { UserInfo } from '../../types/auth.types';
@@ -33,15 +38,21 @@ const paymentListInclude = {
       createdAt: true,
     },
   },
-};export class PaymentsService {
+};
+
+// Service xử lý nghiệp vụ thanh toán đơn hàng, kiểm tra chuyển trạng thái và phát realtime
+export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
   ) {}
 
+  // Lấy danh sách giao dịch thanh toán có phân trang dành cho quản trị
   listAll(page?: number, itemPerPage?: number) {
+    // Giới hạn kích thước trang từ 1 đến 200 bản ghi
     const take = Math.min(Math.max(Number(itemPerPage) || 100, 1), 200);
     const skip = page && page > 1 ? (page - 1) * take : 0;
+    // Trả về danh sách thanh toán mới nhất kèm thông tin tóm tắt đơn hàng
     return this.prisma.extended.payment.findMany({
       include: paymentListInclude,
       orderBy: { createdAt: 'desc' },
@@ -50,6 +61,7 @@ const paymentListInclude = {
     });
   }
 
+  // Lấy thông tin thanh toán theo mã đơn hàng và kiểm tra quyền truy cập
   async getByOrder(orderId: string, user: UserInfo) {
     const payment = await this.prisma.extended.payment.findUnique({
       where: { orderId },
@@ -57,7 +69,9 @@ const paymentListInclude = {
     });
     if (!payment) throw new NotFoundException('Thanh toán không tồn tại');
     this.assertAccess(payment.order, user);
+    // Nếu người xem là vendor thì ẩn thông tin cá nhân người nhận và chỉ giữ sản phẩm của shop đó
     if (user.role === 'vendor') {
+      // Trả về thông tin thanh toán đã che dữ liệu nhạy cảm của khách hàng cho vendor
       return {
         ...payment,
         order: {
@@ -72,10 +86,13 @@ const paymentListInclude = {
         },
       };
     }
+    // Trả về đầy đủ thông tin thanh toán của đơn hàng
     return payment;
   }
 
+  // Giả lập kết quả thanh toán online (thành công hoặc thất bại) cho môi trường dev/demo
   async processDemoPayment(id: string, success: boolean, user: UserInfo) {
+    // Chặn cổng thanh toán thử nghiệm trên production trừ khi bật cờ ENABLE_DEMO_PAYMENT
     if (
       process.env.NODE_ENV === 'production' &&
       process.env.ENABLE_DEMO_PAYMENT !== 'true'
@@ -95,18 +112,22 @@ const paymentListInclude = {
       );
     if (payment.method === PaymentMethod.cod)
       throw new BadRequestException('Đơn COD được thanh toán khi giao hàng');
+    // Chuyển sang cập nhật trạng thái paid hoặc failed và trả về bản ghi thanh toán mới
     return this.updateStatus(id, {
       status: success ? PaymentStatus.paid : PaymentStatus.failed,
     });
   }
 
+  // Cập nhật trạng thái thanh toán theo đúng luật chuyển trạng thái và phát sự kiện realtime
   async updateStatus(id: string, dto: UpdatePaymentStatusDto) {
     const current = await this.prisma.extended.payment.findUnique({
       where: { id },
       include: paymentInclude,
     });
     if (!current) throw new NotFoundException('Thanh toán không tồn tại');
+    // Nếu trạng thái không thay đổi thì trả về luôn bản ghi hiện tại
     if (current.status === dto.status) return current;
+    // Bảng quy định các bước chuyển trạng thái thanh toán hợp lệ
     const transitions: Record<PaymentStatus, PaymentStatus[]> = {
       pending: ['paid', 'failed', 'cancelled'],
       failed: ['pending', 'paid', 'cancelled'],
@@ -143,6 +164,7 @@ const paymentListInclude = {
         'Đơn COD chỉ được xác nhận đã thanh toán khi đang giao hoặc đã hoàn tất',
       );
     }
+    // Cập nhật có điều kiện trạng thái cũ (optimistic lock) để tránh ghi đè đồng thời
     const now = new Date();
     const claimed = await this.prisma.extended.payment.updateMany({
       where: { id, status: current.status },
@@ -167,6 +189,7 @@ const paymentListInclude = {
       include: paymentInclude,
     });
     if (!payment) throw new NotFoundException('Thanh toán không tồn tại');
+    // Thông báo realtime cho khách hàng, admin, nhân viên và các vendor liên quan
     const payload = {
       paymentId: payment.id,
       orderId: payment.orderId,
@@ -187,9 +210,11 @@ const paymentListInclude = {
       if (vendorId)
         this.realtime.emitToVendor(vendorId, 'payment:updated', payload);
     }
+    // Trả về bản ghi thanh toán đầy đủ sau khi đã cập nhật
     return payment;
   }
 
+  // Kiểm tra người dùng có quyền xem giao dịch thanh toán của đơn hàng hay không
   private assertAccess(
     order: {
       clientId: string;
@@ -201,6 +226,7 @@ const paymentListInclude = {
     },
     user: UserInfo,
   ) {
+    // Admin hoặc chính khách hàng mua đơn luôn được phép xem
     if (user.role === 'admin' || order.clientId === user.userID) return;
     const ownsProduct = order.details.some(
       (item) =>

@@ -294,6 +294,7 @@ export default function ProductInfoPurchase({
             min={1}
             max={selectedVariant?.stock || 1}
             disabled={isOutOfStock}
+            commitOnType
             ariaLabel="số lượng sản phẩm"
             onChange={onQuantityChange}
             onExceedMax={onQuantityExceedMax}

@@ -49,6 +49,7 @@ export const SHIPMENT_STATUS_LABELS: Record<string, string> = {
   failed: 'Giao hàng thất bại',
   returned: 'Hoàn hàng về kho',
 };
+// Service quản lý thông báo (tạo thông báo đơn hàng, đọc danh sách, đếm chưa đọc và đánh dấu đã đọc)
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
@@ -57,13 +58,16 @@ export class NotificationsService {
     private readonly realtime: RealtimeService,
   ) {}
 
+  // Tạo điều kiện lọc Prisma tương ứng với cột khóa ngoại theo vai trò của người dùng
   private getTargetWhere(user: UserInfo) {
     if (user.role === 'admin') return { adminId: user.userID };
     if (user.role === 'vendor') return { vendorId: user.userID };
     if (user.role === 'employee') return { employeeId: user.userID };
+    // Trả về điều kiện lọc theo clientId cho khách hàng
     return { clientId: user.userID };
   }
 
+  // Phát sự kiện realtime cập nhật chuông thông báo cho đúng người nhận
   private emitUpdatedToRecipient(user: UserInfo, payload: unknown) {
     this.realtime.emitToUser(user.userID, 'notification:updated', payload);
     if (user.role === 'vendor') {
@@ -163,6 +167,7 @@ export class NotificationsService {
     }
   }
 
+  // Lấy danh sách thông báo của người dùng hiện tại có phân trang và lọc theo trạng thái chưa đọc
   async list(user: UserInfo, query: GetNotificationsQueryDto) {
     const { page, itemPerPage, skip } = normalizePagination({
       page: query.page,
@@ -173,6 +178,7 @@ export class NotificationsService {
     const targetWhere = this.getTargetWhere(user);
     const where = { ...targetWhere, ...(unreadOnly ? { isRead: false } : {}) };
 
+    // Đếm tổng và lấy trang thông báo mới nhất kèm dữ liệu khảo sát (nếu có)
     const [totalItems, list] = await Promise.all([
       this.prisma.extended.notification.count({ where }),
       this.prisma.extended.notification.findMany({
@@ -205,11 +211,14 @@ export class NotificationsService {
       }),
     ]);
 
+    // Trả về danh sách thông báo đã phân trang cùng metadata trang
     return formatPaginatedList(list, totalItems, { page, itemPerPage });
   }
 
+  // Đếm số lượng thông báo chưa đọc của người dùng hiện tại
   async unreadCount(user: UserInfo) {
     const targetWhere = this.getTargetWhere(user);
+    // Trả về object chứa tổng số thông báo chưa đọc { count }
     return {
       count: await this.prisma.extended.notification.count({
         where: { ...targetWhere, isRead: false },
@@ -217,6 +226,7 @@ export class NotificationsService {
     };
   }
 
+  // Đánh dấu một thông báo cụ thể là đã đọc và đồng bộ realtime
   async markRead(id: string, user: UserInfo) {
     const targetWhere = this.getTargetWhere(user);
     const changed = await this.prisma.extended.notification.updateMany({
@@ -231,9 +241,11 @@ export class NotificationsService {
         where: { id },
       });
     this.emitUpdatedToRecipient(user, { id });
+    // Trả về bản ghi thông báo đã được cập nhật trạng thái đã đọc
     return notification;
   }
 
+  // Đánh dấu toàn bộ thông báo chưa đọc của người dùng là đã đọc
   async markAllRead(user: UserInfo) {
     const targetWhere = this.getTargetWhere(user);
     const now = new Date();
@@ -245,6 +257,7 @@ export class NotificationsService {
       this.emitUpdatedToRecipient(user, {
         updatedCount: result.count,
       });
+    // Trả về số lượng thông báo vừa đánh dấu đọc và mốc thời gian đọc
     return { updatedCount: result.count, readAt: now };
   }
 }

@@ -34,19 +34,26 @@ export interface JwtAdapter {
   ): Promise<T>;
 }
 
+// Adapter bọc thư viện jsonwebtoken theo giao diện bất đồng bộ cho AuthService
 export class ExpressJwtAdapter implements JwtAdapter {
   constructor(private readonly secretResolver: () => string) {}
 
+  // Ký tạo chuỗi JWT từ payload và secret hiện tại
+  // eslint-disable-next-line @typescript-eslint/require-await
   async signAsync(
     payload: Record<string, unknown>,
     options?: SignOptions,
   ): Promise<string> {
+    // Trả về chuỗi JWT đã được ký
     return jwt.sign(payload, this.secretResolver(), options);
   }
 
+  // Giải mã và xác thực tính hợp lệ của chuỗi JWT
+  // eslint-disable-next-line @typescript-eslint/require-await
   async verifyAsync<T extends object = Record<string, unknown>>(
     token: string,
   ): Promise<T> {
+    // Trả về payload đã giải mã nếu token hợp lệ
     return jwt.verify(token, this.secretResolver()) as T;
   }
 }
@@ -76,6 +83,7 @@ export class AuthService {
     return this.accountDirectory ?? this.fallbackDirectory;
   }
 
+  // Ký và cấp cặp JWT gồm accessToken (ngắn hạn) và refreshToken (dài hạn)
   async createToken(payload: TokenPayload) {
     const accessToken = await this.jwtAdapter.signAsync(
       { ...payload, tokenType: 'access' },
@@ -87,12 +95,14 @@ export class AuthService {
       { expiresIn: JWTToken.REFRESH_TOKEN_EXPIRE_IN },
     );
 
+    // Trả về object chứa cặp { accessToken, refreshToken }
     return {
       [TokenKeys.ACCESS_TOKEN_KEY]: accessToken,
       [TokenKeys.REFRESH_TOKEN_KEY]: refreshToken,
     };
   }
 
+  // Giải mã và kiểm tra tính hợp lệ của JWT (đảm bảo đúng loại access hoặc refresh)
   async verifyToken(
     token: string,
     tokenType: 'access' | 'refresh' = 'access',
@@ -104,20 +114,26 @@ export class AuthService {
       if (payload.tokenType !== tokenType || !payload.userID) {
         throw new UnauthorizedException();
       }
+      // Trả về dữ liệu người dùng giải mã từ JWT (userID, email, role, ...)
       return payload;
     } catch {
       throw new UnauthorizedException('Token không hợp lệ hoặc đã hết hạn');
     }
   }
 
+  // Đăng ký tài khoản Khách hàng mới
   async signUp(signUpDto: SignUpDto) {
+    // Trả về thông tin khách hàng vừa tạo (không cấp cookie đăng nhập ngay)
     return this.registerClient(signUpDto);
   }
 
+  // Đăng ký tài khoản Nhà bán hàng (Vendor) mới ở trạng thái chờ duyệt
   async signUpVendor(signUpDto: SignUpDto) {
+    // Trả về thông tin gian hàng vừa đăng ký kèm role: 'vendor'
     return this.registerVendor(signUpDto);
   }
 
+  // Xử lý tạo bản ghi Client: kiểm tra trùng email toàn hệ thống, mã hóa mật khẩu bằng bcrypt
   private async registerClient(signUpDto: SignUpDto) {
     const {
       email,
@@ -130,6 +146,7 @@ export class AuthService {
       gender,
       ...otherInformation
     } = signUpDto;
+    // Kiểm tra email chưa tồn tại ở bất kỳ bảng tài khoản nào (Client/Vendor/Admin/Employee)
     await assertEmailAvailable(this.prisma.extended, email);
     const passwordHashed = await this.stringUtilService.hash(password);
     const parsedDob =
@@ -147,9 +164,11 @@ export class AuthService {
 
     const { password: _password, ...userResponse } =
       userCreated as typeof userCreated & { password?: string };
+    // Trả về thông tin khách hàng vừa tạo sau khi loại bỏ trường password
     return userResponse;
   }
 
+  // Xử lý tạo bản ghi Vendor: gán gói đăng ký, phí dịch vụ và đặt approvalStatus = 'pending_approval'
   private async registerVendor(signUpDto: SignUpDto) {
     const {
       email,
@@ -183,18 +202,21 @@ export class AuthService {
 
     const { password: _password, ...userResponse } =
       userCreated as typeof userCreated & { password?: string };
+    // Trả về thông tin vendor vừa tạo (đã bỏ password) kèm role: 'vendor'
     return {
       ...userResponse,
       role: 'vendor',
     };
   }
 
+  // Xác thực đăng nhập đa vai trò (4 bảng), so khớp mật khẩu bcrypt, kiểm tra duyệt vendor và cấp JWT
   async signIn(signInDto: SignInDto, appRole?: string) {
     const { email, password } = signInDto;
 
     const preferred = ACCOUNT_ROLES.includes(appRole as AccountRole)
       ? (appRole as AccountRole)
       : undefined;
+    // Các cổng nội bộ (vendor, admin, employee) chỉ cho phép đúng vai trò tương ứng đăng nhập
     const strictPortalRoles: readonly AccountRole[] = [
       'vendor',
       'admin',
@@ -215,6 +237,7 @@ export class AuthService {
     type CandidateAccount = (typeof candidates)[number]['user'];
     let matchedUser: CandidateAccount | null = null;
     let role: AccountRole = 'client';
+    // So khớp mật khẩu người dùng nhập với mật khẩu đã băm trong DB
     for (const candidate of candidates) {
       if (
         await this.stringUtilService.compare(password, candidate.user.password)
@@ -229,6 +252,7 @@ export class AuthService {
       throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
     }
 
+    // Chặn đăng nhập nếu gian hàng Vendor vẫn đang chờ duyệt hoặc đã bị từ chối
     if (role === 'vendor') assertVendorApproved(matchedUser.approvalStatus);
 
     const tokens = await this.createToken({
@@ -240,15 +264,18 @@ export class AuthService {
       role,
     });
 
+    // Trả về { data: { accessToken, refreshToken } } cho controller gắn vào cookie
     return { data: tokens };
   }
 
+  // Cấp lại cặp token mới dựa trên refreshToken hợp lệ và trạng thái tài khoản còn hoạt động
   async refreshToken(refreshToken?: string) {
     if (!refreshToken) {
       throw new UnauthorizedException('Không tìm thấy refresh token');
     }
     const payload = await this.verifyToken(refreshToken, 'refresh');
 
+    // Truy vấn lại DB để đảm bảo tài khoản chưa bị khóa hoặc xóa sau lần đăng nhập trước
     const user = await this.directory.getAccountAuthSummary(
       payload.userID,
       payload.role,
@@ -269,17 +296,21 @@ export class AuthService {
       role: payload.role,
     });
 
+    // Trả về { data: { accessToken, refreshToken } } mới
     return { data: tokens };
   }
 
+  // Lấy thông tin hồ sơ chi tiết mới nhất của tài khoản đang đăng nhập (cho API GET /api/auth/me)
   async getMe(userInfo: { userID: string; role: string }) {
     const profile = await this.directory.getAccountAuthSummary(
       userInfo.userID,
       userInfo.role,
     );
     if (profile) {
+      // Trả về dữ liệu gộp giữa payload JWT và hồ sơ chi tiết trong DB
       return { data: { ...userInfo, ...profile } };
     }
+    // Trả về dữ liệu cơ bản từ JWT nếu không tìm thấy hồ sơ bổ sung
     return { data: userInfo };
   }
 }

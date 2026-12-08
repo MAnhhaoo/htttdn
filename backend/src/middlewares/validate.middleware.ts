@@ -7,18 +7,22 @@ import type { AppRequest } from '../types/auth.types';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Middleware kiểm tra và chuẩn hóa dữ liệu req.body bằng Zod schema
 export function validateBody<TSchema extends z.ZodTypeAny>(schema: TSchema) {
   return (req: AppRequest, _res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.body ?? {});
     if (!result.success) {
+      // Đẩy lỗi ZodError sang errorHandler để trả 400 kèm danh sách trường lỗi
       next(result.error);
       return;
     }
+    // Gán lại req.body đã được parse/trim/transform sạch
     req.body = result.data;
     next();
   };
 }
 
+// Middleware kiểm tra tham số truy vấn req.query bằng Zod schema và lưu vào req.validatedQuery
 export function validateQuery<TSchema extends z.ZodTypeAny>(schema: TSchema) {
   return (req: AppRequest, _res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.query ?? {});
@@ -26,11 +30,13 @@ export function validateQuery<TSchema extends z.ZodTypeAny>(schema: TSchema) {
       next(result.error);
       return;
     }
+    // Lưu query đã chuẩn hóa vào req.validatedQuery (an toàn với Express 5)
     req.validatedQuery = result.data;
     next();
   };
 }
 
+// Middleware kiểm tra tham số đường dẫn (:id, :orderId, ...) phải đúng định dạng UUID
 export function validateUuidParam(...paramNames: string[]) {
   return (req: AppRequest, _res: Response, next: NextFunction): void => {
     for (const name of paramNames) {
@@ -44,12 +50,14 @@ export function validateUuidParam(...paramNames: string[]) {
   };
 }
 
+// Hàm phụ kiểm tra và ép kiểu tham số phân trang sang số nguyên dương
 function parsePositiveInteger(
   value: unknown,
   defaultValue: number,
   fieldName: string,
 ): number {
   if (value === undefined || value === null || value === '') {
+    // Trả về giá trị mặc định nếu client không truyền lên
     return defaultValue;
   }
 
@@ -59,9 +67,11 @@ function parsePositiveInteger(
     throw new BadRequestException(`${fieldName} phải là số nguyên lớn hơn 0`);
   }
 
+  // Trả về số nguyên dương hợp lệ
   return result;
 }
 
+// Middleware chuẩn hóa tham số phân trang (page, itemPerPage tối đa 100) và bộ lọc role/status
 export function parsePaginationQuery(
   req: AppRequest,
   _res: Response,
@@ -70,6 +80,7 @@ export function parsePaginationQuery(
   try {
     const value: Record<string, unknown> = { ...(req.query ?? {}) };
 
+    // Giới hạn itemPerPage tối đa 100 bản ghi/trang để tránh quá tải DB
     value.page = parsePositiveInteger(value.page, 1, 'page');
     value.itemPerPage = Math.min(
       parsePositiveInteger(value.itemPerPage, 10, 'itemPerPage'),

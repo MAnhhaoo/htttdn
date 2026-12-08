@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../../errors/http.error';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '../../errors/http.error';
 import {
   DiscountType,
   Prisma,
@@ -23,13 +28,17 @@ import {
   syncVoucherProductDetails,
 } from './vouchers-calculation.helper';
 
-export type { VoucherApplication };export class VouchersService {
+export type { VoucherApplication };
+
+// Service xử lý toàn bộ nghiệp vụ mã giảm giá (tạo, sửa, gia hạn, thu hồi, kiểm tra và tính tiền giảm)
+export class VouchersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime?: RealtimeService,
     private readonly promotionsService?: PromotionsService,
   ) {}
 
+  // Lấy danh sách ưu đãi voucher đang còn hiệu lực và còn lượt dùng áp dụng cho các sản phẩm trên storefront
   async catalogOffers(productIds: string[]) {
     const now = new Date();
     const offers = await this.prisma.extended.voucher.findMany({
@@ -85,6 +94,7 @@ export type { VoucherApplication };export class VouchersService {
         },
       },
     });
+    // Lọc các voucher còn lượt sử dụng và trả về danh sách ưu đãi kèm mảng productIds áp dụng
     return offers
       .filter((offer) => offer.usedQuantity < offer.quantity)
       .map(({ quantity: _q, usedQuantity: _u, details, ...offer }) => ({
@@ -93,6 +103,7 @@ export type { VoucherApplication };export class VouchersService {
       }));
   }
 
+  // Phát sự kiện realtime khi voucher thay đổi tới storefront, admin và vendor chủ sở hữu
   private emitUpdated(voucher: { id: string; vendorId: string | null }) {
     const payload = { voucherId: voucher.id };
     this.realtime?.emitToCatalog('voucher:updated', payload);
@@ -102,6 +113,7 @@ export type { VoucherApplication };export class VouchersService {
     }
   }
 
+  // Tạo voucher mới cho sàn (admin) hoặc cho cửa hàng (vendor) kèm phạm vi sản phẩm áp dụng
   async create(dto: CreateVoucherDto, user: UserInfo) {
     if (user.role !== 'admin' && user.role !== 'vendor') {
       throw new ForbiddenException('Chỉ admin hoặc vendor được tạo voucher');
@@ -112,6 +124,7 @@ export type { VoucherApplication };export class VouchersService {
     let productIds = [...new Set(dto.productIds ?? [])];
     const categoryIds = [...new Set(dto.categoryIds ?? [])];
 
+    // Vendor bắt buộc chọn sản phẩm thuộc shop mình; admin có thể áp toàn sàn, theo sản phẩm hoặc theo danh mục
     if (scope === VoucherScope.vendor) {
       if (!productIds.length) {
         throw new BadRequestException('Vendor phải chọn ít nhất một sản phẩm');
@@ -129,6 +142,7 @@ export type { VoucherApplication };export class VouchersService {
       await this.assertCampaignExists(dto.campaignId);
     }
 
+    // Kiểm tra mã voucher không bị trùng lặp
     const duplicate = await this.prisma.extended.voucher.findUnique({
       where: { code: dto.code },
     });
@@ -148,9 +162,11 @@ export type { VoucherApplication };export class VouchersService {
       include: VOUCHER_DETAILS_INCLUDE,
     });
     this.emitUpdated(created);
+    // Trả về thông tin voucher vừa tạo đã được bổ sung trường hiển thị (enrichVoucher)
     return enrichVoucher(created);
   }
 
+  // Lấy danh sách tất cả voucher do người dùng hiện tại (admin hoặc vendor) tạo
   async getMine(userId: string) {
     const list = await this.prisma.extended.voucher.findMany({
       where: {
@@ -160,9 +176,11 @@ export type { VoucherApplication };export class VouchersService {
       include: VOUCHER_DETAILS_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
+    // Trả về mảng voucher của người dùng đã được bổ sung thông tin phạm vi sản phẩm
     return list.map((v) => enrichVoucher(v));
   }
 
+  // Lấy toàn bộ voucher chưa xóa trên hệ thống (dành cho admin quản trị)
   async getAll() {
     const list = await this.prisma.extended.voucher.findMany({
       where: { deletedAt: null },
@@ -173,9 +191,11 @@ export type { VoucherApplication };export class VouchersService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    // Trả về danh sách đầy đủ voucher trên sàn kèm thông tin người tạo
     return list.map((v) => enrichVoucher(v));
   }
 
+  // Lấy các voucher đang mở (active), trong thời hạn hiệu lực và vẫn còn lượt sử dụng cho khách hàng chọn
   async getAvailable() {
     const now = new Date();
     const vouchers = await this.prisma.extended.voucher.findMany({
@@ -192,11 +212,13 @@ export type { VoucherApplication };export class VouchersService {
       },
       orderBy: { endDate: 'asc' },
     });
+    // Lọc những voucher chưa dùng hết lượt và trả về danh sách khả dụng cho trang checkout
     return vouchers
       .filter((voucher) => voucher.usedQuantity < voucher.quantity)
       .map((v) => enrichVoucher(v));
   }
 
+  // Lấy chi tiết một voucher theo id và kiểm tra quyền truy cập của người dùng
   async getById(id: string, user: UserInfo) {
     const voucher = await this.prisma.extended.voucher.findFirst({
       where: { id, deletedAt: null },
@@ -210,9 +232,11 @@ export type { VoucherApplication };export class VouchersService {
     ) {
       throw new ForbiddenException('Bạn không có quyền xem voucher này');
     }
+    // Trả về thông tin chi tiết voucher đã được chuẩn hóa
     return enrichVoucher(voucher);
   }
 
+  // Lấy lịch sử sử dụng chi tiết của một voucher (các đơn đã dùng, số tiền giảm và thống kê tổng hợp)
   async getUsageDetail(id: string, user: UserInfo) {
     const voucher = await this.getById(id, user);
     const usages = await this.prisma.extended.voucherDetail.findMany({
@@ -234,11 +258,13 @@ export type { VoucherApplication };export class VouchersService {
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
+    // Chỉ tính tổng tiền giảm trên các lượt áp dụng chưa bị hoàn lại (chưa hủy đơn)
     const activeUsages = usages.filter((u) => !u.reversedAt);
     const totalDiscountGiven = activeUsages.reduce(
       (sum, u) => sum + Number(u.discountAmount ?? 0),
       0,
     );
+    // Trả về chi tiết voucher, tối đa 100 lượt sử dụng gần nhất (ẩn PII nếu là vendor) và bảng tổng hợp
     return {
       voucher,
       usages: usages.map((u) => ({
@@ -266,6 +292,7 @@ export type { VoucherApplication };export class VouchersService {
     };
   }
 
+  // Cập nhật thông tin voucher (kiểm tra quyền, số lượng, thời hạn, mức giảm, trùng mã và đồng bộ sản phẩm)
   async update(id: string, dto: UpdateVoucherDto, user: UserInfo) {
     const current = await this.getById(id, user);
     if (
@@ -297,6 +324,7 @@ export type { VoucherApplication };export class VouchersService {
     if (dto.campaignId) {
       await this.assertCampaignExists(dto.campaignId);
     }
+    // Kiểm tra ràng buộc nghiệp vụ về số lượt phát hành, giới hạn mỗi khách, ngày hiệu lực và % giảm
     const quantity = dto.quantity ?? current.quantity;
     const perUserLimit = dto.perUserLimit ?? current.perUserLimit;
     if (quantity < current.usedQuantity) {
@@ -326,6 +354,7 @@ export type { VoucherApplication };export class VouchersService {
       if (duplicate) throw new ConflictException('Mã voucher đã tồn tại');
     }
 
+    // Cập nhật voucher và đồng bộ lại bảng chi tiết sản phẩm áp dụng trong cùng transaction
     const { productIds: _productIds, categoryIds: _categoryIds, ...data } = dto;
     const updated = await this.prisma.extendedTransaction(async (tx) => {
       if (productIds !== undefined) {
@@ -339,9 +368,11 @@ export type { VoucherApplication };export class VouchersService {
       });
     });
     this.emitUpdated(updated);
+    // Trả về voucher sau khi cập nhật đã chuẩn hóa
     return enrichVoucher(updated);
   }
 
+  // Thay đổi trạng thái hoạt động của voucher (kích hoạt, tạm ngưng hoặc kiểm duyệt vô hiệu hóa)
   async setStatus(
     id: string,
     status: VoucherStatus,
@@ -361,9 +392,11 @@ export type { VoucherApplication };export class VouchersService {
       data: { status },
     });
     this.emitUpdated(updated);
+    // Trả về bản ghi voucher với trạng thái mới
     return updated;
   }
 
+  // Gia hạn ngày kết thúc của voucher (tự mở lại nếu voucher vừa hết hạn)
   async extend(id: string, newEndDateStr: string, user: UserInfo) {
     const voucher = await this.getById(id, user);
     if (
@@ -400,9 +433,11 @@ export type { VoucherApplication };export class VouchersService {
     });
 
     this.emitUpdated(updated);
+    // Trả về voucher đã gia hạn kèm ngày kết thúc mới
     return enrichVoucher(updated);
   }
 
+  // Xóa mềm voucher (đổi mã lưu trữ, chuyển sang inactive và đóng các liên kết sản phẩm chưa dùng)
   async remove(id: string, user: UserInfo) {
     const voucher = await this.getById(id, user);
     if (
@@ -428,13 +463,16 @@ export type { VoucherApplication };export class VouchersService {
       });
     });
     this.emitUpdated(updated);
+    // Trả về bản ghi voucher vừa bị đánh dấu xóa mềm
     return updated;
   }
 
+  // Xem trước mức giảm khi áp dụng một hoặc nhiều mã voucher trên giỏ hàng (kết hợp chiến dịch khuyến mãi)
   async preview(dto: PreviewVoucherDto, userId: string) {
     const activeCampaigns = this.promotionsService
       ? await this.promotionsService.loadActiveCampaigns()
       : [];
+    // Trả về bảng tính thử tổng tiền giảm và danh sách voucher hợp lệ
     return this.calculate(
       dto.codes,
       userId,
@@ -445,6 +483,7 @@ export type { VoucherApplication };export class VouchersService {
     );
   }
 
+  // Tính toán chi tiết số tiền giảm cho danh sách mã voucher (dùng chung cho preview và checkout)
   calculate(
     codes: string[],
     userId: string,
@@ -453,6 +492,7 @@ export type { VoucherApplication };export class VouchersService {
     plannedUses = new Map<string, number>(),
     activeCampaigns: ActiveCampaignRecord[] = [],
   ) {
+    // Trả về kết quả tính toán voucher gồm tổng tiền giảm và chi tiết áp dụng từng mã
     return calculateVoucherDiscounts(
       codes,
       userId,
@@ -463,6 +503,7 @@ export type { VoucherApplication };export class VouchersService {
     );
   }
 
+  // Kiểm tra tất cả sản phẩm được chọn cho voucher đều tồn tại và chưa bị xóa
   private async assertProductsExist(productIds: string[]) {
     const count = await this.prisma.extended.product.count({
       where: { id: { in: productIds }, deletedAt: null },
@@ -472,6 +513,7 @@ export type { VoucherApplication };export class VouchersService {
     }
   }
 
+  // Kiểm tra chiến dịch khuyến mãi liên kết với voucher có tồn tại hay không
   private async assertCampaignExists(campaignId: string) {
     const found = await this.prisma.extended.promotionCampaign.findFirst({
       where: { id: campaignId, deletedAt: null },
@@ -482,6 +524,7 @@ export type { VoucherApplication };export class VouchersService {
     }
   }
 
+  // Kiểm tra toàn bộ sản phẩm được vendor chọn đều thuộc quyền sở hữu của vendor đó
   private async assertOwnedProducts(productIds: string[], vendorId: string) {
     const count = await this.prisma.extended.product.count({
       where: { id: { in: productIds }, vendorId, deletedAt: null },
@@ -491,6 +534,7 @@ export type { VoucherApplication };export class VouchersService {
     }
   }
 
+  // Quy đổi danh sách danh mục được chọn sang danh sách ID sản phẩm thuộc các danh mục đó
   private async resolveCategoryProductIds(
     categoryIds: string[],
   ): Promise<string[]> {
@@ -511,6 +555,7 @@ export type { VoucherApplication };export class VouchersService {
         'Các danh mục đã chọn hiện chưa có sản phẩm nào',
       );
     }
+    // Trả về mảng ID các sản phẩm thuộc các danh mục hợp lệ
     return products.map((p) => p.id);
   }
 }

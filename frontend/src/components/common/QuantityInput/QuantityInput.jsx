@@ -3,15 +3,16 @@ import { Minus, Plus } from 'lucide-react';
 
 /**
  * Reusable numeric QuantityInput allowing direct keyboard input + +/- stepper buttons,
- * with automatic [min, max] clamping on blur/Enter and stock-exceeded callback.
+ * with immediate max-stock clamping while typing and [min, max] normalization on blur/Enter.
  */
 export default function QuantityInput({
   value = 1,
   min = 1,
   max = 999,
   disabled = false,
-  size = 'md', // 'sm' | 'md'
+  size = 'md', // 'sm' | 'md' | 'lg'
   ariaLabel = 'Số lượng',
+  commitOnType = false,
   onChange,
   onExceedMax,
 }) {
@@ -39,6 +40,34 @@ export default function QuantityInput({
     if (value !== parsed) onChange?.(parsed);
   };
 
+  const handleInputChange = (e) => {
+    const digitsOnly = e.target.value.replace(/[^\d]/g, '');
+    if (digitsOnly === '') {
+      setDraft('');
+      return;
+    }
+
+    const parsed = parseInt(digitsOnly, 10);
+    if (Number.isNaN(parsed)) {
+      setDraft('');
+      return;
+    }
+
+    if (parsed > safeMax) {
+      setDraft(String(safeMax));
+      onExceedMax?.(safeMax);
+      if (commitOnType && value !== safeMax) {
+        onChange?.(safeMax);
+      }
+      return;
+    }
+
+    setDraft(String(parsed));
+    if (commitOnType && parsed >= min && value !== parsed) {
+      onChange?.(parsed);
+    }
+  };
+
   const handleStep = (delta) => {
     if (disabled) return;
     const next = Number(value) + delta;
@@ -52,13 +81,19 @@ export default function QuantityInput({
   };
 
   const isSm = size === 'sm';
-  const heightCls = isSm ? 'h-9' : 'h-10';
-  const btnWidthCls = isSm ? 'w-9' : 'w-10';
-  const inputWidthCls = isSm ? 'w-12 text-xs sm:text-sm' : 'w-14 text-sm';
+  const isLg = size === 'lg';
+  const heightCls = isSm ? 'h-9' : isLg ? 'h-11' : 'h-10';
+  const btnWidthCls = isSm ? 'w-9' : isLg ? 'w-11' : 'w-10';
+  const inputWidthCls = isSm
+    ? 'w-12 text-xs sm:text-sm'
+    : isLg
+      ? 'w-16 text-sm'
+      : 'w-14 text-sm';
+  const radiusCls = isLg ? 'rounded-xl' : 'rounded-lg';
 
   return (
     <div
-      className={`inline-flex items-center border border-light-border dark:border-dark-border rounded-lg ${heightCls} bg-white dark:bg-dark-card overflow-hidden`}
+      className={`inline-flex items-center border border-light-border dark:border-dark-border ${radiusCls} ${heightCls} bg-white dark:bg-dark-card overflow-hidden`}
     >
       <button
         type="button"
@@ -77,10 +112,8 @@ export default function QuantityInput({
         aria-label={ariaLabel}
         disabled={disabled}
         value={draft}
-        onChange={(e) => {
-          const digitsOnly = e.target.value.replace(/[^\d]/g, '');
-          setDraft(digitsOnly);
-        }}
+        onFocus={(e) => e.target.select()}
+        onChange={handleInputChange}
         onBlur={() => commitValue(draft)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {

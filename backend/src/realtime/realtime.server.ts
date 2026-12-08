@@ -32,6 +32,7 @@ export class RealtimeGateway {
     return this.accountDirectory ?? this.fallbackDirectory;
   }
 
+  // Gắn Socket.IO server vào HTTP server, cấu hình CORS và mở namespace /realtime
   attach(httpServer: HttpServer): Server {
     const io = new Server(httpServer, {
       cors: {
@@ -64,19 +65,23 @@ export class RealtimeGateway {
       void this.handleConnection(socket);
     });
 
+    // Trả về đối tượng Socket.IO Server để main.ts đóng kết nối khi tắt server
     return io;
   }
 
+  // Xác thực kết nối Socket.IO mới và đưa socket vào đúng các room (catalog, user, vendor, admins, employees)
   async handleConnection(client: Socket) {
     try {
       const authorization = client.handshake.headers.authorization;
       const role = client.handshake.auth?.role;
+      // Khách vãng lai (guest) chỉ được tham gia phòng catalog để nhận cập nhật sản phẩm/danh mục
       if (role === 'guest') {
         await client.join('catalog');
         client.emit('realtime:ready', { role: 'guest' });
         return;
       }
 
+      // Đọc cookie theo vai trò để lấy accessToken nếu client không truyền qua auth/header
       const cookies = Object.fromEntries(
         (client.handshake.headers.cookie ?? '').split(';').map((part) => {
           const index = part.indexOf('=');
@@ -93,9 +98,11 @@ export class RealtimeGateway {
       const raw = client.handshake.auth?.token || authorization || cookieToken;
       const token =
         typeof raw === 'string' ? raw.replace(/^Bearer\s+/i, '') : '';
+      // Xác thực JWT và đối chiếu vai trò
       const payload = await this.authService.verifyToken(token);
       if (role && role !== payload.role) throw new Error('Role mismatch');
 
+      // Kiểm tra lại trạng thái active trong DB trước khi cho vào phòng realtime
       const roleHint = (role || payload.role) as UserRole | undefined;
       const leanSelect = { id: true, status: true, deletedAt: true } as const;
       let user: { id: string; status: string; deletedAt: Date | null } | null =
@@ -131,6 +138,7 @@ export class RealtimeGateway {
         throw new Error('Inactive user');
       }
 
+      // Gán socket vào các phòng tương ứng với vai trò của người dùng
       client.data.user = payload;
       await client.join(`user:${user.id}`);
       if (payload.role === 'client') await client.join('catalog');
@@ -142,6 +150,7 @@ export class RealtimeGateway {
       if (payload.role === 'employee') await client.join('employees');
       client.emit('realtime:ready', { userId: user.id, role: payload.role });
     } catch {
+      // Từ chối và ngắt kết nối ngay nếu token không hợp lệ hoặc tài khoản bị khóa
       this.logger.warn(`Rejected socket ${client.id}`);
       client.disconnect(true);
     }

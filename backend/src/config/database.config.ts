@@ -41,10 +41,12 @@ export class PrismaService extends PrismaClient {
     this.initExtended();
   }
 
+  // Tự động tạo đường dẫn slug từ trường name cho bảng Product và Category
   private generateData<T>(data: T, model: string): T {
     const modelsGenSlug = ['Product', 'Category'];
     if (modelsGenSlug.includes(model)) {
       if (Array.isArray(data)) {
+        // Trả về mảng dữ liệu đã được bổ sung trường slug cho từng phần tử
         return data.map((item: Record<string, unknown>) => ({
           ...item,
           ...(typeof item['name'] === 'string'
@@ -55,9 +57,11 @@ export class PrismaService extends PrismaClient {
       const record = data as Record<string, unknown>;
       if (record && typeof record['name'] === 'string') {
         const slug = this.stringUtilService.toSlug(record['name']);
+        // Trả về bản ghi đã bổ sung slug không dấu
         return { ...record, slug } as T;
       }
     }
+    // Trả về nguyên dữ liệu gốc đối với các bảng không cần sinh slug
     return data;
   }
 
@@ -227,11 +231,12 @@ export class PrismaService extends PrismaClient {
     return extended;
   }
 
+  // Trả về Prisma Client đã mở rộng (tự lọc bản ghi xóa mềm và tự sinh slug)
   get extended() {
     return this._extended;
   }
 
-  /** Run an interactive transaction through the extended client. */
+  // Chạy giao dịch (transaction) nguyên tử thông qua Prisma client đã mở rộng
   async extendedTransaction<T>(
     callback: (tx: Prisma.TransactionClient) => Promise<T>,
     options?: {
@@ -240,16 +245,19 @@ export class PrismaService extends PrismaClient {
       isolationLevel?: Prisma.TransactionIsolationLevel;
     },
   ): Promise<T> {
+    // Trả về kết quả của callback sau khi toàn bộ truy vấn trong transaction commit thành công
     return this.extended.$transaction(
       (tx) => callback(tx as unknown as Prisma.TransactionClient),
       options,
     );
   }
 
+  // Mở kết nối tới PostgreSQL khi khởi động server
   async connect() {
     await this.$connect();
   }
 
+  // Đóng kết nối PostgreSQL khi tắt server
   async disconnect() {
     await this.$disconnect();
   }

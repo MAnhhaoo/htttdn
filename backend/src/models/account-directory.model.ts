@@ -166,6 +166,7 @@ export class AccountDirectoryModel {
     return copy as Omit<T, 'password'>;
   }
 
+  // Tìm tài khoản trên cả 4 bảng (Admin, Client, Vendor, Employee) để middleware phân quyền kiểm tra trạng thái
   async resolveAccountForGuard(
     userId: string,
     roleHint?: UserRole,
@@ -173,24 +174,30 @@ export class AccountDirectoryModel {
     const validHint =
       roleHint && GUARD_ROLES_ORDER.includes(roleHint) ? roleHint : undefined;
 
+    // Ưu tiên tìm đúng bảng theo vai trò gợi ý trong JWT trước
     if (validHint) {
       const hit = await this.queryGuardAccountByRole(userId, validHint);
       if (hit) {
+        // Trả về thông tin rút gọn (đã bỏ password) cùng vai trò khớp
         return { user: this.stripPassword(hit), role: validHint };
       }
     }
 
+    // Nếu không thấy ở bảng gợi ý, quét lần lượt các bảng vai trò còn lại
     for (const candidateRole of GUARD_ROLES_ORDER) {
       if (candidateRole === validHint) continue;
       const found = await this.queryGuardAccountByRole(userId, candidateRole);
       if (found) {
+        // Trả về tài khoản tìm thấy kèm vai trò thực tế
         return { user: this.stripPassword(found), role: candidateRole };
       }
     }
 
+    // Trả về user = null nếu không tồn tại tài khoản ở bất kỳ bảng nào
     return { user: null, role: validHint ?? 'employee' };
   }
 
+  // Lấy hồ sơ tóm tắt phục vụ API /auth/me và refresh-token (luôn loại bỏ trường password)
   async getAccountAuthSummary(
     userId: string,
     role: UserRole | string,
@@ -201,6 +208,7 @@ export class AccountDirectoryModel {
           where: { id: userId },
           select: ADMIN_AUTH_SUMMARY_SELECT,
         });
+        // Trả về hồ sơ Admin (không gồm mật khẩu) hoặc null
         return admin ? this.stripPassword(admin) : null;
       }
 
@@ -209,6 +217,7 @@ export class AccountDirectoryModel {
           where: { id: userId },
           select: EMPLOYEE_AUTH_SUMMARY_SELECT,
         });
+        // Trả về hồ sơ Employee (không gồm mật khẩu) hoặc null
         return emp ? this.stripPassword(emp) : null;
       }
 
@@ -223,6 +232,7 @@ export class AccountDirectoryModel {
           'address' in safeClient && typeof safeClient.address === 'string'
             ? safeClient.address
             : null;
+        // Trả về hồ sơ Client kèm địa chỉ giao hàng mặc định mới nhất
         return {
           ...safeClient,
           address: addresses?.[0]?.addressLine || fallbackAddress,
@@ -236,6 +246,7 @@ export class AccountDirectoryModel {
         });
         if (!vendor) return null;
         const safeVendor = this.stripPassword(vendor);
+        // Trả về hồ sơ Vendor kèm trạng thái gói đăng ký (hết hạn / còn bao nhiêu ngày)
         return {
           ...safeVendor,
           ...computeVendorSubscriptionStatus(safeVendor.subscriptionExpiresAt),
@@ -248,6 +259,7 @@ export class AccountDirectoryModel {
     return null;
   }
 
+  // Kiểm tra an toàn trước khi khóa tài khoản Admin: cấm tự khóa mình và cấm khóa Admin cuối cùng
   async assertCanLockAdmin(
     targetId: string | undefined,
     actorId?: string,

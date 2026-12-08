@@ -13,8 +13,10 @@ export interface CreateAppOptions extends ContainerOverrides {
   enableLogging?: boolean;
 }
 
+// Hàm khởi tạo ứng dụng Express và cấu hình toàn bộ middleware + routes
 export function createApp(options: CreateAppOptions = {}) {
   const app: Express = express();
+  // Khởi tạo container chứa Prisma, Models, Services, Controllers và Guards
   const container = createContainer(options);
 
   const {
@@ -29,11 +31,11 @@ export function createApp(options: CreateAppOptions = {}) {
     ? APP_PREFIX
     : `/${APP_PREFIX}`;
 
-  // Security headers & cookies
+  // Bảo mật HTTP header bằng helmet và đọc cookie gửi lên từ trình duyệt
   app.use(helmet());
   app.use(cookieParser());
 
-  // CORS — allow all localhost ports in development, or explicit FE_URL list in production
+  // Cấu hình CORS: cho phép mọi cổng localhost khi dev, hoặc danh sách FE_URL khi production
   const allowedOrigins =
     NODE_ENV === 'development'
       ? [/^http:\/\/localhost:\d+$/]
@@ -52,7 +54,7 @@ export function createApp(options: CreateAppOptions = {}) {
     }),
   );
 
-  // Body parsers
+  // Parse dữ liệu JSON và form-urlencoded từ req.body
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -60,12 +62,12 @@ export function createApp(options: CreateAppOptions = {}) {
     app.set('json spaces', 2);
   }
 
-  // Request logging
+  // Ghi log thời gian xử lý từng request HTTP
   if (options.enableLogging ?? NODE_ENV !== 'test') {
     app.use(requestLoggingMiddleware);
   }
 
-  // Static file serving for uploads with XSS protection headers
+  // Phục vụ file ảnh tĩnh trong thư mục uploads kèm header chống XSS
   app.use(
     '/uploads',
     express.static(join(process.cwd(), 'uploads'), {
@@ -79,20 +81,21 @@ export function createApp(options: CreateAppOptions = {}) {
     }),
   );
 
-  // Swagger / OpenAPI docs
+  // Mở trang tài liệu Swagger UI tại /docs khi không ở môi trường production
   if (NODE_ENV !== 'production' || ENABLE_SWAGGER === 'true') {
     setupSwaggerDocs(app, APP_NAME);
   }
 
-  // Mount MVC API router under /api
+  // Gắn toàn bộ API router dưới tiền tố /api
   app.use(
     normalizedPrefix,
     createApiRouter(container.controllers, container.guards),
   );
 
-  // 404 & centralized error middleware
+  // Xử lý route không tồn tại (404) và gom lỗi tập trung về một định dạng JSON chuẩn
   app.use(notFoundHandler);
   app.use(errorHandler);
 
+  // Trả về đối tượng Express app và container để main.ts hoặc test sử dụng
   return { app, container };
 }

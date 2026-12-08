@@ -31,7 +31,9 @@ const HTTP_METHOD_ACTION: Record<string, Actions> = {
   DELETE: Actions.DELETE,
 };
 
+// Tạo bộ middleware phân quyền (RBAC) kiểm tra vai trò và trạng thái hoạt động của tài khoản trong DB
 export function createRbacMiddleware(accountDirectory: AccountDirectoryModel) {
+  // Middleware kiểm tra người dùng có thuộc danh sách vai trò được phép gọi API hay không
   function requireRoles(...requiredRoles: UserRole[]) {
     return async function rbacRoleGuard(
       req: AppRequest,
@@ -44,6 +46,7 @@ export function createRbacMiddleware(accountDirectory: AccountDirectoryModel) {
           throw new UnauthorizedException('Bạn chưa đăng nhập');
         }
 
+        // Truy vấn lại DB để đảm bảo tài khoản chưa bị khóa hoặc xóa mềm
         const { user: currentUser, role } =
           await accountDirectory.resolveAccountForGuard(
             authenticatedUser.userID,
@@ -58,6 +61,7 @@ export function createRbacMiddleware(accountDirectory: AccountDirectoryModel) {
           throw new UnauthorizedException('Tài khoản không còn hoạt động');
         }
 
+        // Cập nhật vai trò chuẩn và kiểm tra có khớp danh sách quyền yêu cầu không
         authenticatedUser.role = role;
         if (!requiredRoles.includes(role)) {
           throw new ForbiddenException(
@@ -65,6 +69,7 @@ export function createRbacMiddleware(accountDirectory: AccountDirectoryModel) {
           );
         }
 
+        // Nếu là vendor thì bắt buộc gian hàng phải đã được admin phê duyệt
         if (role === 'vendor') {
           assertVendorApproved(currentUser.approvalStatus);
         }
@@ -76,6 +81,7 @@ export function createRbacMiddleware(accountDirectory: AccountDirectoryModel) {
     };
   }
 
+  // Middleware kiểm tra quyền mặc định theo HTTP Method (GET=READ, POST=CREATE, PATCH=UPDATE, DELETE=DELETE)
   function requireActionAccess() {
     return async function rbacActionGuard(
       req: AppRequest,
@@ -88,6 +94,7 @@ export function createRbacMiddleware(accountDirectory: AccountDirectoryModel) {
           throw new UnauthorizedException('Bạn chưa đăng nhập');
         }
 
+        // Ánh xạ phương thức HTTP sang hành động tương ứng trong ROLE_ACTION
         const action = HTTP_METHOD_ACTION[req.method.toUpperCase()];
         if (!action) {
           throw new BadRequestException(
@@ -129,5 +136,6 @@ export function createRbacMiddleware(accountDirectory: AccountDirectoryModel) {
     };
   }
 
+  // Trả về 2 hàm middleware phân quyền để gắn vào các router
   return { requireRoles, requireActionAccess };
 }

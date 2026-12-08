@@ -1,5 +1,8 @@
 import { AppLogger as Logger } from '../../config/logger.config';
-import { BadRequestException, NotFoundException } from '../../errors/http.error';
+import {
+  BadRequestException,
+  NotFoundException,
+} from '../../errors/http.error';
 import { Gender, Prisma, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { AccountDirectoryService } from '../../models/account-directory.model';
@@ -28,7 +31,10 @@ import {
   pickAllowedAccountFields,
   readOptionalString,
   syncClientDefaultAddress,
-} from './users-account.helper';export class UsersService {
+} from './users-account.helper';
+
+// Service quản lý hợp nhất toàn bộ tài khoản người dùng (client, vendor, employee, admin)
+export class UsersService {
   private readonly logger = new Logger(UsersService.name);
   private readonly fallbackDirectory: AccountDirectoryService;
 
@@ -40,10 +46,13 @@ import {
     this.fallbackDirectory = new AccountDirectoryService(this.prisma);
   }
 
+  // Lấy instance AccountDirectoryService dùng để tra cứu và kiểm tra quy tắc tài khoản
   private get directory(): AccountDirectoryService {
+    // Trả về directory được inject hoặc instance dự phòng nội bộ
     return this.accountDirectory ?? this.fallbackDirectory;
   }
 
+  // Lấy danh sách tài khoản theo vai trò (client/vendor/admin/employee) có phân trang, tìm kiếm và lọc trạng thái
   async getUsers(query: {
     page?: number;
     itemPerPage?: number;
@@ -59,6 +68,7 @@ import {
         ? query.status
         : undefined;
 
+    // Nhánh 1: truy vấn danh sách vendor (hỗ trợ tìm thêm theo mã ngắn VND-xxxxxxxx)
     if (role === 'vendor') {
       let matchedVendorIds: string[] = [];
       if (search) {
@@ -103,6 +113,7 @@ import {
         }),
       ]);
 
+      // Trả về danh sách vendor phân trang đã chuẩn hóa theo format thống nhất
       return formatPaginatedList(
         list.map((v) => mapVendorRecord(v)),
         totalItems,
@@ -110,6 +121,7 @@ import {
       );
     }
 
+    // Nhánh 2: truy vấn danh sách quản trị viên (admin)
     if (role === 'admin') {
       const where = buildAccountSearchWhere<Prisma.AdminWhereInput>({
         search,
@@ -128,6 +140,7 @@ import {
         }),
       ]);
 
+      // Trả về danh sách admin phân trang đã chuẩn hóa
       return formatPaginatedList(
         list.map((a) => mapAdminRecord(a)),
         totalItems,
@@ -135,6 +148,7 @@ import {
       );
     }
 
+    // Nhánh 3: truy vấn danh sách nhân viên nội bộ (employee)
     if (role === 'employee') {
       const where = buildAccountSearchWhere<Prisma.EmployeeWhereInput>({
         search,
@@ -153,6 +167,7 @@ import {
         }),
       ]);
 
+      // Trả về danh sách nhân viên phân trang đã chuẩn hóa
       return formatPaginatedList(
         list.map((e) => mapEmployeeRecord(e)),
         totalItems,
@@ -160,6 +175,7 @@ import {
       );
     }
 
+    // Nhánh mặc định: truy vấn danh sách khách hàng (client)
     const where = buildAccountSearchWhere<Prisma.ClientWhereInput>({
       search,
       status,
@@ -178,6 +194,7 @@ import {
       }),
     ]);
 
+    // Trả về danh sách khách hàng phân trang đã chuẩn hóa
     return formatPaginatedList(
       list.map((c) => mapClientRecord(c)),
       totalItems,
@@ -185,6 +202,7 @@ import {
     );
   }
 
+  // Tạo tài khoản người dùng mới (phân nhánh theo role: vendor, admin, employee hoặc client)
   async createUser(rawData: object) {
     const data = rawData as Record<string, unknown>;
     const email = (readOptionalString(data, 'email') ?? '')
@@ -195,8 +213,10 @@ import {
       throw new BadRequestException('Họ tên và Email là bắt buộc');
     }
 
+    // Đảm bảo email chưa tồn tại ở bất kỳ bảng tài khoản nào
     await assertEmailAvailable(this.prisma.extended, email);
 
+    // Nếu không truyền mật khẩu thì tự sinh mật khẩu ngẫu nhiên và mã hóa bằng bcrypt
     const rawPassword =
       readOptionalString(data, 'password')?.trim() ||
       `Miva@${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
@@ -227,6 +247,7 @@ import {
         },
         select: VENDOR_ACCOUNT_SELECT,
       });
+      // Trả về tài khoản vendor vừa tạo đã định dạng
       return mapVendorRecord(createdVendor);
     }
 
@@ -243,6 +264,7 @@ import {
         },
         select: ADMIN_ACCOUNT_SELECT,
       });
+      // Trả về tài khoản admin vừa tạo đã định dạng
       return mapAdminRecord(createdAdmin);
     }
 
@@ -272,6 +294,7 @@ import {
         },
         select: EMPLOYEE_ACCOUNT_SELECT,
       });
+      // Trả về tài khoản nhân viên vừa tạo đã định dạng
       return mapEmployeeRecord(createdEmployee);
     }
 
@@ -299,6 +322,7 @@ import {
       select: CLIENT_ACCOUNT_SELECT,
     });
 
+    // Nếu có nhập địa chỉ ban đầu thì tạo luôn địa chỉ mặc định cho khách hàng
     if (address) {
       await syncClientDefaultAddress(
         this.prisma,
@@ -307,12 +331,15 @@ import {
         createdClient.phone,
         address,
       );
+      // Trả về hồ sơ khách hàng đầy đủ kèm địa chỉ mặc định vừa đồng bộ
       return this.getUser(createdClient.id);
     }
 
+    // Trả về tài khoản khách hàng vừa tạo đã định dạng
     return mapClientRecord(createdClient);
   }
 
+  // Tìm và trả về thông tin chi tiết một tài khoản bất kỳ theo id (tra cứu song song cả 4 bảng vai trò)
   async getUser(id: string) {
     const [client, vendor, admin, employee] = await Promise.all([
       this.prisma.extended.client.findUnique({
@@ -333,6 +360,7 @@ import {
       }),
     ]);
 
+    // Trả về bản ghi tài khoản đã chuẩn hóa theo đúng loại vai trò tìm thấy
     if (client) return mapClientRecord(client);
     if (vendor) return mapVendorRecord(vendor);
     if (admin) return mapAdminRecord(admin);
@@ -341,6 +369,7 @@ import {
     throw new NotFoundException('Người dùng không tồn tại');
   }
 
+  // Cập nhật thông tin hồ sơ hoặc trạng thái của một tài khoản (lọc trường cho phép theo từng vai trò)
   async updateUser(id: string, rawData: object, currentUser?: UserInfo) {
     const data = (rawData ?? {}) as Record<string, unknown>;
     const {
@@ -362,6 +391,7 @@ import {
       updateData.email = updateData.email.trim().toLowerCase();
     }
 
+    // Xác định tài khoản cần sửa thuộc bảng vai trò nào
     const foundByRole = await Promise.all(
       ACCOUNT_ROLES_LIST.map(async (role) => {
         const delegate = getAccountDelegate(this.prisma, role);
@@ -384,6 +414,7 @@ import {
         ? { ...updateData, address }
         : updateData;
 
+    // Chỉ lấy các trường được phép sửa của vai trò đó và kiểm tra quyền đổi trạng thái
     const roleData = pickAllowedAccountFields(role, sourceWithAddress);
     const nextStatus =
       typeof roleData.status === 'string' ? roleData.status : undefined;
@@ -411,6 +442,7 @@ import {
       omit: { password: true },
     });
 
+    // Với khách hàng, đồng bộ trường address vào địa chỉ giao hàng mặc định
     if (role === 'client' && address !== undefined) {
       await syncClientDefaultAddress(
         this.prisma,
@@ -421,14 +453,17 @@ import {
       );
     }
 
+    // Nếu tài khoản bị khóa thì ngắt kết nối socket realtime ngay lập tức
     if (roleData.status === 'inactive') {
       this.realtime?.disconnectUser(id);
     }
 
     const { password: _, ...rest } = updated;
+    // Trả về bản ghi tài khoản sau khi cập nhật (đã loại bỏ trường password)
     return rest;
   }
 
+  // Bật/tắt nhanh trạng thái hoạt động (active/inactive) của một tài khoản
   async updateUserStatus(
     id: string,
     status: 'active' | 'inactive',
@@ -439,9 +474,11 @@ import {
         'Trạng thái tài khoản chỉ được là active hoặc inactive',
       );
     }
+    // Chuyển tiếp sang updateUser để áp dụng đầy đủ kiểm tra quyền và ngắt socket nếu khóa
     return this.updateUser(id, { status }, currentUser);
   }
 
+  // Xóa mềm một tài khoản (chuyển sang inactive, ghi deletedAt và ngắt kết nối realtime)
   async deleteUser(id: string, currentUser?: UserInfo) {
     const foundByRole = await Promise.all(
       ACCOUNT_ROLES_LIST.map(async (role) => {
@@ -460,6 +497,7 @@ import {
     }
 
     const { role, delegate } = matched;
+    // Không cho phép tự khóa mình hoặc khóa admin hoạt động cuối cùng
     await assertCanChangeAccountStatus(
       this.directory,
       id,
@@ -477,6 +515,7 @@ import {
     });
     this.realtime?.disconnectUser(id);
     const { password: _, ...rest } = updated;
+    // Trả về bản ghi tài khoản vừa bị vô hiệu hóa/xóa mềm (đã bỏ trường password)
     return rest;
   }
 }

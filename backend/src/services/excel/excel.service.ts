@@ -19,18 +19,24 @@ import {
   buildStockTemplateWorkbook,
   type VariantExportRow,
 } from './excel-export.helper';
-import { parseStockImportExcel } from './excel-import.helper';export class ExcelService {
+import { parseStockImportExcel } from './excel-import.helper';
+
+// Service xử lý xuất báo cáo/dữ liệu ra file Excel (.xlsx) và nhập tồn kho hàng loạt từ file Excel
+export class ExcelService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reportsService: ReportsService,
     private readonly promotionsService: PromotionsService,
   ) {}
 
+  // Xuất báo cáo tổng quan phân tích doanh thu ra file Excel
   async exportAnalytics(query: AnalyticsReportQueryDto): Promise<Buffer> {
     const data = await this.reportsService.analyticsOverview(query);
+    // Trả về Buffer chứa nội dung file Excel báo cáo phân tích
     return buildAnalyticsWorkbook(data);
   }
 
+  // Xuất danh sách đơn hàng ra file Excel theo bộ lọc trạng thái, ngày và phương thức thanh toán
   async exportOrders(
     user: UserInfo,
     filters: {
@@ -40,6 +46,7 @@ import { parseStockImportExcel } from './excel-import.helper';export class Exce
       paymentMethod?: string;
     },
   ): Promise<Buffer> {
+    // Kiểm tra và chuẩn hóa các tham số lọc hợp lệ trước khi dựng truy vấn Prisma
     const validStatus =
       filters.status &&
       filters.status !== 'all' &&
@@ -96,6 +103,7 @@ import { parseStockImportExcel } from './excel-import.helper';export class Exce
       take: 2000,
     });
 
+    // Dựng file Excel đơn hàng (ẩn thông tin khách nếu là vendor) và trả về Buffer kết quả
     return buildOrdersWorkbook(
       orders.map((o) => ({
         orderCode: o.orderCode,
@@ -124,6 +132,7 @@ import { parseStockImportExcel } from './excel-import.helper';export class Exce
     );
   }
 
+  // Hàm nội bộ tải danh sách phẳng tất cả biến thể sản phẩm (màu/size/giá/tồn kho) theo phạm vi người dùng
   private async loadVariantRows(user: UserInfo): Promise<VariantExportRow[]> {
     const products = await this.prisma.extended.product.findMany({
       where: {
@@ -162,33 +171,43 @@ import { parseStockImportExcel } from './excel-import.helper';export class Exce
         }
       }
     }
+    // Trả về mảng các dòng biến thể dùng để xuất Excel sản phẩm hoặc mẫu nhập kho
     return rows;
   }
 
+  // Xuất danh sách toàn bộ biến thể sản phẩm ra file Excel
   async exportProducts(user: UserInfo): Promise<Buffer> {
     const rows = await this.loadVariantRows(user);
+    // Trả về Buffer file Excel danh sách sản phẩm
     return buildProductsWorkbook(rows);
   }
 
+  // Xuất file Excel mẫu nhập kho đã điền sẵn mã biến thể và tồn kho hiện tại
   async exportStockTemplate(user: UserInfo): Promise<Buffer> {
     const rows = await this.loadVariantRows(user);
+    // Trả về Buffer file Excel biểu mẫu nhập kho
     return buildStockTemplateWorkbook(rows);
   }
 
+  // Xuất danh sách chương trình khuyến mãi ra file Excel
   async exportPromotions(query: GetPromotionsQueryDto): Promise<Buffer> {
     const data = await this.promotionsService.listCampaigns(query);
+    // Trả về Buffer file Excel danh sách khuyến mãi
     return buildPromotionsWorkbook(data.list);
   }
 
+  // Đọc file Excel nhập kho, kiểm tra quyền sở hữu biến thể, cộng dồn tồn kho và ghi lịch sử kho
   async importStockFromExcel(buffer: Buffer, user: UserInfo) {
     if (!buffer || buffer.length === 0) {
       throw new BadRequestException('File Excel không hợp lệ hoặc bị trống');
     }
 
+    // Phân tích nội dung file Excel để tách các dòng hợp lệ, dòng bỏ qua và danh sách lỗi định dạng
     const { validRows, skippedZeroCount, errors } =
       await parseStockImportExcel(buffer);
 
     if (validRows.length === 0) {
+      // Trả về kết quả không có dòng nào được nhập kèm danh sách lỗi (nếu có)
       return {
         importedCount: 0,
         skippedCount: skippedZeroCount,
@@ -224,6 +243,7 @@ import { parseStockImportExcel } from './excel-import.helper';export class Exce
       runningStock.set(v.id, v.stock);
     }
 
+    // Kiểm tra từng dòng biến thể có tồn tại và thuộc quyền quản lý của vendor hay không
     for (const row of validRows) {
       const found = variantMap.get(row.variantId);
       if (!found || found.productColor.product.deletedAt) {
@@ -256,6 +276,7 @@ import { parseStockImportExcel } from './excel-import.helper';export class Exce
       });
     }
 
+    // Thực hiện cộng tồn kho và ghi bản ghi StockMovement đồng bộ trong một transaction
     if (actionableRows.length > 0) {
       await this.prisma.extendedTransaction(async (tx) => {
         const movements: Prisma.StockMovementCreateManyInput[] = [];
@@ -285,6 +306,7 @@ import { parseStockImportExcel } from './excel-import.helper';export class Exce
       });
     }
 
+    // Trả về báo cáo kết quả nhập kho (số dòng thành công, tổng số lượng đã cộng, số dòng bỏ qua và lỗi)
     return {
       importedCount: actionableRows.length,
       totalQuantityAdded: actionableRows.reduce(

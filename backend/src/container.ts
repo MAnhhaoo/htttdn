@@ -59,11 +59,14 @@ export interface ContainerOverrides {
   categoryService?: CategoryService;
 }
 
+// Hàm khởi tạo và đấu nối toàn bộ phụ thuộc (Models -> Services -> Controllers -> Guards -> Realtime)
 export function createContainer(overrides: ContainerOverrides = {}) {
+  // Khởi tạo các tiện ích dùng chung (hash/slug, phân trang, tìm kiếm)
   const stringUtil = new StringUtilService();
   const paginationUtil = new PaginationUtilService();
   const queryUtil = new QueryUtilService();
 
+  // Khởi tạo kết nối Prisma (tầng DB), danh sách Models và kênh Realtime Socket.IO
   const prisma = overrides.prisma ?? new PrismaService(stringUtil);
   const models = createModels(prisma);
   const realtime = overrides.realtime ?? new RealtimeService();
@@ -215,6 +218,7 @@ export function createContainer(overrides: ContainerOverrides = {}) {
     models.accountDirectory,
   );
 
+  // Trả về toàn bộ các thành phần đã đấu nối sẵn cho Express app và Socket.IO server
   return {
     prisma,
     models,

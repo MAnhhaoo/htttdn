@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Minus, Plus, ShoppingCart, Package, Loader2, Zap } from 'lucide-react';
+import { X, ShoppingCart, Package, Loader2, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { useCart } from '../../../hooks/useCart';
 import { useVoucherOffers } from '../../../hooks/useVoucherOffers';
+import QuantityInput from '../../common/QuantityInput/QuantityInput';
 import { useToast } from '../../common/Toast/Toast';
 import { formatPrice } from '../../../utils/formatPrice';
 import { computeProductVoucherDeal, buildCheckoutVoucherState } from '../../../utils/voucherPrice';
@@ -60,14 +61,6 @@ export default function QuickAddModal({ product, onClose, initialMode = 'add_to_
     setQuantity(1);
   };
 
-  const handleQuantityChange = (delta) => {
-    if (!selectedVariant) return;
-    const newQty = quantity + delta;
-    if (newQty >= 1 && newQty <= selectedVariant.stock) {
-      setQuantity(newQty);
-    }
-  };
-
   const handleAddToCart = async () => {
     if (!isAuthenticated) {
       toast.info('Vui lòng đăng nhập để thêm vào giỏ hàng');
@@ -78,9 +71,11 @@ export default function QuickAddModal({ product, onClose, initialMode = 'add_to_
 
     if (!selectedVariant || selectedVariant.stock <= 0) return;
 
+    const safeQty = Math.min(Math.max(1, Number(quantity) || 1), selectedVariant.stock);
+
     setIsLoading(true);
     try {
-      await addToCart({ productVariantId: selectedVariant.id, quantity });
+      await addToCart({ productVariantId: selectedVariant.id, quantity: safeQty });
       toast.success('Đã thêm vào giỏ hàng');
       onClose();
     } catch (error) {
@@ -113,9 +108,11 @@ export default function QuickAddModal({ product, onClose, initialMode = 'add_to_
 
     if (!selectedVariant || selectedVariant.stock <= 0) return;
 
+    const safeQty = Math.min(Math.max(1, Number(quantity) || 1), selectedVariant.stock);
+
     setIsBuyingNow(true);
     try {
-      const res = await addToCart({ productVariantId: selectedVariant.id, quantity });
+      const res = await addToCart({ productVariantId: selectedVariant.id, quantity: safeQty });
       const cartItems = res?.items || (res?.data && res.data.items) || [];
       const targetItem = cartItems.find((i) => i.productVariantId === selectedVariant.id) || cartItems[cartItems.length - 1];
       onClose();
@@ -311,25 +308,19 @@ export default function QuickAddModal({ product, onClose, initialMode = 'add_to_
             <label className="text-xs font-bold uppercase tracking-wider text-light-text dark:text-dark-text mb-2.5 block font-sans">
               Số lượng
             </label>
-            <div className="inline-flex items-center border border-light-border dark:border-dark-border rounded-xl h-11 bg-white dark:bg-dark-surface">
-              <button
-                onClick={() => handleQuantityChange(-1)}
-                disabled={isOutOfStock || quantity <= 1}
-                className="w-11 h-full flex items-center justify-center text-light-muted hover:text-primary disabled:opacity-40 transition-colors rounded-l-xl"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <div className="w-12 text-center font-bold text-sm text-light-text dark:text-dark-text select-none">
-                {quantity}
-              </div>
-              <button
-                onClick={() => handleQuantityChange(1)}
-                disabled={isOutOfStock || quantity >= (selectedVariant?.stock || 0)}
-                className="w-11 h-full flex items-center justify-center text-light-muted hover:text-primary disabled:opacity-40 transition-colors rounded-r-xl"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
+            <QuantityInput
+              size="lg"
+              value={quantity}
+              min={1}
+              max={selectedVariant?.stock || 1}
+              disabled={isOutOfStock}
+              commitOnType
+              ariaLabel="Số lượng"
+              onChange={(nextQty) => setQuantity(nextQty)}
+              onExceedMax={(maxStock) =>
+                toast.warning(`Chỉ còn ${maxStock} sản phẩm có sẵn trong kho`)
+              }
+            />
           </div>
 
           {/* Action buttons */}

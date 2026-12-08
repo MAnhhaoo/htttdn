@@ -1,5 +1,9 @@
 import { AppLogger as Logger } from '../../config/logger.config';
-import { BadRequestException, ConflictException, NotFoundException } from '../../errors/http.error';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '../../errors/http.error';
 import { Prisma, ProductStatus, PromotionStatus } from '@prisma/client';
 import type { UserInfo } from '../../types/auth.types';
 import { PrismaService } from '../../config/database.config';
@@ -46,6 +50,7 @@ import {
   toCatalogProduct,
 } from './products-sync.helper';
 
+// Điều kiện lọc phạm vi sản phẩm công khai: sản phẩm của sàn hoặc của vendor đang hoạt động và đã được duyệt
 const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
   OR: [
     { vendorId: null },
@@ -57,7 +62,10 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       },
     },
   ],
-};export class ProductService extends PrismaBaseService<'product'> {
+};
+
+// Service xử lý toàn bộ nghiệp vụ sản phẩm (CRUD, tìm kiếm catalog, bán chạy, tồn kho và yêu thích)
+export class ProductService extends PrismaBaseService<'product'> {
   private readonly logger = new Logger(ProductService.name);
 
   constructor(
@@ -70,7 +78,9 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     super(prismaService, 'product');
   }
 
+  // Tạo sản phẩm mới kèm danh sách màu sắc, ảnh và các phân loại kích thước/giá/tồn kho
   async createProduct(createProductDto: CreateProductDto, vendorId?: string) {
+    // Tạo slug duy nhất từ tên sản phẩm và kiểm tra trùng lặp
     const slug = this.stringUtilService.toSlug(createProductDto.name);
 
     const existingProduct = await this.extended.findUnique({ where: { slug } });
@@ -93,6 +103,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     const hasColors =
       createProductDto.colors && createProductDto.colors.length > 0;
 
+    // Lưu sản phẩm cùng cây quan hệ màu sắc -> biến thể vào DB
     const created = await this.extended.create({
       data: {
         name: createProductDto.name,
@@ -122,13 +133,17 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       },
       include: PRODUCT_RELATIONS,
     });
+    // Phát sự kiện realtime cập nhật sản phẩm
     this.realtime.emitProductUpdated(created.id, created.vendorId);
+    // Trả về bản ghi sản phẩm vừa tạo kèm đầy đủ màu sắc, biến thể và danh mục
     return created;
   }
 
+  // Lấy danh sách sản phẩm công khai đang bán có phân trang, hỗ trợ lọc danh mục/vendor/giá/khuyến mãi
   async getProducts(query: GetProductsPaginationDto) {
     const { category, vendorId, ...rest } = query;
 
+    // Trả về danh sách sản phẩm phân trang đã định dạng cho storefront
     return this.findProducts(rest, {
       status: ProductStatus.active,
       ...ACTIVE_PUBLIC_VENDOR_SCOPE,
@@ -137,7 +152,9 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     });
   }
 
+  // Lấy danh sách sản phẩm bán chạy nhất dựa trên tổng số lượng bán ra từ các đơn không bị hủy
   async getBestSellingProducts(limit = 4) {
+    // Giới hạn số lượng trả về trong khoảng 1..50 để tránh truy vấn quá lớn
     const safeLimit = Math.max(1, Math.min(Number(limit) || 4, 50));
     const topProducts = await this.prismaService.extended.$queryRaw<
       Array<{ productId: string; soldQty: number }>
@@ -179,6 +196,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
         })
       : [];
 
+    // Giữ nguyên thứ tự bán chạy giảm dần theo kết quả SQL ở trên
     const productMap = new Map(products.map((p) => [p.id, p]));
     const result: CatalogProduct[] = [];
     for (const id of sortedProductIds) {
@@ -189,6 +207,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       }
     }
 
+    // Nếu số sản phẩm đã có đơn chưa đủ limit thì bù thêm bằng các sản phẩm mới nhất
     if (result.length < safeLimit) {
       const remainingCount = safeLimit - result.length;
       const existingIds = result.map((r) => r.id);
@@ -209,14 +228,17 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       }
     }
 
+    // Trả về mảng sản phẩm bán chạy đã gắn thêm số lượng đã bán (soldQuantity)
     return result;
   }
 
+  // Lấy danh sách sản phẩm công khai thuộc một danh mục cụ thể theo slug
   async getProductsByCategory(
     categorySlug: string,
     query: GetProductsPaginationDto,
   ) {
     const { vendorId, ...rest } = query;
+    // Trả về danh sách sản phẩm phân trang thuộc danh mục tương ứng
     return this.findProducts(rest, {
       status: ProductStatus.active,
       ...ACTIVE_PUBLIC_VENDOR_SCOPE,
@@ -225,10 +247,12 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     });
   }
 
+  // Lấy danh sách sản phẩm thuộc quyền quản lý của một vendor (hỗ trợ lọc trạng thái và danh mục)
   async getVendorProducts(
     { status, category, ...query }: GetVendorProductsPaginationDto,
     vendorId: string,
   ) {
+    // Trả về danh sách sản phẩm phân trang của riêng vendor đó
     return this.findProducts(query, {
       vendorId,
       ...(status && status !== 'all' ? { status } : {}),
@@ -236,7 +260,9 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     });
   }
 
+  // Điều chỉnh tồn kho (nhập/xuất/cài đặt lại) cho một biến thể sản phẩm và ghi lịch sử kho
   adjustVariantStock(variantId: string, dto: AdjustStockDto, user: UserInfo) {
+    // Trả về kết quả cập nhật tồn kho mới của biến thể cùng bản ghi lịch sử kho
     return adjustVariantStock(
       this.prismaService,
       this.realtime,
@@ -246,10 +272,13 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     );
   }
 
+  // Lấy lịch sử biến động tồn kho (nhập/xuất/bán/hoàn) của một sản phẩm
   getProductStockHistory(productId: string, user: UserInfo) {
+    // Trả về danh sách log thay đổi tồn kho của sản phẩm
     return getProductStockHistory(this.prismaService, productId, user);
   }
 
+  // Lấy thông tin chi tiết một sản phẩm công khai theo id kèm số lượng đã bán
   async getProductById(id: string) {
     const [product, soldMap] = await Promise.all([
       this.extended.findFirst({
@@ -264,37 +293,49 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       this.getSoldQuantityMap([id]),
     ]);
 
+    // Ẩn sản phẩm nếu không tồn tại hoặc vendor chủ sở hữu đang bị khóa/chưa duyệt
     if (!product || isVendorBlockedOnProduct(product.vendor)) {
       throw new NotFoundException('Sản phẩm không tồn tại');
     }
 
+    // Trả về dữ liệu chi tiết sản phẩm đã chuẩn hóa kèm tổng số lượng đã bán
     return toCatalogProduct(product, soldMap.get(product.id) ?? 0);
   }
 
+  // Thêm một sản phẩm vào danh sách yêu thích của khách hàng
   addFavorite(productId: string, clientId: string) {
+    // Trả về kết quả lưu yêu thích của khách hàng
     return addProductFavorite(this.prismaService, productId, clientId);
   }
 
+  // Xóa một sản phẩm khỏi danh sách yêu thích của khách hàng
   removeFavorite(productId: string, clientId: string) {
+    // Trả về kết quả hủy yêu thích sản phẩm
     return removeProductFavorite(this.prismaService, productId, clientId);
   }
 
+  // Kiểm tra trạng thái khách hàng đã thích sản phẩm hay chưa và tổng lượt thích
   favoriteStatus(productId: string, clientId: string) {
+    // Trả về object chứa trạng thái đã thích (isFavorited) và tổng lượt yêu thích
     return getProductFavoriteStatus(this.prismaService, productId, clientId);
   }
 
+  // Lấy toàn bộ danh sách sản phẩm yêu thích của khách hàng kèm số lượng đã bán
   listFavorites(clientId: string) {
+    // Trả về mảng các sản phẩm yêu thích đã định dạng cho trang storefront
     return listClientFavorites(this.prismaService, clientId, (ids) =>
       this.getSoldQuantityMap(ids),
     );
   }
 
+  // Cập nhật thông tin sản phẩm và đồng bộ danh sách màu sắc/biến thể trong một transaction
   async updateProduct(
     id: string,
     data: UpdateProductDto,
     vendorId?: string,
     isAdmin = false,
   ) {
+    // Kiểm tra sản phẩm tồn tại và đúng quyền quản lý (admin hoặc vendor sở hữu)
     await this.assertCanManage(id, vendorId, isAdmin);
 
     const categoryConnect =
@@ -314,6 +355,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
         },
       });
 
+      // Nếu payload có danh sách màu mới thì đồng bộ thêm/sửa/xóa các màu và biến thể
       if (data.colors && Array.isArray(data.colors)) {
         await syncProductColors(tx, id, data.colors);
       }
@@ -322,9 +364,11 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     });
 
     this.realtime.emitProductUpdated(updated.id, updated.vendorId);
+    // Trả về bản ghi sản phẩm sau khi đã cập nhật
     return updated;
   }
 
+  // Xóa mềm sản phẩm (đổi sang inactive, gắn deletedAt và đổi slug để tránh đụng slug khi tạo lại)
   async deleteProduct(id: string, vendorId?: string, isAdmin = false) {
     const target = await this.assertCanManage(id, vendorId, isAdmin);
     const archivedSlug = target?.slug
@@ -340,9 +384,11 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       },
     });
     this.realtime.emitProductUpdated(deleted.id, deleted.vendorId);
+    // Trả về bản ghi sản phẩm vừa bị đánh dấu xóa mềm
     return deleted;
   }
 
+  // Hàm nội bộ dựng bộ lọc tổng hợp (từ khóa, giá, tồn kho, khuyến mãi, sắp xếp) và phân trang sản phẩm
   private async findProducts(
     {
       page = 1,
@@ -369,6 +415,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       inStockOnly,
     );
     const now = new Date();
+    // Nếu bật lọc đang giảm giá thì chỉ lấy sản phẩm thuộc chiến dịch khuyến mãi đang chạy
     const saleCondition: Prisma.ProductWhereInput = onSaleOnly
       ? {
           promotionDiscounts: {
@@ -409,6 +456,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       }),
     ]);
 
+    // Tính gộp số lượng đã bán cho các sản phẩm trong trang hiện tại và sắp xếp theo sortBy
     const soldMap = await this.getSoldQuantityMap(list.map((p) => p.id));
     const mapped = sortCatalogProducts(
       list.map((product) =>
@@ -417,12 +465,14 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       sortBy,
     );
 
+    // Trả về đối tượng phân trang gồm danh sách sản phẩm chuẩn hóa và metadata trang
     return formatPaginatedList(mapped, totalItems, {
       page: normalized.page,
       itemPerPage: normalized.itemPerPage,
     });
   }
 
+  // Tính tổng số lượng đã bán cho một danh sách productId bằng một truy vấn SQL gộp duy nhất
   private async getSoldQuantityMap(
     productIds: string[],
   ): Promise<Map<string, number>> {
@@ -433,6 +483,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       !validIds.length ||
       typeof this.prismaService?.extended?.$queryRaw !== 'function'
     ) {
+      // Trả về Map rỗng nếu không có ID hợp lệ hoặc đang chạy với mock DB
       return new Map();
     }
 
@@ -450,6 +501,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
         GROUP BY color."productId"
       `);
 
+      // Trả về Map ánh xạ từ productId sang tổng số lượng sản phẩm đã bán
       return new Map(
         rows.map((row) => [row.productId, Number(row.soldQuantity) || 0]),
       );
@@ -457,10 +509,12 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
       this.logger.warn(
         `Không thể tính soldQuantity qua truy vấn gộp: ${(error as Error).message}`,
       );
+      // Trả về Map rỗng nếu truy vấn thống kê gặp lỗi để không làm hỏng trang sản phẩm
       return new Map();
     }
   }
 
+  // Kiểm tra người dùng hiện tại (admin hoặc vendor sở hữu) có quyền chỉnh sửa/xóa sản phẩm hay không
   private async assertCanManage(
     id: string,
     vendorId: string | undefined,
@@ -477,6 +531,7 @@ const ACTIVE_PUBLIC_VENDOR_SCOPE: Prisma.ProductWhereInput = {
     if (!product) {
       throw new NotFoundException('Sản phẩm không tồn tại');
     }
+    // Trả về thông tin tối thiểu (id, slug) của sản phẩm đã xác thực quyền quản lý
     return product;
   }
 }

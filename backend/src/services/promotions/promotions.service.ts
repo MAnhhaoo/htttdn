@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException, NotFoundException } from '../../errors/http.error';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '../../errors/http.error';
 import { Prisma, PromotionStatus } from '@prisma/client';
 import { PrismaService } from '../../config/database.config';
 import { RealtimeService } from '../../realtime/realtime.service';
@@ -16,23 +20,29 @@ import { type ActiveCampaignRecord } from './promotions-pricing.helper';
 export type PromotionDbClient = Pick<
   Prisma.TransactionClient,
   'promotionCampaign'
->;export class PromotionsService {
+>;
+
+// Service quản lý các chương trình khuyến mãi (giảm giá trực tiếp sản phẩm và bậc giảm theo giá trị hóa đơn)
+export class PromotionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime?: RealtimeService,
   ) {}
 
+  // Phát sự kiện realtime khi chiến dịch khuyến mãi thay đổi tới storefront và admin
   private emitUpdated(campaignId: string) {
     const payload = { campaignId };
     this.realtime?.emitToCatalog('promotion:updated', payload);
     this.realtime?.emitToAdmins('promotion:updated', payload);
   }
 
+  // Nạp tất cả chiến dịch khuyến mãi đang chạy tại thời điểm hiện tại kèm sản phẩm giảm giá và bậc hóa đơn
   async loadActiveCampaigns(
     db: PromotionDbClient = this.prisma
       .extended as unknown as PromotionDbClient,
     now = new Date(),
   ): Promise<ActiveCampaignRecord[]> {
+    // Trả về mảng các chiến dịch đang hoạt động dùng cho hiển thị catalog và tính giá checkout
     return db.promotionCampaign.findMany({
       where: {
         deletedAt: null,
@@ -79,6 +89,7 @@ export type PromotionDbClient = Pick<
     });
   }
 
+  // Tổng hợp khuyến mãi công khai cho storefront (ưu tiên mức giảm tốt nhất cho mỗi sản phẩm)
   async getActiveCatalogPromotions(productIds?: string[]) {
     const campaigns = await this.loadActiveCampaigns();
     const productFilter = productIds?.length ? new Set(productIds) : null;
@@ -114,6 +125,7 @@ export type PromotionDbClient = Pick<
       maxDiscountAmount: number | null;
     }> = [];
 
+    // Duyệt qua từng chiến dịch để gom khuyến mãi cao nhất cho từng sản phẩm và các bậc giảm hóa đơn
     for (const c of campaigns) {
       for (const pd of c.productDiscounts) {
         if (productFilter && !productFilter.has(pd.productId)) continue;
@@ -158,8 +170,10 @@ export type PromotionDbClient = Pick<
       }
     }
 
+    // Sắp xếp các bậc giảm hóa đơn theo ngưỡng đơn tối thiểu tăng dần
     invoiceTiers.sort((a, b) => a.minOrderAmount - b.minOrderAmount);
 
+    // Trả về danh sách chiến dịch tóm tắt, map khuyến mãi theo productId và mảng bậc giảm hóa đơn
     return {
       campaigns: campaigns.map((c) => ({
         id: c.id,
@@ -177,6 +191,7 @@ export type PromotionDbClient = Pick<
     };
   }
 
+  // Liệt kê danh sách chương trình khuyến mãi cho trang quản trị kèm bộ lọc năm, trạng thái, loại ưu đãi và từ khóa
   async listCampaigns(query: GetPromotionsQueryDto) {
     const where: Prisma.PromotionCampaignWhereInput = {
       deletedAt: null,
@@ -223,12 +238,14 @@ export type PromotionDbClient = Pick<
       }),
     ]);
 
+    // Trả về danh sách chiến dịch đã định dạng và danh sách các năm có chiến dịch để render bộ lọc
     return {
       list: campaigns.map((c) => formatCampaignDetail(c)),
       availableYears: yearGroups.map((y) => y.year),
     };
   }
 
+  // Lấy chi tiết một chiến dịch khuyến mãi theo id
   async getCampaignById(id: string) {
     const campaign = await this.prisma.extended.promotionCampaign.findFirst({
       where: { id, deletedAt: null },
@@ -237,10 +254,13 @@ export type PromotionDbClient = Pick<
     if (!campaign) {
       throw new NotFoundException('Chương trình khuyến mãi không tồn tại');
     }
+    // Trả về dữ liệu chi tiết chiến dịch khuyến mãi đã chuẩn hóa
     return formatCampaignDetail(campaign);
   }
 
+  // Tạo mới một chiến dịch khuyến mãi kèm danh sách sản phẩm giảm giá và các bậc giảm hóa đơn
   async createCampaign(dto: CreatePromotionCampaignDto, adminId: string) {
+    // Kiểm tra mã chương trình không bị trùng lặp
     const duplicate = await this.prisma.extended.promotionCampaign.findUnique({
       where: { code: dto.code },
       select: { id: true },
@@ -293,9 +313,11 @@ export type PromotionDbClient = Pick<
     });
 
     this.emitUpdated(created.id);
+    // Trả về chiến dịch khuyến mãi vừa tạo đã chuẩn hóa
     return formatCampaignDetail(created);
   }
 
+  // Cập nhật thông tin chiến dịch và đồng bộ lại sản phẩm giảm giá + bậc hóa đơn trong transaction
   async updateCampaign(id: string, dto: UpdatePromotionCampaignDto) {
     const existing = await this.prisma.extended.promotionCampaign.findFirst({
       where: { id, deletedAt: null },
@@ -329,6 +351,7 @@ export type PromotionDbClient = Pick<
     }
 
     const updated = await this.prisma.extendedTransaction(async (tx) => {
+      // Nếu có gửi danh sách sản phẩm giảm giá mới: xóa mềm sản phẩm bị gỡ và upsert các sản phẩm giữ lại
       if (dto.productDiscounts !== undefined) {
         const now = new Date();
         const targetProductIds = dto.productDiscounts.map((pd) => pd.productId);
@@ -369,6 +392,7 @@ export type PromotionDbClient = Pick<
         }
       }
 
+      // Nếu có gửi bậc giảm hóa đơn mới: xóa mềm các bậc cũ và thêm lại bộ bậc mới
       if (dto.invoiceTiers !== undefined) {
         await tx.promotionInvoiceTier.updateMany({
           where: { campaignId: id, deletedAt: null },
@@ -414,9 +438,11 @@ export type PromotionDbClient = Pick<
     });
 
     this.emitUpdated(updated.id);
+    // Trả về chiến dịch khuyến mãi sau khi đã cập nhật
     return formatCampaignDetail(updated);
   }
 
+  // Bật hoặc tắt nhanh trạng thái hoạt động của một chiến dịch khuyến mãi
   async toggleActive(id: string, isActive: boolean) {
     const existing = await this.prisma.extended.promotionCampaign.findFirst({
       where: { id, deletedAt: null },
@@ -435,9 +461,11 @@ export type PromotionDbClient = Pick<
       include: CAMPAIGN_DETAIL_INCLUDE,
     });
     this.emitUpdated(updated.id);
+    // Trả về chi tiết chiến dịch khuyến mãi với trạng thái bật/tắt mới
     return formatCampaignDetail(updated);
   }
 
+  // Xóa mềm một chiến dịch khuyến mãi và đổi mã lưu trữ để giải phóng mã code gốc
   async removeCampaign(id: string) {
     const existing = await this.prisma.extended.promotionCampaign.findFirst({
       where: { id, deletedAt: null },
@@ -459,9 +487,11 @@ export type PromotionDbClient = Pick<
       },
     });
     this.emitUpdated(id);
+    // Trả về bản ghi chiến dịch đã được đánh dấu xóa mềm
     return deleted;
   }
 
+  // Kiểm tra tất cả sản phẩm được gắn vào chiến dịch đều tồn tại và chưa bị xóa
   private async assertProductsExist(productIds: string[]) {
     if (!productIds.length) return;
     const unique = [...new Set(productIds)];
