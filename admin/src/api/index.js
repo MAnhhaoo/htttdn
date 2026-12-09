@@ -76,6 +76,9 @@ export const vouchersApi = {
 
 export const productsApi = {
   getProducts: (params = {}) => axiosClient.get('/products', { params }),
+  getAdminProducts: (params = {}) => axiosClient.get('/products/admin/all', { params }),
+  getAdminProductById: (id) => axiosClient.get(`/products/admin/${id}`),
+  updateProductStatus: (id, status) => axiosClient.patch(`/products/${id}`, { status }),
   adjustStock: (variantId, data) => axiosClient.post(`/products/variants/${variantId}/stock`, data),
   getStockHistory: (productId) => axiosClient.get(`/products/${productId}/stock-history`),
 };

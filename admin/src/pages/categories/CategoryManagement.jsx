@@ -17,6 +17,7 @@ import { formatDate, formatCurrency } from '../../utils/formatHelpers';
 import { Button, Badge, PaginationFooter, useToast, useConfirm } from '../../components/ui';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
 import CategoryFormModal from './CategoryFormModal';
+import CategoryProductDetailModal from './CategoryProductDetailModal';
 
 export default function CategoryManagement() {
   const { toast } = useToast();
@@ -43,6 +44,8 @@ export default function CategoryManagement() {
   const [productsByCategory, setProductsByCategory] = useState({});
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [categoryToEdit, setCategoryToEdit] = useState(null);
+  const [viewingProduct, setViewingProduct] = useState(null);
+  const [togglingProductId, setTogglingProductId] = useState(null);
 
   const selectedCategory =
     categories.find((c) => c.id === selectedCategoryId) || categories[0] || null;
@@ -54,7 +57,7 @@ export default function CategoryManagement() {
     if (!activeCategoryId || productsByCategory[activeCategoryId] !== undefined) return;
     let active = true;
     productsApi
-      .getProducts({ category: activeCategoryId, page: 1, itemPerPage: 50 })
+      .getAdminProducts({ category: activeCategoryId, page: 1, itemPerPage: 100 })
       .then((res) => {
         if (!active) return;
         const raw = res?.data ?? res;
@@ -96,6 +99,46 @@ export default function CategoryManagement() {
         err.response?.data?.message ||
           `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} loại sản phẩm thất bại`,
       );
+    }
+  };
+
+  const handleToggleProductStatus = async (prod, e) => {
+    e?.stopPropagation();
+    if (!prod || togglingProductId === prod.id) return;
+    const isCurrentlyActive = prod.status === 'active';
+    const nextStatus = isCurrentlyActive ? 'inactive' : 'active';
+    const actionLabel = isCurrentlyActive ? 'khóa bán' : 'mở bán lại';
+    const ok = await confirm(
+      `Bạn có chắc chắn muốn ${actionLabel} sản phẩm "${prod.name}"?`,
+    );
+    if (!ok) return;
+
+    try {
+      setTogglingProductId(prod.id);
+      await productsApi.updateProductStatus(prod.id, nextStatus);
+      toast.success(`Đã ${actionLabel} sản phẩm "${prod.name}" thành công`);
+
+      // Cập nhật trạng thái in-place để không bị reload/mất vị trí cuộn
+      setProductsByCategory((prev) => {
+        const next = { ...prev };
+        for (const catId of Object.keys(next)) {
+          if (Array.isArray(next[catId])) {
+            next[catId] = next[catId].map((item) =>
+              item.id === prod.id ? { ...item, status: nextStatus } : item,
+            );
+          }
+        }
+        return next;
+      });
+      setViewingProduct((prev) =>
+        prev?.id === prod.id ? { ...prev, status: nextStatus } : prev,
+      );
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message || `Không thể ${actionLabel} sản phẩm này`,
+      );
+    } finally {
+      setTogglingProductId(null);
     }
   };
 
@@ -288,10 +331,12 @@ export default function CategoryManagement() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                     <div className="text-slate-400 flex items-center gap-1 mb-0.5">
-                      <Package className="w-3.5 h-3.5" /> Sản phẩm đang bán
+                      <Package className="w-3.5 h-3.5" /> Sản phẩm thuộc loại
                     </div>
                     <div className="font-bold text-slate-800 dark:text-slate-100">
-                      {loadingProducts ? '...' : `${(categoryProducts || []).length} sản phẩm`}
+                      {loadingProducts
+                        ? '...'
+                        : `${(categoryProducts || []).length} SP (${(categoryProducts || []).filter((p) => p.status === 'active').length} đang bán)`}
                     </div>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
@@ -322,37 +367,74 @@ export default function CategoryManagement() {
                     </div>
                   ) : (
                     <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-                      {categoryProducts.map((prod) => (
-                        <div
-                          key={prod.id}
-                          className="px-3 py-2.5 flex items-center gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
-                        >
-                          <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-                            {prod.thumbnail ? (
-                              <img src={prod.thumbnail} alt="" className="w-full h-full object-cover" />
-                            ) : (
-                              <Package className="w-4 h-4 text-slate-400" />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                              {prod.name}
-                            </p>
-                            <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
-                              <span className="inline-flex items-center gap-1 truncate">
-                                <Store className="w-3 h-3 shrink-0" />
-                                {prod.vendor?.storeName || prod.vendor?.fullName || 'Hệ thống MIVA'}
-                              </span>
-                              <span>• Kho: {prod.totalStock ?? 0}</span>
+                      {categoryProducts.map((prod) => {
+                        const isProdActive = prod.status === 'active';
+                        const isProdToggling = togglingProductId === prod.id;
+                        return (
+                          <div
+                            key={prod.id}
+                            onClick={() => setViewingProduct(prod)}
+                            className="px-3 py-2.5 flex items-center gap-3 hover:bg-[#EEF5F1]/50 dark:hover:bg-[#1A3A2C]/25 cursor-pointer transition-colors"
+                            title="Bấm để xem chi tiết sản phẩm"
+                          >
+                            <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                              {prod.thumbnail ? (
+                                <img src={prod.thumbnail} alt="" className="w-full h-full object-cover" />
+                              ) : (
+                                <Package className="w-4 h-4 text-slate-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                  {prod.name}
+                                </p>
+                                {!isProdActive && (
+                                  <Badge
+                                    variant={prod.status === 'inactive' ? 'error' : 'warning'}
+                                    className="!text-[10px] !py-0 !px-1.5 shrink-0"
+                                  >
+                                    {prod.status === 'inactive' ? 'Đã khóa' : 'Nháp'}
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                                <span className="inline-flex items-center gap-1 truncate">
+                                  <Store className="w-3 h-3 shrink-0" />
+                                  {prod.vendor?.storeName || prod.vendor?.fullName || 'Hệ thống MIVA'}
+                                </span>
+                                <span>• Kho: {prod.totalStock ?? 0}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="text-right">
+                                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                                  {formatCurrency(prod.minPrice || 0)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isProdToggling}
+                                onClick={(e) => handleToggleProductStatus(prod, e)}
+                                title={isProdActive ? 'Khóa bán sản phẩm' : 'Mở bán lại sản phẩm'}
+                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer disabled:opacity-50 ${
+                                  isProdActive
+                                    ? 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                                    : 'border-emerald-200 dark:border-emerald-800 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100'
+                                }`}
+                              >
+                                {isProdToggling ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : isProdActive ? (
+                                  <Lock className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Unlock className="w-3.5 h-3.5" />
+                                )}
+                              </button>
                             </div>
                           </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                              {formatCurrency(prod.minPrice || 0)}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -367,6 +449,14 @@ export default function CategoryManagement() {
         onClose={() => setIsModalOpen(false)}
         onSave={handleSave}
         categoryToEdit={categoryToEdit}
+      />
+
+      <CategoryProductDetailModal
+        isOpen={Boolean(viewingProduct)}
+        onClose={() => setViewingProduct(null)}
+        product={viewingProduct}
+        toggling={Boolean(viewingProduct && togglingProductId === viewingProduct.id)}
+        onToggleStatus={(prod) => handleToggleProductStatus(prod)}
       />
     </div>
   );

@@ -21,6 +21,7 @@ export function createProductsRoutes(
 ): Router {
   const router = Router();
   const vendorOnly = [guards.requireAuth, guards.requireRoles('vendor')];
+  const adminOnly = [guards.requireAuth, guards.requireRoles('admin')];
   const clientOnly = [guards.requireAuth, guards.requireRoles('client')];
   const vendorOrAdmin = [
     guards.requireAuth,
@@ -38,6 +39,18 @@ export function createProductsRoutes(
     ...vendorOnly,
     validateBody(CreateProductSchema),
     controller.createProduct,
+  );
+  router.get(
+    '/admin/all',
+    ...adminOnly,
+    validateQuery(GetVendorProductsPaginationSchema),
+    controller.getAdminProducts,
+  );
+  router.get(
+    '/admin/:id',
+    ...adminOnly,
+    validateUuidParam('id'),
+    controller.getAdminProductById,
   );
   router.get(
     '/vendor/mine',
@@ -91,7 +104,7 @@ export function createProductsRoutes(
   router.get('/:id', validateUuidParam('id'), controller.getProductById);
   router.patch(
     '/:id',
-    ...vendorOnly,
+    ...vendorOrAdmin,
     validateUuidParam('id'),
     validateBody(UpdateProductSchema),
     controller.updateProduct,

@@ -139,6 +139,32 @@ export class ProductService extends PrismaBaseService<'product'> {
     return created;
   }
 
+  // Lấy danh sách sản phẩm cho Admin quản trị (bao gồm cả active, inactive, draft)
+  async getAdminProducts(query: GetVendorProductsPaginationDto) {
+    const { category, status, ...rest } = query;
+    return this.searchProducts(rest, {
+      ...(status && status !== 'all' ? { status } : {}),
+      ...(category ? { category: buildCategoryCondition(category) } : {}),
+    });
+  }
+
+  // Lấy chi tiết một sản phẩm cho Admin (kể cả khi sản phẩm đang bị khóa/nháp hoặc danh mục bị khóa)
+  async getAdminProductById(id: string) {
+    const [product, soldMap] = await Promise.all([
+      this.extended.findFirst({
+        where: { id, deletedAt: null },
+        include: PRODUCT_RELATIONS,
+      }),
+      this.getSoldQuantityMap([id]),
+    ]);
+
+    if (!product) {
+      throw new NotFoundException('Sản phẩm không tồn tại');
+    }
+
+    return toCatalogProduct(product, soldMap.get(product.id) ?? 0);
+  }
+
   // Lấy danh sách sản phẩm công khai đang bán có phân trang, hỗ trợ lọc danh mục/vendor/giá/khuyến mãi
   async getProducts(query: GetProductsPaginationDto) {
     const { category, vendorId, ...rest } = query;

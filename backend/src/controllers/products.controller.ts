@@ -55,6 +55,22 @@ export class ProductsController {
     res.status(201).json(result);
   };
 
+  // Lấy danh sách toàn bộ sản phẩm cho Admin quản trị (kể cả đang khóa/nháp)
+  getAdminProducts = async (req: AppRequest, res: Response) => {
+    const result = await this.productService.getAdminProducts(
+      req.validatedQuery as GetVendorProductsPaginationDto,
+    );
+    res.status(200).json(result);
+  };
+
+  // Lấy chi tiết sản phẩm cho Admin quản trị (kể cả đang khóa/nháp)
+  getAdminProductById = async (req: AppRequest, res: Response) => {
+    const result = await this.productService.getAdminProductById(
+      String(req.params.id),
+    );
+    res.status(200).json(result);
+  };
+
   // Lấy danh sách sản phẩm thuộc gian hàng của Vendor đang đăng nhập
   getVendorProducts = async (req: AppRequest, res: Response) => {
     const result = await this.productService.getVendorProducts(
@@ -163,13 +179,14 @@ export class ProductsController {
     res.status(200).json(result);
   };
 
-  // Vendor cập nhật thông tin, màu sắc hoặc biến thể của sản phẩm mình sở hữu
+  // Vendor hoặc Admin cập nhật thông tin, trạng thái khóa/mở bán, màu sắc hoặc biến thể sản phẩm
   updateProduct = async (req: AppRequest, res: Response) => {
+    const isAdmin = req.user!.role === 'admin';
     const result = await this.productService.updateProduct(
       String(req.params.id),
       req.body as UpdateProductDto,
-      req.user!.userID,
-      false,
+      isAdmin ? undefined : req.user!.userID,
+      isAdmin,
     );
     // Trả về mã 200 kèm sản phẩm sau khi cập nhật
     res.status(200).json(result);

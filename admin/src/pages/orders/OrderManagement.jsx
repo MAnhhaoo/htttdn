@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   FileSpreadsheet,
   ChevronDown,
+  CheckCheck,
 } from 'lucide-react';
 import { ordersApi, employeesApi, excelApi, downloadBlobResponse } from '../../api';
 import { printInvoicePdf } from '@shared/utils/printPdfUtil';
@@ -24,7 +25,7 @@ import {
   groupOrdersByCheckoutBatch,
 } from '../../utils/orderHelpers';
 import { usePaginatedCacheList } from '../../hooks/usePaginatedCacheList';
-import { Badge, Button, Select, useToast } from '../../components/ui';
+import { Badge, Button, Select, useToast, useConfirm } from '../../components/ui';
 import OrderDetailModal from './OrderDetailModal';
 
 function formatCompactDateTime(dateInput) {
@@ -49,6 +50,7 @@ function getPaymentMethodLabel(order) {
 
 export default function OrderManagement() {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [statusFilter, setStatusFilter] = useState('all');
   const [employeeFilter, setEmployeeFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('desc');
@@ -80,6 +82,8 @@ export default function OrderManagement() {
   }, [employeeList]);
 
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [selectedBatchIds, setSelectedBatchIds] = useState([]);
+  const [bulkApproving, setBulkApproving] = useState(false);
 
   const extraParams = useMemo(
     () => ({
@@ -162,6 +166,51 @@ export default function OrderManagement() {
   // Gộp các đơn hàng cùng 1 lượt checkout của cùng khách hàng thành 1 dòng hiển thị
   const groupedOrders = useMemo(() => groupOrdersByCheckoutBatch(orders), [orders]);
 
+  // Các hóa đơn trên trang hiện tại có ít nhất 1 đơn con đang "Chờ xác nhận" (pending)
+  const pendingBatchesOnPage = useMemo(
+    () =>
+      groupedOrders.filter((batch) =>
+        (batch.subOrders || [batch]).some((so) => so.status === 'pending'),
+      ),
+    [groupedOrders],
+  );
+
+  // Chỉ giữ lại các batchId đang tồn tại trên trang hiện tại và vẫn còn đơn chờ duyệt
+  const activeSelectedBatchIds = useMemo(() => {
+    const validSet = new Set(pendingBatchesOnPage.map((b) => b.id));
+    return selectedBatchIds.filter((id) => validSet.has(id));
+  }, [selectedBatchIds, pendingBatchesOnPage]);
+
+  const selectedPendingOrderIds = useMemo(() => {
+    const selectedSet = new Set(activeSelectedBatchIds);
+    const ids = [];
+    for (const batch of pendingBatchesOnPage) {
+      if (!selectedSet.has(batch.id)) continue;
+      for (const so of batch.subOrders || [batch]) {
+        if (so.status === 'pending') ids.push(so.id);
+      }
+    }
+    return ids;
+  }, [activeSelectedBatchIds, pendingBatchesOnPage]);
+
+  const allPendingSelected =
+    pendingBatchesOnPage.length > 0 &&
+    activeSelectedBatchIds.length === pendingBatchesOnPage.length;
+
+  const toggleSelectBatch = (batchId) => {
+    setSelectedBatchIds((prev) =>
+      prev.includes(batchId) ? prev.filter((id) => id !== batchId) : [...prev, batchId],
+    );
+  };
+
+  const toggleSelectAllPendingOnPage = () => {
+    if (allPendingSelected) {
+      setSelectedBatchIds([]);
+    } else {
+      setSelectedBatchIds(pendingBatchesOnPage.map((b) => b.id));
+    }
+  };
+
   // Mặc định hiển thị đơn đầu tiên ở Sub panel cho giao diện Main-Sub luôn đầy đặn, gọn gàng
   const activeOrder = useMemo(() => {
     if (selectedOrder) {
@@ -198,6 +247,64 @@ export default function OrderManagement() {
       toast.success('Đã cập nhật trạng thái đơn hàng');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Cập nhật trạng thái đơn hàng thất bại');
+    }
+  };
+
+  const handleBulkApprove = async (orderIds) => {
+    const uniqueIds = [...new Set((orderIds || []).filter(Boolean))];
+    if (uniqueIds.length === 0 || bulkApproving) return;
+
+    const ok = await confirm(
+      uniqueIds.length === 1
+        ? 'Bạn có chắc muốn duyệt đơn hàng đang chờ xác nhận này?'
+        : `Bạn có chắc muốn duyệt cùng lúc ${uniqueIds.length} đơn hàng đang chờ xác nhận?`,
+    );
+    if (!ok) return;
+
+    setBulkApproving(true);
+    const succeededIds = [];
+    const failedErrors = [];
+
+    try {
+      for (const id of uniqueIds) {
+        try {
+          await ordersApi.updateOrderStatus(id, 'confirmed', 'Admin duyệt đơn hàng');
+          succeededIds.push(id);
+        } catch (err) {
+          failedErrors.push(err?.response?.data?.message || err?.message || 'Lỗi duyệt đơn');
+        }
+      }
+
+      if (succeededIds.length > 0) {
+        const okSet = new Set(succeededIds);
+        await fetchOrders(true);
+        setSelectedOrder((prev) => {
+          const base = prev || activeOrder;
+          if (!base) return null;
+          const updatedSubs = (base.subOrders || [base]).map((so) =>
+            okSet.has(so.id) ? { ...so, status: 'confirmed' } : so,
+          );
+          const nextPrimaryStatus = okSet.has(base.id) ? 'confirmed' : base.status;
+          return {
+            ...base,
+            status: nextPrimaryStatus,
+            subOrders: updatedSubs,
+          };
+        });
+        setSelectedBatchIds([]);
+      }
+
+      if (failedErrors.length === 0) {
+        toast.success(`Đã duyệt thành công ${succeededIds.length} đơn hàng!`);
+      } else if (succeededIds.length > 0) {
+        toast.warning(
+          `Đã duyệt ${succeededIds.length}/${uniqueIds.length} đơn. ${failedErrors.length} đơn thất bại (${failedErrors[0]}).`,
+        );
+      } else {
+        toast.error(failedErrors[0] || 'Duyệt đơn hàng thất bại');
+      }
+    } finally {
+      setBulkApproving(false);
     }
   };
 
@@ -454,7 +561,43 @@ export default function OrderManagement() {
             )}
           </div>
 
-          {/* Wide 5-Column Orders Table */}
+          {/* Bulk Approve Bar when 1+ pending orders are selected */}
+          {activeSelectedBatchIds.length > 0 && (
+            <div className="px-3.5 py-2.5 border-b border-emerald-200 dark:border-emerald-900/60 bg-[#EEF5F1] dark:bg-[#1A3A2C]/40 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs text-[#1A3A2C] dark:text-[#DEC47E]">
+                <CheckCheck className="w-4 h-4 shrink-0" />
+                <span>
+                  Đã chọn <strong>{activeSelectedBatchIds.length}</strong> hóa đơn
+                  {selectedPendingOrderIds.length !== activeSelectedBatchIds.length
+                    ? ` (${selectedPendingOrderIds.length} đơn chờ duyệt)`
+                    : ' chờ duyệt'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  icon={bulkApproving ? Loader2 : CheckCheck}
+                  disabled={bulkApproving}
+                  className={`bg-[#1A3A2C] hover:bg-[#2A5C4A] text-white ${bulkApproving ? '[&_svg]:animate-spin' : ''}`}
+                  onClick={() => handleBulkApprove(selectedPendingOrderIds)}
+                >
+                  {bulkApproving
+                    ? 'Đang duyệt...'
+                    : `Duyệt ${selectedPendingOrderIds.length} đơn`}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={bulkApproving}
+                  onClick={() => setSelectedBatchIds([])}
+                >
+                  Bỏ chọn
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Wide 5-Column Orders Table + Multi-Select Checkbox */}
           <div className="overflow-x-auto">
             {loading ? (
               <div className="flex items-center justify-center py-20">
@@ -469,7 +612,22 @@ export default function OrderManagement() {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                    <th className="px-3.5 py-2.5 whitespace-nowrap">Mã đơn</th>
+                    <th className="pl-3.5 pr-1 py-2.5 w-8">
+                      <input
+                        type="checkbox"
+                        checked={allPendingSelected}
+                        disabled={pendingBatchesOnPage.length === 0 || bulkApproving}
+                        onChange={toggleSelectAllPendingOnPage}
+                        aria-label="Chọn tất cả đơn chờ duyệt trên trang này"
+                        title={
+                          pendingBatchesOnPage.length > 0
+                            ? `Chọn tất cả ${pendingBatchesOnPage.length} hóa đơn chờ duyệt trên trang này`
+                            : 'Không có đơn chờ duyệt trên trang này'
+                        }
+                        className="rounded border-slate-300 text-[#1A3A2C] focus:ring-[#2A5C4A] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      />
+                    </th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Mã đơn</th>
                     <th className="px-3 py-2.5 whitespace-nowrap">Ngày đặt</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">Tổng tiền</th>
                     <th className="px-3 py-2.5 text-center whitespace-nowrap">Trạng thái</th>
@@ -479,6 +637,9 @@ export default function OrderManagement() {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                   {groupedOrders.map((order) => {
                     const subOrders = order.subOrders || [order];
+                    const pendingCountInBatch = subOrders.filter((so) => so.status === 'pending').length;
+                    const hasPending = pendingCountInBatch > 0;
+                    const isChecked = activeSelectedBatchIds.includes(order.id);
                     const isMerged = subOrders.length > 1;
                     const fin = computeBatchOrderFinancials(subOrders);
                     const userName =
@@ -496,11 +657,35 @@ export default function OrderManagement() {
                         className={`transition-colors cursor-pointer border-l-[3px] ${
                           isSelected
                             ? 'bg-[#EEF5F1]/90 dark:bg-[#1A3A2C]/35 border-l-[#1A3A2C] dark:border-l-[#C9A84C]'
-                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                            : isChecked
+                              ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-l-emerald-500'
+                              : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
                         }`}
                       >
                         <td
-                          className="px-3.5 py-3 text-xs font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E] whitespace-nowrap"
+                          className="pl-3.5 pr-1 py-3 align-middle"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {hasPending ? (
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              disabled={bulkApproving}
+                              onChange={() => toggleSelectBatch(order.id)}
+                              aria-label={`Chọn duyệt ${displayOrderCode}`}
+                              title={
+                                pendingCountInBatch > 1
+                                  ? `Chọn duyệt ${pendingCountInBatch} đơn chờ xác nhận trong hóa đơn này`
+                                  : 'Chọn duyệt đơn này'
+                              }
+                              className="rounded border-slate-300 text-[#1A3A2C] focus:ring-[#2A5C4A] cursor-pointer"
+                            />
+                          ) : (
+                            <span className="block w-4 h-4" />
+                          )}
+                        </td>
+                        <td
+                          className="px-3 py-3 text-xs font-mono font-bold text-[#1A3A2C] dark:text-[#DEC47E] whitespace-nowrap"
                           title={fullOrderCode}
                         >
                           <div className="flex items-center gap-1.5">
@@ -603,6 +788,8 @@ export default function OrderManagement() {
               }
               order={activeOrder}
               onStatusChange={handleStatusChange}
+              onBulkApprove={handleBulkApprove}
+              bulkApproving={bulkApproving}
               onOrderUpdated={(updated, meta = {}) => {
                 setSelectedOrder((prev) => {
                   const base = prev || activeOrder;

@@ -361,7 +361,87 @@ export class UsersService {
     ]);
 
     // Trả về bản ghi tài khoản đã chuẩn hóa theo đúng loại vai trò tìm thấy
-    if (client) return mapClientRecord(client);
+    if (client) {
+      const [addresses, recentOrders, orderStats, completedOrders, cancelledOrders, reviewsCount] =
+        await Promise.all([
+          this.prisma.extended.clientAddress.findMany({
+            where: { clientId: client.id, deletedAt: null },
+            orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+            select: {
+              id: true,
+              label: true,
+              receiverName: true,
+              phone: true,
+              addressLine: true,
+              ward: true,
+              district: true,
+              province: true,
+              isDefault: true,
+            },
+          }),
+          this.prisma.extended.order.findMany({
+            where: { clientId: client.id },
+            orderBy: { createdAt: 'desc' },
+            take: 15,
+            select: {
+              id: true,
+              orderCode: true,
+              status: true,
+              totalAmount: true,
+              createdAt: true,
+              payment: { select: { method: true, status: true } },
+              _count: { select: { details: true } },
+            },
+          }),
+          this.prisma.extended.order.aggregate({
+            where: { clientId: client.id },
+            _count: { _all: true },
+          }),
+          this.prisma.extended.order.aggregate({
+            where: {
+              clientId: client.id,
+              status: 'completed',
+              OR: [
+                { payment: null },
+                { payment: { status: { not: 'refunded' } } },
+              ],
+            },
+            _count: { _all: true },
+            _sum: { totalAmount: true },
+          }),
+          this.prisma.extended.order.count({
+            where: {
+              clientId: client.id,
+              status: 'cancelled',
+            },
+          }),
+          this.prisma.extended.review.count({
+            where: { clientId: client.id, deletedAt: null },
+          }),
+        ]);
+
+      return {
+        ...mapClientRecord(client),
+        addresses,
+        recentOrders: recentOrders.map((o) => ({
+          id: o.id,
+          orderCode: o.orderCode,
+          status: o.status,
+          totalAmount: Number(o.totalAmount || 0),
+          createdAt: o.createdAt,
+          paymentMethod: o.payment?.method || null,
+          paymentStatus: o.payment?.status || null,
+          itemCount: o._count?.details || 0,
+        })),
+        stats: {
+          totalOrders: orderStats._count._all || 0,
+          completedOrders: completedOrders._count._all || 0,
+          cancelledOrders: cancelledOrders || 0,
+          totalSpent: Number(completedOrders._sum.totalAmount || 0),
+          reviewsCount: reviewsCount || 0,
+        },
+      };
+    }
     if (vendor) return mapVendorRecord(vendor);
     if (admin) return mapAdminRecord(admin);
     if (employee) return mapEmployeeRecord(employee);

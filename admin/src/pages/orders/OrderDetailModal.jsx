@@ -2,8 +2,10 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  CheckCheck,
   CheckCircle2,
   ListOrdered,
+  Loader2,
   Printer,
   ShieldAlert,
   X,
@@ -32,6 +34,8 @@ export default function OrderDetailModal({
   onPrint,
   order: rawOrder,
   onStatusChange,
+  onBulkApprove,
+  bulkApproving = false,
   onOrderUpdated,
 }) {
   const { toast } = useToast();
@@ -236,9 +240,12 @@ export default function OrderDetailModal({
     }
   };
 
+  const pendingSubOrders = subOrders.filter((so) => so.status === 'pending');
+
   const hasFooterActions =
     Boolean(onStatusChange) &&
     (order.status === 'pending' ||
+      pendingSubOrders.length > 0 ||
       order.status === 'shipping' ||
       (order.status !== 'completed' && order.status !== 'cancelled'));
 
@@ -386,10 +393,27 @@ export default function OrderDetailModal({
         {/* Footer Action Bar (only shown when order has actionable transitions) */}
         {hasFooterActions && (
           <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 flex flex-wrap items-center justify-end gap-2 shrink-0">
+            {isMergedGroup && pendingSubOrders.length > 1 && onBulkApprove && (
+              <Button
+                size="sm"
+                icon={bulkApproving ? Loader2 : CheckCheck}
+                disabled={bulkApproving}
+                className={`bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white ${bulkApproving ? '[&_svg]:animate-spin' : ''}`}
+                onClick={() => onBulkApprove(pendingSubOrders.map((so) => so.id))}
+              >
+                {bulkApproving ? 'Đang duyệt...' : `Duyệt cả ${pendingSubOrders.length} đơn`}
+              </Button>
+            )}
             {order.status === 'pending' && (
               <Button
                 size="sm"
-                className="bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white"
+                variant={isMergedGroup && pendingSubOrders.length > 1 ? 'outline' : 'primary'}
+                disabled={bulkApproving}
+                className={
+                  isMergedGroup && pendingSubOrders.length > 1
+                    ? 'border-[#1A3A2C] text-[#1A3A2C] hover:bg-[#EEF5F1] dark:border-[#DEC47E] dark:text-[#DEC47E] dark:hover:bg-[#1A3A2C]/40'
+                    : 'bg-[#1A3A2C] hover:bg-[#2A5C4A] dark:bg-[#2A5C4A] dark:hover:bg-[#35755B] text-white'
+                }
                 onClick={() => onStatusChange(order.id, 'confirmed')}
               >
                 Duyệt đơn {isMergedGroup ? `#${selectedSubIndex + 1}` : ''}
