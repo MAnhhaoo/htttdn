@@ -129,7 +129,7 @@ export class ShippingService {
               createdAt: true,
               vendorId: true,
               vendor: {
-                select: { id: true, storeName: true, fullName: true },
+                select: { id: true, storeName: true, fullName: true, email: true },
               },
             },
           },

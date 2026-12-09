@@ -73,6 +73,16 @@ export class ReportsController {
     res.status(200).json(result);
   };
 
+  // Vendor xem bảng xếp hạng Top 5 / Top 10 sản phẩm bán chạy và khách hàng mua nhiều nhất của gian hàng
+  vendorRankings = async (req: AppRequest, res: Response) => {
+    const result = await this.reportsService.vendorRankings(
+      req.user!.userID,
+      req.validatedQuery as AnalyticsReportQueryDto,
+    );
+    // Trả về mã 200 kèm topProductsByQuantity, topProductsByRevenue, topCustomersBySpend, topCustomersByPurchase
+    res.status(200).json(result);
+  };
+
   // Khách hàng xem thống kê tổng chi tiêu cá nhân và số đơn đã mua của bản thân
   clientMySpending = async (req: AppRequest, res: Response) => {
     const result = await this.reportsService.clientPersonalSpending(

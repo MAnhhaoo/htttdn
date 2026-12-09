@@ -13,6 +13,8 @@ export function ExtendEndDateModal({
   itemTitle = '',
   itemCode = '',
   currentEndDate,
+  description = '',
+  confirmLabel = 'Xác nhận gia hạn',
   onConfirm,
 }) {
   const [newEndDate, setNewEndDate] = useState('');
@@ -35,7 +37,12 @@ export function ExtendEndDateModal({
       await onConfirm(isoEnd);
       onClose();
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Gia hạn thất bại.');
+      const msg =
+        err?.response?.data?.errors?.map((i) => i.message).join(' ') ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Gia hạn thất bại.';
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -44,6 +51,12 @@ export function ExtendEndDateModal({
   return (
     <Modal isOpen={isOpen} onClose={() => !submitting && onClose()} title={title} maxWidth="max-w-md">
       <div className="space-y-4 text-sm">
+        {description && (
+          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+            {description}
+          </div>
+        )}
+
         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
           {itemTitle && (
             <div>
@@ -101,7 +114,7 @@ export function ExtendEndDateModal({
             Hủy
           </Button>
           <Button variant="primary" onClick={handleConfirm} disabled={!newEndDate || submitting}>
-            {submitting ? 'Đang gia hạn...' : 'Xác nhận gia hạn'}
+            {submitting ? 'Đang xử lý...' : confirmLabel}
           </Button>
         </div>
       </div>

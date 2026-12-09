@@ -353,7 +353,9 @@ export const OrderDetailModal = ({
                       {selectedProductItem.colorName ? ` • ${selectedProductItem.colorName}` : ''}
                       {selectedProductItem.sizeName ? ` • Size ${selectedProductItem.sizeName}` : ''}
                       {selectedProductItem.vendorName ? ` • ${selectedProductItem.vendorName}` : ''}
-                      {selectedProductItem.vendorCode ? ` (${selectedProductItem.vendorCode})` : ''}
+                      {selectedProductItem.vendorEmail || selectedProductItem.vendorCode
+                        ? ` (${selectedProductItem.vendorEmail || selectedProductItem.vendorCode})`
+                        : ''}
                     </span>
                   </div>
                   <div className="shrink-0 font-semibold text-slate-700 dark:text-slate-200">
@@ -654,13 +656,16 @@ export const OrderDetailModal = ({
                         key={v.id}
                         className="p-2 bg-[#EEF5F1]/70 dark:bg-[#1A3A2C]/30 border border-[#B9D6C6] dark:border-[#2A5C4A]/60 rounded-lg"
                       >
-                        <div className="flex items-center justify-between">
-                          <p className="font-bold text-[#1A3A2C] dark:text-white flex items-center space-x-1">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <p className="font-bold text-[#1A3A2C] dark:text-white flex items-center space-x-1 min-w-0">
                             <Store className="w-3.5 h-3.5 text-[#2A5C4A] dark:text-[#DEC47E] shrink-0" />
-                            <span>{v.name}</span>
+                            <span className="truncate">{v.name}</span>
                           </p>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[#0F1713] text-[#1A3A2C] dark:text-[#DEC47E] border border-[#B9D6C6] dark:border-[#2A5C4A] font-semibold">
-                            {v.code}
+                          <span
+                            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-[#0F1713] text-[#1A3A2C] dark:text-[#DEC47E] border border-[#B9D6C6] dark:border-[#2A5C4A] font-semibold max-w-full truncate"
+                            title={v.email || v.code}
+                          >
+                            {v.email || v.code}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-[#A3B8AE] mt-0.5">

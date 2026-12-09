@@ -343,6 +343,11 @@ export class PromotionsService {
     if (nextEnd <= nextStart) {
       throw new BadRequestException('Ngày kết thúc phải sau ngày bắt đầu');
     }
+    if (dto.isActive === true && nextEnd <= new Date()) {
+      throw new BadRequestException(
+        'Chương trình khuyến mãi đã hết hạn. Vui lòng cập nhật ngày kết thúc mới trước khi bật lại.',
+      );
+    }
 
     if (dto.productDiscounts) {
       await this.assertProductsExist(
@@ -446,17 +451,29 @@ export class PromotionsService {
   async toggleActive(id: string, isActive: boolean) {
     const existing = await this.prisma.extended.promotionCampaign.findFirst({
       where: { id, deletedAt: null },
-      select: { id: true },
+      select: { id: true, endDate: true, status: true },
     });
     if (!existing) {
       throw new NotFoundException('Chương trình khuyến mãi không tồn tại');
+    }
+
+    const now = new Date();
+    const isExpired = Boolean(existing.endDate && new Date(existing.endDate) <= now);
+    if (isActive && isExpired) {
+      throw new BadRequestException(
+        'Chương trình khuyến mãi đã hết hạn. Vui lòng thiết lập lại ngày kết thúc mới trước khi mở lại.',
+      );
     }
 
     const updated = await this.prisma.extended.promotionCampaign.update({
       where: { id },
       data: {
         isActive,
-        status: isActive ? PromotionStatus.active : PromotionStatus.inactive,
+        status: isActive
+          ? PromotionStatus.active
+          : isExpired
+            ? PromotionStatus.expired
+            : PromotionStatus.inactive,
       },
       include: CAMPAIGN_DETAIL_INCLUDE,
     });

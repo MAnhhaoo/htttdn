@@ -9,5 +9,9 @@ export const dashboardService = {
   
   getOrders: async () => {
     return apiClient.get('/orders/vendor/mine');
-  }
+  },
+
+  getRankings: async (params = {}) => {
+    return apiClient.get('/vendor/reports/rankings', { params });
+  },
 };

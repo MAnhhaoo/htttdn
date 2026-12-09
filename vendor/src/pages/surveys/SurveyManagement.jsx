@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SurveyResultsPanel } from '@shared/components/surveys/SurveyResultsPanel';
 import { SurveyPreviewModal } from '@shared/components/surveys/SurveyPreviewModal';
@@ -48,7 +48,11 @@ export default function SurveyManagement() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Results state
+  // Main–Sub selection + live detail results state
+  const [activeSurveyId, setActiveSurveyId] = useState(null);
+  const [subResultsState, setSubResultsState] = useState({ key: '', data: null });
+
+  // Full Results tab state
   const [selectedSurveyId, setSelectedSurveyId] = useState(null);
   const [surveyResults, setSurveyResults] = useState(null);
   const [resultsLoading, setResultsLoading] = useState(false);
@@ -63,6 +67,7 @@ export default function SurveyManagement() {
   // Admin Surveys Inbox state
   const [adminInbox, setAdminInbox] = useState([]);
   const [inboxLoading, setInboxLoading] = useState(false);
+  const [inboxDetailLoading, setInboxDetailLoading] = useState(false);
   const [activeInboxItem, setActiveInboxItem] = useState(null);
   const [vendorAnswers, setVendorAnswers] = useState({});
   const [inboxSubmitting, setInboxSubmitting] = useState(false);
@@ -153,10 +158,49 @@ export default function SurveyManagement() {
     };
   }, []);
 
+  const filteredSurveys = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return surveys;
+    return surveys.filter(
+      (s) =>
+        (s.title || '').toLowerCase().includes(q) ||
+        (s.description || '').toLowerCase().includes(q),
+    );
+  }, [surveys, searchTerm]);
+
+  const activeSurvey = useMemo(
+    () => filteredSurveys.find((s) => s.id === activeSurveyId) || filteredSurveys[0] || null,
+    [filteredSurveys, activeSurveyId],
+  );
+  const resolvedActiveSurveyId = activeSurvey?.id;
+  const subResultsKey = activeSurvey
+    ? `${activeSurvey.id}|${activeSurvey.status}|${activeSurvey._count?.responses || 0}|${activeSurvey.endDate || ''}|${activeSurvey.updatedAt || ''}`
+    : '';
+  const loadingSubResults = Boolean(subResultsKey) && subResultsState.key !== subResultsKey;
+  const activeSubResultsData =
+    subResultsState.key === subResultsKey ? subResultsState.data : null;
+
+  useEffect(() => {
+    if (activeTab !== 'list' || !subResultsKey || !resolvedActiveSurveyId) return undefined;
+    let active = true;
+    surveyService
+      .getResults(resolvedActiveSurveyId)
+      .then((res) => {
+        if (!active) return;
+        setSubResultsState({ key: subResultsKey, data: res?.data ?? res });
+      })
+      .catch(() => {
+        if (active) setSubResultsState({ key: subResultsKey, data: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, subResultsKey, resolvedActiveSurveyId]);
+
   const handleOpenAdminSurvey = useCallback(
     async (responseId) => {
       try {
-        setInboxLoading(true);
+        setInboxDetailLoading(true);
         try {
           await surveyService.openResponse(responseId);
         } catch {
@@ -169,7 +213,7 @@ export default function SurveyManagement() {
       } catch (err) {
         toast.error('Không thể mở khảo sát: ' + (err.response?.data?.message || err.message));
       } finally {
-        setInboxLoading(false);
+        setInboxDetailLoading(false);
       }
     },
     [toast],
@@ -245,11 +289,15 @@ export default function SurveyManagement() {
 
   const handleOpenResults = async (surveyId) => {
     try {
+      setActiveSurveyId(surveyId);
       setSelectedSurveyId(surveyId);
       selectTab('results');
+      if (surveyId === resolvedActiveSurveyId && activeSubResultsData) {
+        setSurveyResults(activeSubResultsData);
+      }
       setResultsLoading(true);
       const res = await surveyService.getResults(surveyId);
-      setSurveyResults(res);
+      setSurveyResults(res?.data ?? res);
     } catch (err) {
       toast.error('Không thể tải kết quả: ' + (err.response?.data?.message || err.message));
     } finally {
@@ -265,8 +313,8 @@ export default function SurveyManagement() {
           ? 'Đã kích hoạt khảo sát!'
           : 'Đã đóng chương trình khảo sát.',
       );
-      loadSurveys();
-      if (selectedSurveyId === surveyId) {
+      await loadSurveys();
+      if (selectedSurveyId === surveyId && activeTab === 'results') {
         handleOpenResults(surveyId);
       }
     } catch (err) {
@@ -299,6 +347,9 @@ export default function SurveyManagement() {
           selectTab('list');
         }
       }
+      if (activeSurveyId === target.id) {
+        setActiveSurveyId(null);
+      }
       setSurveyToDelete(null);
       await loadSurveys();
     } catch (err) {
@@ -311,7 +362,7 @@ export default function SurveyManagement() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-6">
       <VendorSurveyHeader
         activeTab={activeTab}
         surveysCount={surveys.length}
@@ -331,10 +382,10 @@ export default function SurveyManagement() {
         onSelectResults={() => selectTab('results')}
       />
 
-      {/* TAB 1: LIST */}
+      {/* TAB 1: LIST (Main–Sub Layout) */}
       {activeTab === 'list' && (
         <VendorSurveyListTable
-          surveys={surveys}
+          surveys={filteredSurveys}
           loading={loading}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
@@ -343,6 +394,10 @@ export default function SurveyManagement() {
             setLoading(true);
             setStatusFilter(val);
           }}
+          activeSurvey={activeSurvey}
+          onSelectSurvey={setActiveSurveyId}
+          subResultsData={activeSubResultsData}
+          loadingSubResults={loadingSubResults}
           onCreateClick={() => selectTab('create')}
           onExtend={(survey) => {
             setSurveyToExtend(survey);
@@ -375,11 +430,12 @@ export default function SurveyManagement() {
         />
       )}
 
-      {/* TAB 4: SURVEYS FROM ADMIN */}
+      {/* TAB 4: SURVEYS FROM ADMIN (Main–Sub Layout) */}
       {activeTab === 'from_admin' && (
         <VendorSurveyInboxTab
           adminInbox={adminInbox}
           inboxLoading={inboxLoading}
+          inboxDetailLoading={inboxDetailLoading}
           activeInboxItem={activeInboxItem}
           vendorAnswers={vendorAnswers}
           inboxSubmitting={inboxSubmitting}

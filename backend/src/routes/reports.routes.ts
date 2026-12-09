@@ -55,6 +55,12 @@ export function createReportsRoutes(
     controller.vendorCustomers,
   );
   router.get(
+    '/vendor/reports/rankings',
+    ...vendorOnly,
+    validateQuery(AnalyticsReportQuerySchema),
+    controller.vendorRankings,
+  );
+  router.get(
     '/client/reports/my-spending',
     ...clientOnly,
     controller.clientMySpending,

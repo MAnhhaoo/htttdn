@@ -1,15 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
   Edit,
-  Lock,
-  Unlock,
-  CalendarPlus,
   Plus,
   Loader2,
   Trash2,
   AlertTriangle,
-  Eye,
 } from 'lucide-react';
 import { ExtendEndDateModal } from '@shared/components/common/ExtendEndDateModal';
 import { VoucherDetailModal } from '@shared/components/common/VoucherDetailModal';
@@ -17,6 +13,15 @@ import { voucherService } from '../../services/voucherService';
 import { formatCurrency, formatDate } from '../../utils/formatHelpers';
 import { Button, Input, Badge, Modal, useToast, useConfirm } from '../../components/ui';
 import VoucherFormModal from './VoucherFormModal';
+import VoucherSubPanel, { getVoucherStatusMeta } from './VoucherSubPanel';
+
+const VOUCHER_STATUS_TABS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'active', label: 'Hoạt động' },
+  { key: 'draft', label: 'Bản nháp' },
+  { key: 'inactive', label: 'Đã khóa' },
+  { key: 'expired', label: 'Hết hạn' },
+];
 
 export default function VoucherManagement() {
   const { toast } = useToast();
@@ -24,6 +29,11 @@ export default function VoucherManagement() {
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+
+  // Main–Sub selection + live detail state
+  const [activeId, setActiveId] = useState(null);
+  const [usageState, setUsageState] = useState({ key: '', data: null });
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [voucherToEdit, setVoucherToEdit] = useState(null);
@@ -67,11 +77,46 @@ export default function VoucherManagement() {
     };
   }, [toast]);
 
-  const filtered = vouchers.filter(
-    (v) =>
-      (v.code || '').toLowerCase().includes(search.toLowerCase()) ||
-      (v.name || '').toLowerCase().includes(search.toLowerCase()),
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return vouchers.filter((v) => {
+      const matchText =
+        !q ||
+        (v.code || '').toLowerCase().includes(q) ||
+        (v.name || '').toLowerCase().includes(q);
+      if (!matchText) return false;
+      if (statusFilter === 'all') return true;
+      return getVoucherStatusMeta(v).key === statusFilter;
+    });
+  }, [vouchers, search, statusFilter]);
+
+  const activeVoucher = useMemo(
+    () => filtered.find((v) => v.id === activeId) || filtered[0] || null,
+    [filtered, activeId],
   );
+  const activeVoucherId = activeVoucher?.id;
+  const usageKey = activeVoucher
+    ? `${activeVoucher.id}|${activeVoucher.status}|${activeVoucher.usedQuantity || 0}|${activeVoucher.endDate || ''}|${activeVoucher.updatedAt || ''}`
+    : '';
+  const loadingDetail = Boolean(usageKey) && usageState.key !== usageKey;
+  const activeDetailData = usageState.key === usageKey ? usageState.data : null;
+
+  useEffect(() => {
+    if (!usageKey || !activeVoucherId) return undefined;
+    let active = true;
+    voucherService
+      .getVoucherUsage(activeVoucherId)
+      .then((res) => {
+        if (!active) return;
+        setUsageState({ key: usageKey, data: res?.data ?? res });
+      })
+      .catch(() => {
+        if (active) setUsageState({ key: usageKey, data: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [usageKey, activeVoucherId]);
 
   const handleAddClick = () => {
     setVoucherToEdit(null);
@@ -144,7 +189,7 @@ export default function VoucherManagement() {
   if (loading) {
     return (
       <div className="flex h-[50vh] items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+        <Loader2 className="w-8 h-8 animate-spin text-[#1A3A2C] dark:text-[#DEC47E]" />
       </div>
     );
   }
@@ -162,165 +207,162 @@ export default function VoucherManagement() {
         </div>
         <Button
           icon={Plus}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white self-start sm:self-auto"
+          className="bg-[#1A3A2C] hover:bg-[#2A5C4A] text-white self-start sm:self-auto"
           onClick={handleAddClick}
         >
           Tạo Voucher mới
         </Button>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 transition-colors rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex-1 max-w-md relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-            <Input
-              placeholder="Tìm theo mã hoặc tên chương trình voucher..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 focus:ring-indigo-500 focus:border-indigo-500"
-            />
+      {/* Main-Sub Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-[13fr_8fr] gap-5 items-start">
+        {/* MAIN: Danh sách mã giảm giá (cột rộng) */}
+        <div className="bg-white dark:bg-slate-900 transition-colors rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+                {VOUCHER_STATUS_TABS.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap cursor-pointer ${
+                      statusFilter === tab.key
+                        ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white font-semibold shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                {filtered.length} voucher
+              </span>
+            </div>
+
+            <div className="relative w-full">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                placeholder="Tìm theo mã hoặc tên chương trình voucher..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9 focus:ring-[#2A5C4A] focus:border-[#2A5C4A]"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  <th className="px-3.5 py-2.5">Mã</th>
+                  <th className="px-3 py-2.5">Tên Voucher</th>
+                  <th className="px-3 py-2.5">Mức giảm</th>
+                  <th className="px-3 py-2.5">Lượt / Trạng thái</th>
+                  <th className="px-3.5 py-2.5 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-10 text-sm text-slate-500">
+                      Không tìm thấy voucher nào
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((v) => {
+                    const isSelected = activeVoucher?.id === v.id;
+                    const meta = getVoucherStatusMeta(v);
+                    return (
+                      <tr
+                        key={v.id}
+                        onClick={() => setActiveId(v.id)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#1A3A2C]/6 dark:bg-[#2A5C4A]/20'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <td className="px-3.5 py-3 align-top">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                isSelected ? 'bg-[#1A3A2C] dark:bg-[#DEC47E]' : 'bg-transparent'
+                              }`}
+                            />
+                            <span className="px-2 py-0.5 bg-[#EEF5F1] text-[#1A3A2C] dark:bg-[#1A3A2C]/50 dark:text-[#DEC47E] rounded font-mono text-xs font-bold whitespace-nowrap">
+                              {v.code}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <div className="font-medium text-slate-800 dark:text-slate-100 line-clamp-1 max-w-[200px]">
+                            {v.name}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 whitespace-nowrap">
+                            {formatDate(v.endDate)}
+                            {meta.isExpired && (
+                              <span className="ml-1 text-rose-500 font-semibold">(Hết hạn)</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 align-top font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                          {v.discountType === 'percentage'
+                            ? `${v.discountValue}%`
+                            : formatCurrency(v.discountValue)}
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <div className="flex flex-col items-start gap-1">
+                            <Badge variant={meta.variant}>{meta.label}</Badge>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                              {v.usedQuantity || 0}/{v.quantity} lượt
+                            </span>
+                          </div>
+                        </td>
+                        <td
+                          className="px-3.5 py-3 align-top text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center justify-end gap-0.5">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={Edit}
+                              className="text-slate-400 hover:text-[#1A3A2C] dark:hover:text-[#DEC47E]"
+                              onClick={() => handleEditClick(v)}
+                              title="Chỉnh sửa voucher"
+                            />
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={Trash2}
+                              className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                              onClick={() => setVoucherToDelete(v)}
+                              title="Xóa mềm voucher gian hàng"
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                  Mã
-                </th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                  Tên Voucher
-                </th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                  Mức giảm
-                </th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                  Đã dùng / Giới hạn
-                </th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                  Thời hạn
-                </th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
-                  Trạng thái
-                </th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase text-right">
-                  Thao tác
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center py-8 text-sm text-slate-500">
-                    Không tìm thấy voucher nào
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((v) => {
-                  const isLocked = v.status === 'inactive';
-                  const isDraft = v.status === 'draft';
-                  const isExpired =
-                    v.status === 'expired' || (v.endDate && new Date(v.endDate) < new Date());
-                  return (
-                    <tr
-                      key={v.id}
-                      className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
-                    >
-                      <td className="px-4 py-3">
-                        <span className="px-2 py-1 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 rounded font-mono text-sm font-semibold">
-                          {v.code}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-slate-800 dark:text-slate-100">
-                        {v.name}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-medium text-slate-800 dark:text-slate-100">
-                        {v.discountType === 'percentage'
-                          ? `${v.discountValue}%`
-                          : formatCurrency(v.discountValue)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
-                        {v.usedQuantity || 0}/{v.quantity}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                        <div>
-                          {formatDate(v.startDate)} → {formatDate(v.endDate)}
-                        </div>
-                        {isExpired && (
-                          <span className="text-[10px] text-rose-500 font-semibold">
-                            (Đã hết hạn)
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={isLocked ? 'default' : isDraft ? 'warning' : isExpired ? 'error' : 'success'}>
-                          {isLocked ? 'ĐÃ KHÓA' : isDraft ? 'BẢN NHÁP' : isExpired ? 'HẾT HẠN' : 'HOẠT ĐỘNG'}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Eye}
-                            className="text-slate-400 hover:text-blue-600"
-                            onClick={() => setVoucherToView(v)}
-                            title="Xem chi tiết & lịch sử sử dụng"
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={CalendarPlus}
-                            className={
-                              isExpired
-                                ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100'
-                                : 'text-slate-400 hover:text-indigo-600'
-                            }
-                            onClick={() => handleOpenExtendModal(v)}
-                            title={
-                              isExpired
-                                ? 'Voucher đã hết hạn - Bấm để gia hạn'
-                                : 'Gia hạn thời hạn voucher'
-                            }
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Edit}
-                            className="text-slate-400 hover:text-indigo-600"
-                            onClick={() => handleEditClick(v)}
-                            title="Chỉnh sửa voucher"
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={isLocked ? Unlock : Lock}
-                            className={
-                              isLocked
-                                ? 'text-slate-400 hover:text-emerald-600'
-                                : 'text-slate-400 hover:text-amber-600'
-                            }
-                            onClick={() => handleToggleStatus(v)}
-                            title={isLocked ? 'Mở khóa voucher' : 'Khóa voucher'}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={Trash2}
-                            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                            onClick={() => setVoucherToDelete(v)}
-                            title="Xóa mềm voucher gian hàng"
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+        {/* SUB: Chi tiết voucher đang chọn & thao tác */}
+        <VoucherSubPanel
+          voucher={activeVoucher}
+          detailData={activeDetailData}
+          loadingDetail={loadingDetail}
+          onViewModal={setVoucherToView}
+          onExtend={handleOpenExtendModal}
+          onEdit={handleEditClick}
+          onToggleStatus={handleToggleStatus}
+          onDelete={setVoucherToDelete}
+        />
       </div>
 
       <VoucherDetailModal
@@ -390,10 +432,18 @@ export default function VoucherManagement() {
 
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
               <p>
-                • Voucher sẽ được <strong className="text-slate-800 dark:text-slate-100">ẩn khỏi danh sách hiển thị</strong> của gian hàng và không thể áp dụng cho các đơn hàng mới.
+                • Voucher sẽ được{' '}
+                <strong className="text-slate-800 dark:text-slate-100">
+                  ẩn khỏi danh sách hiển thị
+                </strong>{' '}
+                của gian hàng và không thể áp dụng cho các đơn hàng mới.
               </p>
               <p>
-                • Toàn bộ dữ liệu cấu hình và <strong className="text-slate-800 dark:text-slate-100">lịch sử đơn hàng đã áp dụng mã trong cơ sở dữ liệu vẫn được giữ nguyên 100%</strong> để phục vụ đối soát doanh thu.
+                • Toàn bộ dữ liệu cấu hình và{' '}
+                <strong className="text-slate-800 dark:text-slate-100">
+                  lịch sử đơn hàng đã áp dụng mã trong cơ sở dữ liệu vẫn được giữ nguyên 100%
+                </strong>{' '}
+                để phục vụ đối soát doanh thu.
               </p>
             </div>
           </div>

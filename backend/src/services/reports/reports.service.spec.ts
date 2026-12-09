@@ -383,4 +383,127 @@ describe('ReportsService', () => {
       }),
     );
   });
+
+  it('vendorRankings ranks top products and top customers strictly for the vendor and excludes refunded orders', async () => {
+    const prisma = {
+      order: {
+        aggregate: jest.fn().mockResolvedValue({
+          _min: { createdAt: new Date('2026-01-01T00:00:00.000Z') },
+          _max: { createdAt: new Date('2026-10-01T00:00:00.000Z') },
+        }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'ord-1',
+            subtotalAmount: 1_000_000,
+            discountAmount: 100_000,
+            payment: { status: 'paid' },
+            client: { id: 'c-1', fullName: 'Nguyễn Minh Anh' },
+            details: [
+              {
+                price: 500_000,
+                quantity: 2,
+                productName: 'Áo Linen',
+                productVariant: {
+                  productColor: {
+                    product: {
+                      id: 'p-1',
+                      name: 'Áo Linen',
+                      category: { name: 'Áo' },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          {
+            id: 'ord-2',
+            subtotalAmount: 300_000,
+            discountAmount: 0,
+            payment: { status: 'paid' },
+            client: { id: 'c-2', fullName: 'Trần Quốc Bảo' },
+            details: [
+              {
+                price: 100_000,
+                quantity: 3,
+                productName: 'Tất Cotton',
+                productVariant: {
+                  productColor: {
+                    product: {
+                      id: 'p-2',
+                      name: 'Tất Cotton',
+                      category: { name: 'Phụ kiện' },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          {
+            id: 'ord-refunded',
+            subtotalAmount: 5_000_000,
+            discountAmount: 0,
+            payment: { status: 'refunded' },
+            client: { id: 'c-3', fullName: 'Khách Hoàn Tiền' },
+            details: [
+              {
+                price: 5_000_000,
+                quantity: 1,
+                productName: 'Áo Hoàn Tiền',
+                productVariant: {
+                  productColor: {
+                    product: {
+                      id: 'p-3',
+                      name: 'Áo Hoàn Tiền',
+                      category: { name: 'Áo' },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ]),
+      },
+    };
+    Object.assign(prisma, { extended: prisma });
+
+    const service = new ReportsService(prisma as unknown as PrismaService);
+    const result = await service.vendorRankings('vendor-1', {
+      period: 'all',
+    });
+
+    expect(result.totalProductsCount).toBe(2);
+    expect(result.totalCustomersCount).toBe(2);
+    expect(result.topProductsByQuantity[0]).toEqual(
+      expect.objectContaining({
+        id: 'p-2',
+        name: 'Tất Cotton',
+        quantity: 3,
+        revenue: 300_000,
+      }),
+    );
+    expect(result.topProductsByRevenue[0]).toEqual(
+      expect.objectContaining({
+        id: 'p-1',
+        name: 'Áo Linen',
+        quantity: 2,
+        revenue: 900_000,
+      }),
+    );
+    expect(result.topCustomersBySpend[0]).toEqual(
+      expect.objectContaining({
+        id: 'c-1',
+        name: 'Nguyễn Minh Anh',
+        totalSpend: 900_000,
+        totalItemsPurchased: 2,
+      }),
+    );
+    expect(result.topCustomersByPurchase[0]).toEqual(
+      expect.objectContaining({
+        id: 'c-2',
+        name: 'Trần Quốc Bảo',
+        totalItemsPurchased: 3,
+        totalSpend: 300_000,
+      }),
+    );
+  });
 });

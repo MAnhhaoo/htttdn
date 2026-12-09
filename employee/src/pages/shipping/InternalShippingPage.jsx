@@ -1,13 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Truck, Search, RefreshCw, CheckCircle2, Clock } from 'lucide-react';
 import { useToast } from '@shared/components/ui';
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue';
 import { shippingApi, ordersApi } from '../../api/axiosClient';
 import { useAuth } from '../../contexts/AuthContext';
-import ShipmentCard from './components/ShipmentCard';
+import { formatShortOrderCode } from '../../utils/orderFormat';
+import ShipmentSubPanel from './components/ShipmentSubPanel';
 import ShipmentUpdateModal from './components/ShipmentUpdateModal';
 import ShipmentDetailModal from './components/ShipmentDetailModal';
 import ShipmentEscalateModal from './components/ShipmentEscalateModal';
+import { formatShipmentDateTime, getShipmentStatusConfig } from './components/shipmentStatus';
 
 const SHIPMENT_TABS = [
   { key: 'all', label: 'Tất cả' },
@@ -45,6 +47,10 @@ export const InternalShippingPage = () => {
   const [escalatePriority, setEscalatePriority] = useState('high');
   const [escalateNote, setEscalateNote] = useState('');
   const [escalating, setEscalating] = useState(false);
+
+  // Main–Sub: vận đơn đang chọn ở bảng bên trái và hành trình hiển thị ở panel bên phải
+  const [activeId, setActiveId] = useState(null);
+  const [eventsState, setEventsState] = useState({ key: '', list: [] });
 
   const fetchShipments = useCallback(async () => {
     try {
@@ -192,6 +198,42 @@ export const InternalShippingPage = () => {
   const deliveredCount =
     summary?.delivered ?? shipments.filter((s) => s.status === 'delivered').length;
 
+  // Vận đơn đang hiển thị ở panel Sub: ưu tiên dòng người dùng đã chọn, mặc định lấy dòng đầu tiên
+  const activeShipment = useMemo(
+    () => shipments.find((s) => s.id === activeId) || shipments[0] || null,
+    [shipments, activeId],
+  );
+  const eventsKey = activeShipment
+    ? `${activeShipment.id}|${activeShipment.status}|${activeShipment.updatedAt || ''}`
+    : '';
+  const loadingEvents = Boolean(eventsKey) && eventsState.key !== eventsKey;
+  const activeShipmentId = activeShipment?.id;
+  const activeEvents =
+    eventsState.key === eventsKey && eventsState.list.length > 0
+      ? eventsState.list
+      : activeShipment?.events || [];
+
+  // Tải toàn bộ hành trình của vận đơn đang chọn để hiển thị timeline ở panel Sub
+  useEffect(() => {
+    if (!eventsKey || !activeShipmentId) return undefined;
+    let active = true;
+    shippingApi
+      .getShipment(activeShipmentId)
+      .then((full) => {
+        if (!active) return;
+        const list = [...(full?.events || [])].sort(
+          (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
+        );
+        setEventsState({ key: eventsKey, list });
+      })
+      .catch(() => {
+        if (active) setEventsState({ key: eventsKey, list: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [eventsKey, activeShipmentId]);
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -262,60 +304,150 @@ export const InternalShippingPage = () => {
         </div>
       </div>
 
-      {/* Tabs & Search */}
-      <div className="bg-white dark:bg-[#131B17] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-2 md:pb-0">
-          {SHIPMENT_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap cursor-pointer ${
-                activeTab === tab.key
-                  ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white font-semibold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      {/* Main-Sub Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-[13fr_8fr] gap-5 items-start">
+        {/* MAIN: Danh sách vận đơn (cột rộng) */}
+        <div className="bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          {/* Tabs & Search */}
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800/80 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
+                {SHIPMENT_TABS.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap cursor-pointer ${
+                      activeTab === tab.key
+                        ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white font-semibold shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                {shipments.length} vận đơn
+              </span>
+            </div>
+
+            <div className="relative w-full">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm mã vận đơn, người nhận, ĐT..."
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-[#2A5C4A]/25 focus:border-[#2A5C4A] dark:focus:border-[#C9A84C] bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white placeholder-slate-400"
+              />
+            </div>
+          </div>
+
+          {/* Table */}
+          {loading ? (
+            <div className="p-12 text-center text-slate-400">
+              <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#1A3A2C] dark:text-[#DEC47E]" />
+              Đang tải danh sách vận đơn...
+            </div>
+          ) : shipments.length === 0 ? (
+            <div className="p-12 text-center text-slate-400">
+              <Truck className="w-10 h-10 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
+              Không có kiện hàng nào trong danh mục này.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/40 text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                    <th className="py-2.5 px-3.5">Vận đơn</th>
+                    <th className="py-2.5 px-3">Đơn / Shop</th>
+                    <th className="py-2.5 px-3">Người nhận</th>
+                    <th className="py-2.5 px-3">Trạng thái</th>
+                    <th className="py-2.5 px-3.5 text-right">Cập nhật</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                  {shipments.map((s) => {
+                    const isSelected = activeShipment?.id === s.id;
+                    const cfg = getShipmentStatusConfig(s.status);
+                    const storeName = s.order?.vendor?.storeName || 'Kho Tổng Miva';
+                    const orderCodeShort = formatShortOrderCode(s.order?.orderCode || s.orderId);
+                    const receiverName = s.receiverName || 'Khách hàng';
+                    const receiverPhone = s.receiverPhone || '';
+
+                    return (
+                      <tr
+                        key={s.id}
+                        onClick={() => setActiveId(s.id)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#1A3A2C]/6 dark:bg-[#2A5C4A]/20'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <td className="py-3 px-3.5 align-top">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                isSelected ? 'bg-[#1A3A2C] dark:bg-[#DEC47E]' : 'bg-transparent'
+                              }`}
+                            />
+                            <span className="font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                              {s.trackingNumber}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 align-top">
+                          <div
+                            className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                            title={s.order?.orderCode}
+                          >
+                            #{orderCodeShort}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate max-w-[140px]">
+                            {storeName}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 align-top">
+                          <div className="font-medium text-slate-800 dark:text-slate-100 truncate max-w-[140px]">
+                            {receiverName}
+                          </div>
+                          {receiverPhone && (
+                            <div className="text-[11px] text-slate-400 font-mono">
+                              {receiverPhone}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 align-top">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${cfg.badge}`}
+                          >
+                            {cfg.label}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 align-top text-right text-[11px] text-slate-400 whitespace-nowrap">
+                          {formatShipmentDateTime(s.updatedAt || s.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm mã vận đơn, người nhận, ĐT..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-[#2A5C4A]/25 focus:border-[#2A5C4A] dark:focus:border-[#C9A84C] bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white placeholder-slate-400"
-          />
-        </div>
-      </div>
-
-      {/* Shipments List */}
-      <div className="space-y-3">
-        {loading ? (
-          <div className="p-12 text-center text-slate-400 bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800">
-            <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#1A3A2C] dark:text-[#DEC47E]" />
-            Đang tải danh sách vận đơn...
-          </div>
-        ) : shipments.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 bg-white dark:bg-[#131B17] rounded-2xl border border-slate-200 dark:border-slate-800">
-            <Truck className="w-10 h-10 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
-            Không có kiện hàng nào trong danh mục này.
-          </div>
-        ) : (
-          shipments.map((s) => (
-            <ShipmentCard
-              key={s.id}
-              shipment={s}
-              onOpenDetail={handleOpenDetail}
-              onOpenUpdate={handleOpenUpdate}
-              onOpenEscalate={handleOpenEscalate}
-            />
-          ))
-        )}
+        {/* SUB: Chi tiết vận đơn & Thao tác bưu tá */}
+        <ShipmentSubPanel
+          shipment={activeShipment}
+          events={activeEvents}
+          loadingEvents={loadingEvents}
+          onOpenDetail={handleOpenDetail}
+          onOpenUpdate={handleOpenUpdate}
+          onOpenEscalate={handleOpenEscalate}
+        />
       </div>
 
       <ShipmentUpdateModal

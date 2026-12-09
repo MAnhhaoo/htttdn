@@ -28,6 +28,7 @@ export const formatOrder = (item) => {
         directVendor?.fullName ||
         `Gian hàng đối tác (${directVendorId.slice(0, 8)})`,
       storeName: directVendor?.storeName || directVendor?.fullName || 'Gian hàng đối tác',
+      email: directVendor?.email || '',
       code: formatVendorCode(directVendorId, directVendor?.vendorCode),
       phone: directVendor?.phone || '0900000000',
       region: directVendor?.address || 'Kho hàng đối tác MIVA',
@@ -44,6 +45,7 @@ export const formatOrder = (item) => {
         id: vId,
         name: v?.storeName || v?.fullName || `Gian hàng đối tác (${vId.slice(0, 8)})`,
         storeName: v?.storeName || v?.fullName || 'Gian hàng đối tác',
+        email: v?.email || '',
         code: formatVendorCode(vId, v?.vendorCode),
         phone: v?.phone || '0900000000',
         region: v?.address || 'Kho hàng đối tác MIVA',
@@ -275,6 +277,7 @@ export const formatOrder = (item) => {
           id: d.id,
           productName: d.productName || prod?.name || 'Sản phẩm',
           vendorId: vId,
+          vendorEmail: vend?.email || null,
           vendorCode: vId ? formatVendorCode(vId, vend?.vendorCode) : null,
           vendorName: vend?.storeName || vend?.fullName || 'Gian hàng đối tác',
           colorName: d.colorName || d.productVariant?.productColor?.color || 'Màu tiêu chuẩn',

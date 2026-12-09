@@ -284,7 +284,12 @@ export default function PromotionFormModal({ isOpen, onClose, campaignToEdit, on
           productId: pd.productId,
           discountType: pd.discountType,
           discountValue: Number(pd.discountValue),
-          maxDiscountAmount: null,
+          maxDiscountAmount:
+            pd.maxDiscountAmount !== '' &&
+            pd.maxDiscountAmount !== null &&
+            pd.maxDiscountAmount !== undefined
+              ? Number(pd.maxDiscountAmount)
+              : null,
         })),
         invoiceTiers: form.invoiceTiers.map((t) => ({
           tierName: t.tierName.trim(),

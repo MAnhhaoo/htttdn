@@ -144,7 +144,7 @@ export class ProductService extends PrismaBaseService<'product'> {
     const { category, vendorId, ...rest } = query;
 
     // Trả về danh sách sản phẩm phân trang đã định dạng cho storefront
-    return this.findProducts(rest, {
+    return this.searchProducts(rest, {
       status: ProductStatus.active,
       ...ACTIVE_PUBLIC_VENDOR_SCOPE,
       ...(vendorId ? { vendorId } : {}),
@@ -186,14 +186,14 @@ export class ProductService extends PrismaBaseService<'product'> {
 
     const products = sortedProductIds.length
       ? await this.extended.findMany({
-          where: {
-            id: { in: sortedProductIds },
-            deletedAt: null,
-            status: ProductStatus.active,
-            category: { deletedAt: null },
-          },
-          include: PRODUCT_RELATIONS,
-        })
+        where: {
+          id: { in: sortedProductIds },
+          deletedAt: null,
+          status: ProductStatus.active,
+          category: { deletedAt: null },
+        },
+        include: PRODUCT_RELATIONS,
+      })
       : [];
 
     // Giữ nguyên thứ tự bán chạy giảm dần theo kết quả SQL ở trên
@@ -239,7 +239,7 @@ export class ProductService extends PrismaBaseService<'product'> {
   ) {
     const { vendorId, ...rest } = query;
     // Trả về danh sách sản phẩm phân trang thuộc danh mục tương ứng
-    return this.findProducts(rest, {
+    return this.searchProducts(rest, {
       status: ProductStatus.active,
       ...ACTIVE_PUBLIC_VENDOR_SCOPE,
       ...(vendorId ? { vendorId } : {}),
@@ -253,7 +253,7 @@ export class ProductService extends PrismaBaseService<'product'> {
     vendorId: string,
   ) {
     // Trả về danh sách sản phẩm phân trang của riêng vendor đó
-    return this.findProducts(query, {
+    return this.searchProducts(query, {
       vendorId,
       ...(status && status !== 'all' ? { status } : {}),
       ...(category ? { category: buildCategoryCondition(category) } : {}),
@@ -388,8 +388,8 @@ export class ProductService extends PrismaBaseService<'product'> {
     return deleted;
   }
 
-  // Hàm nội bộ dựng bộ lọc tổng hợp (từ khóa, giá, tồn kho, khuyến mãi, sắp xếp) và phân trang sản phẩm
-  private async findProducts(
+  // Hàm nội bộ tìm kiếm & dựng bộ lọc tổng hợp (từ khóa, giá, tồn kho, khuyến mãi, sắp xếp) và phân trang sản phẩm
+  private async searchProducts(
     {
       page = 1,
       itemPerPage = 10,
@@ -405,10 +405,34 @@ export class ProductService extends PrismaBaseService<'product'> {
     scope: Prisma.ProductWhereInput,
   ) {
     const keyword = search || q;
-    const searchCondition = this.queryUtil.createStringSearchCondition(
-      keyword,
-      ['name', 'slug', 'description'],
-    ) as Prisma.ProductWhereInput;
+    // Tìm kiếm HOẶC bằng dấu phẩy "," (VD: "laptop, đồng hồ" -> khớp sản phẩm chứa "laptop" HOẶC "đồng hồ")
+    const searchCondition =
+      this.queryUtil.createOrSearchCondition<Prisma.ProductWhereInput>(
+        keyword,
+        (term) => ({
+          OR: [
+            { name: { contains: term, mode: 'insensitive' } },
+            { slug: { contains: term, mode: 'insensitive' } },
+            { description: { contains: term, mode: 'insensitive' } },
+            {
+              category: { is: { name: { contains: term, mode: 'insensitive' } } },
+            },
+            {
+              vendor: {
+                is: { storeName: { contains: term, mode: 'insensitive' } },
+              },
+            },
+            {
+              colors: {
+                some: {
+                  deletedAt: null,
+                  color: { contains: term, mode: 'insensitive' },
+                },
+              },
+            },
+          ],
+        }),
+      );
     const variantCondition = buildVariantFilterCondition(
       minPrice,
       maxPrice,
@@ -418,19 +442,19 @@ export class ProductService extends PrismaBaseService<'product'> {
     // Nếu bật lọc đang giảm giá thì chỉ lấy sản phẩm thuộc chiến dịch khuyến mãi đang chạy
     const saleCondition: Prisma.ProductWhereInput = onSaleOnly
       ? {
-          promotionDiscounts: {
-            some: {
+        promotionDiscounts: {
+          some: {
+            deletedAt: null,
+            campaign: {
               deletedAt: null,
-              campaign: {
-                deletedAt: null,
-                isActive: true,
-                status: PromotionStatus.active,
-                startDate: { lte: now },
-                endDate: { gte: now },
-              },
+              isActive: true,
+              status: PromotionStatus.active,
+              startDate: { lte: now },
+              endDate: { gte: now },
             },
           },
-        }
+        },
+      }
       : {};
 
     const where: Prisma.ProductWhereInput = {

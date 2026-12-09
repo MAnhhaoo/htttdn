@@ -85,7 +85,7 @@ export const promotionsApi = {
   getById: (id) => axiosClient.get(`/promotions/${id}`),
   create: (data) => axiosClient.post('/promotions', data),
   update: (id, data) => axiosClient.patch(`/promotions/${id}`, data),
-  toggleActive: (id, isActive) => axiosClient.patch(`/promotions/${id}/toggle-active`, { isActive }),
+  toggleActive: (id, isActive) => axiosClient.patch(`/promotions/${id}/toggle`, { isActive }),
   remove: (id) => axiosClient.delete(`/promotions/${id}`),
 };
 

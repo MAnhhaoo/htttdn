@@ -3,9 +3,10 @@ import { Table2, Search } from 'lucide-react';
 import { Badge } from '../../../components/ui';
 import { formatVND } from '../../../utils/formatHelpers';
 
-export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }) {
-  const [statsTab, setStatsTab] = useState('month'); // 'month' | 'quarter' | 'year' | 'employee' | 'product'
+export default function AnalyticsPeriodTables({ selectedYear, statisticsTables, lockedMode }) {
+  const [statsTab, setStatsTab] = useState(lockedMode === 'employee' ? 'employee' : 'month'); // 'month' | 'quarter' | 'year' | 'employee' | 'product'
   const [statsQuickFilter, setStatsQuickFilter] = useState('');
+  const effectiveTab = lockedMode === 'employee' ? 'employee' : statsTab;
 
   const filteredEmployeesStats = useMemo(() => {
     const list = statisticsTables?.byEmployee || [];
@@ -32,11 +33,11 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
   }, [statisticsTables?.byProduct, statsQuickFilter]);
 
   const timeRowsForCurrentTab = useMemo(() => {
-    if (statsTab === 'month') return statisticsTables?.byMonth || [];
-    if (statsTab === 'quarter') return statisticsTables?.byQuarter || [];
-    if (statsTab === 'year') return statisticsTables?.byYear || [];
+    if (effectiveTab === 'month') return statisticsTables?.byMonth || [];
+    if (effectiveTab === 'quarter') return statisticsTables?.byQuarter || [];
+    if (effectiveTab === 'year') return statisticsTables?.byYear || [];
     return [];
-  }, [statsTab, statisticsTables]);
+  }, [effectiveTab, statisticsTables]);
 
   const timeTableTotals = useMemo(
     () =>
@@ -114,51 +115,62 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
       <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/40">
         <div className="flex items-center gap-2 shrink-0">
-          <Table2 className="w-5 h-5 text-indigo-600 shrink-0" />
-          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
-            Bảng Thống Kê Tổng Tiền Hóa Đơn Đa Chiều
+          <Table2 className="w-5 h-5 text-[#1A3A2C] dark:text-[#DEC47E] shrink-0" />
+          <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+            {lockedMode === 'employee'
+              ? `Thống kê hóa đơn theo Nhân viên phụ trách (${statisticsTables?.byEmployee?.length || 0})`
+              : 'Bảng Thống Kê Tổng Tiền Hóa Đơn Theo Thời Gian'}
           </h3>
         </div>
 
-        {/* 5 Tabs Selector */}
-        <div className="flex flex-nowrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto w-fit max-w-full">
-          {[
-            { id: 'month', label: `Theo Tháng (${selectedYear})` },
-            { id: 'quarter', label: `Theo Quý (${selectedYear})` },
-            { id: 'year', label: 'Theo Năm / Các năm' },
-            { id: 'employee', label: `Theo Nhân viên (${statisticsTables?.byEmployee?.length || 0})` },
-            { id: 'product', label: `Theo Sản phẩm (${statisticsTables?.byProduct?.length || 0})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setStatsTab(tab.id);
-                setStatsQuickFilter('');
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
-                statsTab === tab.id
-                  ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {/* Tabs Selector */}
+        {lockedMode !== 'employee' && (
+          <div className="flex flex-nowrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto w-fit max-w-full">
+            {(lockedMode === 'time'
+              ? [
+                  { id: 'month', label: `Theo Tháng (${selectedYear})` },
+                  { id: 'quarter', label: `Theo Quý (${selectedYear})` },
+                  { id: 'year', label: 'Theo Năm / Các năm' },
+                ]
+              : [
+                  { id: 'month', label: `Theo Tháng (${selectedYear})` },
+                  { id: 'quarter', label: `Theo Quý (${selectedYear})` },
+                  { id: 'year', label: 'Theo Năm / Các năm' },
+                  { id: 'employee', label: `Theo Nhân viên (${statisticsTables?.byEmployee?.length || 0})` },
+                  { id: 'product', label: `Theo Sản phẩm (${statisticsTables?.byProduct?.length || 0})` },
+                ]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setStatsTab(tab.id);
+                  setStatsQuickFilter('');
+                }}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  effectiveTab === tab.id
+                    ? 'bg-[#1A3A2C] dark:bg-[#2A5C4A] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Sub-toolbar for quick client-side filter when on Employee or Product tab */}
-      {(statsTab === 'employee' || statsTab === 'product') && (
+      {(effectiveTab === 'employee' || effectiveTab === 'product') && (
         <div className="px-5 py-3 bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            {statsTab === 'employee' ? (
+            {effectiveTab === 'employee' ? (
               <span>
-                Thống kê tổng tiền hóa đơn theo từng <strong>Nhân viên phụ trách</strong> (kết hợp từ bảng <code className="font-mono text-indigo-600">Shipment.carrierId</code> &amp; <code className="font-mono text-indigo-600">OrderStatusHistory.employeeId</code>, mỗi hóa đơn tính 1 lần/NV).
+                Thống kê tổng tiền hóa đơn theo từng <strong>Nhân viên phụ trách</strong> (mỗi hóa đơn tính 1 lần/NV).
               </span>
             ) : (
               <span>
-                Thống kê tổng thành tiền và số lượng bán theo từng <strong>Sản phẩm</strong> (nhóm trực tiếp từ bảng <code className="font-mono text-indigo-600">OrderDetail</code>).
+                Thống kê tổng thành tiền và số lượng bán theo từng <strong>Sản phẩm</strong>.
               </span>
             )}
           </div>
@@ -169,7 +181,7 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
               value={statsQuickFilter}
               onChange={(e) => setStatsQuickFilter(e.target.value)}
               placeholder={
-                statsTab === 'employee'
+                effectiveTab === 'employee'
                   ? 'Lọc nhanh tên NV, mã NV, phòng ban...'
                   : 'Lọc nhanh tên SP, loại sản phẩm, gian hàng...'
               }
@@ -181,14 +193,14 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
 
       {/* Table Content */}
       <div className="overflow-x-auto">
-        {(statsTab === 'month' || statsTab === 'quarter' || statsTab === 'year') && (
+        {(effectiveTab === 'month' || effectiveTab === 'quarter' || effectiveTab === 'year') && (
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="px-4 py-3">
-                  {statsTab === 'month'
+                  {effectiveTab === 'month'
                     ? `Tháng (Năm ${selectedYear})`
-                    : statsTab === 'quarter'
+                    : effectiveTab === 'quarter'
                     ? `Quý (Năm ${selectedYear})`
                     : 'Năm'}
                 </th>
@@ -243,9 +255,9 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
               <tfoot className="bg-indigo-50/70 dark:bg-indigo-950/40 border-t-2 border-indigo-200 dark:border-indigo-800 font-bold text-slate-800 dark:text-slate-100">
                 <tr>
                   <td className="px-4 py-3 uppercase text-indigo-700 dark:text-indigo-300">
-                    {statsTab === 'month'
+                    {effectiveTab === 'month'
                       ? `TỔNG CỘNG 12 THÁNG (${selectedYear})`
-                      : statsTab === 'quarter'
+                      : effectiveTab === 'quarter'
                       ? `TỔNG CỘNG 4 QUÝ (${selectedYear})`
                       : 'TỔNG CỘNG TẤT CẢ CÁC NĂM'}
                   </td>
@@ -264,7 +276,7 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
           </table>
         )}
 
-        {statsTab === 'employee' && (
+        {effectiveTab === 'employee' && (
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>
@@ -339,7 +351,7 @@ export default function AnalyticsPeriodTables({ selectedYear, statisticsTables }
           </table>
         )}
 
-        {statsTab === 'product' && (
+        {effectiveTab === 'product' && (
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
               <tr>

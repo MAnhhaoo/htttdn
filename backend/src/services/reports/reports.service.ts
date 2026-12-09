@@ -8,7 +8,10 @@ import {
   buildCustomerDemographicsAndPreferences,
   buildCustomerReport,
 } from './reports-customer.helper';
-import { buildClientPersonalSpending } from './reports-rankings.helper';
+import {
+  buildClientPersonalSpending,
+  buildVendorRankings,
+} from './reports-rankings.helper';
 import {
   getFinanceTierForDate,
   loadFinanceConfigHistory,
@@ -97,5 +100,11 @@ export class ReportsService {
   clientPersonalSpending(clientId: string) {
     // Trả về tổng chi tiêu, số đơn hàng và phân bổ mua sắm theo danh mục của khách hàng
     return buildClientPersonalSpending(this.prisma, clientId);
+  }
+
+  // Thống kê bảng xếp hạng Top 10 sản phẩm bán chạy và Top 10 khách hàng mua nhiều nhất của một gian hàng
+  vendorRankings(vendorId: string, query: AnalyticsReportQueryDto) {
+    // Trả về danh sách Top sản phẩm và Top khách hàng chỉ thuộc phạm vi đơn hoàn tất của gian hàng đó
+    return buildVendorRankings(this.prisma, vendorId, query);
   }
 }

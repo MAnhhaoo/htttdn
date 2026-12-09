@@ -548,7 +548,7 @@ export function BaseVoucherFormModal({
                 aria-label="Min Order Amount"
                 type="number"
                 min="0"
-                step="1000"
+                step="1"
                 placeholder="VD: 200000 (bỏ trống = không giới hạn)"
                 value={formData.minOrderAmount}
                 onChange={(e) => setFormData({ ...formData, minOrderAmount: e.target.value })}
@@ -558,7 +558,7 @@ export function BaseVoucherFormModal({
                 aria-label="Max Discount Amount"
                 type="number"
                 min="1"
-                step="1000"
+                step="1"
                 placeholder="VD: 100000 (áp dụng cho giảm %)"
                 value={formData.maxDiscountAmount}
                 onChange={(e) => setFormData({ ...formData, maxDiscountAmount: e.target.value })}
@@ -691,8 +691,11 @@ export function BaseVoucherFormModal({
                         formData.discountType === 'percentage'
                           ? (price * Math.min(Number(formData.discountValue), 100)) / 100
                           : Number(formData.discountValue);
-                      if (voucherToEdit?.maxDiscountAmount != null) {
-                        discount = Math.min(discount, Number(voucherToEdit.maxDiscountAmount));
+                      if (
+                        formData.discountType === 'percentage' &&
+                        Number(formData.maxDiscountAmount) > 0
+                      ) {
+                        discount = Math.min(discount, Number(formData.maxDiscountAmount));
                       }
                       return (
                         <p key={product.id}>

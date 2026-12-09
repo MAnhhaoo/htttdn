@@ -229,8 +229,11 @@ export default function OrdersSlaView({
                     <span className="font-bold text-sm text-slate-800 dark:text-white truncate">
                       {activeSlaTarget?.assignedVendor?.name || 'Tổng kho MIVA'}
                     </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                      {activeSlaTarget?.assignedVendor?.code || 'VND-SYS'}
+                    <span
+                      className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 truncate max-w-[200px]"
+                      title={activeSlaTarget?.assignedVendor?.email || activeSlaTarget?.assignedVendor?.code || 'VND-SYS'}
+                    >
+                      {activeSlaTarget?.assignedVendor?.email || activeSlaTarget?.assignedVendor?.code || 'VND-SYS'}
                     </span>
                   </div>
                   {selectedSla && (

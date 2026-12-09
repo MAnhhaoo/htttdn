@@ -293,4 +293,24 @@ describe('Promotions 3-Tier Pricing', () => {
     expect(parsed.status).toBeUndefined();
     expect(parsed.isActive).toBeUndefined();
   });
+
+  it('rejects activating an expired promotion campaign until its endDate is extended', async () => {
+    const prisma = {
+      extended: {
+        promotionCampaign: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: campaignId,
+            endDate: new Date(Date.now() - 86_400_000),
+            status: 'expired',
+          }),
+          update: jest.fn(),
+        },
+      },
+    };
+    const service = new PromotionsService(prisma as unknown as PrismaService);
+    await expect(service.toggleActive(campaignId, true)).rejects.toThrow(
+      /hết hạn/i,
+    );
+    expect(prisma.extended.promotionCampaign.update).not.toHaveBeenCalled();
+  });
 });

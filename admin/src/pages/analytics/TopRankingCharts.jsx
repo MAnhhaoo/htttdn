@@ -12,7 +12,18 @@ import {
 import { Trophy, Users, Store, Package, CalendarRange } from 'lucide-react';
 import { formatVND } from '../../utils/formatHelpers';
 
-const PRODUCT_COLORS = ['#1A3A2C', '#C9A84C', '#2563EB', '#EA580C', '#7C3AED'];
+const PRODUCT_COLORS = [
+  '#1A3A2C',
+  '#C9A84C',
+  '#2563EB',
+  '#EA580C',
+  '#7C3AED',
+  '#0D9488',
+  '#3C8C6C',
+  '#D97706',
+  '#DB2777',
+  '#64748B',
+];
 
 function shortName(name, max = 22) {
   if (!name) return '—';
@@ -79,20 +90,28 @@ export default function TopRankingCharts({
     [topVendors, topN],
   );
 
-  const quarterlyProducts = useMemo(
-    () => top5ProductsByQuarter?.products || [],
-    [top5ProductsByQuarter],
-  );
+  const quarterlyProducts = useMemo(() => {
+    const source = top5ProductsByQuarter?.allProducts?.length
+      ? top5ProductsByQuarter.allProducts
+      : top5ProductsByQuarter?.products || [];
+    return source.slice(0, topN);
+  }, [top5ProductsByQuarter, topN]);
   const quarterlyChartData = useMemo(() => {
-    const quarters = top5ProductsByQuarter?.quarters || [];
-    return quarters.map((q) => {
-      const row = { quarter: q.quarter, label: q.label };
+    const reportYear = top5ProductsByQuarter?.year || year;
+    const qDefs = [
+      { quarter: 'Q1', label: `Quý 1/${reportYear}`, field: 'q1' },
+      { quarter: 'Q2', label: `Quý 2/${reportYear}`, field: 'q2' },
+      { quarter: 'Q3', label: `Quý 3/${reportYear}`, field: 'q3' },
+      { quarter: 'Q4', label: `Quý 4/${reportYear}`, field: 'q4' },
+    ];
+    return qDefs.map(({ quarter, label, field }) => {
+      const row = { quarter, label };
       quarterlyProducts.forEach((p, idx) => {
-        row[`p${idx}`] = Number(q.values?.[p.productName] || 0);
+        row[`p${idx}`] = Number(p?.[field] || 0);
       });
       return row;
     });
-  }, [top5ProductsByQuarter, quarterlyProducts]);
+  }, [top5ProductsByQuarter, year, quarterlyProducts]);
 
   return (
     <div className="space-y-6">
@@ -125,16 +144,16 @@ export default function TopRankingCharts({
         </div>
       </div>
 
-      {/* Chart 1: Top 5 Products Revenue by Quarter (Q1-Q4) of Current Year */}
+      {/* Chart 1: Top 5 / Top 10 Products Revenue by Quarter (Q1-Q4) of Current Year */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
               <CalendarRange className="w-5 h-5 text-indigo-600" />
-              Biểu đồ Top 5 Sản phẩm — Tổng tiền theo Quý (Q1–Q4) năm {top5ProductsByQuarter?.year || year}
+              Biểu đồ Top {topN} Sản phẩm — Tổng tiền theo Quý (Q1–Q4) năm {top5ProductsByQuarter?.year || year}
             </h3>
             <p className="text-xs text-slate-500">
-              So sánh tổng doanh thu từng quý trong năm hiện hành của 5 sản phẩm dẫn đầu
+              So sánh tổng doanh thu từng quý trong năm hiện hành của {topN} sản phẩm dẫn đầu
             </p>
           </div>
         </div>

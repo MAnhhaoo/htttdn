@@ -26,6 +26,13 @@ export default function Header() {
   const { totalItems } = useCart();
   const { categories } = useCategories();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const urlQuery = useMemo(() => new URLSearchParams(location.search).get('q') || '', [location.search]);
+  const [searchInput, setSearchInput] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  if (prevUrlQuery !== urlQuery) {
+    setPrevUrlQuery(urlQuery);
+    setSearchInput(urlQuery);
+  }
 
   // Stable YYYY-MM-DD date string for "Sản phẩm mới" so React Query's cache is preserved across renders
   const newArrivalsDate = useMemo(() => {
@@ -51,13 +58,21 @@ export default function Header() {
     };
   }, [isMobileMenuOpen]);
 
+  const executeOrSearch = (rawQuery) => {
+    const cleaned = (rawQuery || '').trim();
+    setIsMobileMenuOpen(false);
+    if (cleaned) {
+      setSearchInput(cleaned);
+      navigate(`/products?q=${encodeURIComponent(cleaned)}`);
+    } else {
+      setSearchInput('');
+      navigate('/products');
+    }
+  };
+
   const handleSearch = (e) => {
     e.preventDefault();
-    const query = e.target.search.value;
-    if (query) {
-      navigate(`/products?q=${encodeURIComponent(query)}`);
-      setIsMobileMenuOpen(false);
-    }
+    executeOrSearch(searchInput);
   };
 
   return (
@@ -90,17 +105,30 @@ export default function Header() {
           </div>
 
           {/* Desktop Search */}
-          <div className="flex-1 max-w-2xl hidden lg:block">
+          <div className="flex-1 max-w-2xl hidden lg:block relative">
             <form onSubmit={handleSearch} className="relative flex items-center">
               <input
                 type="text"
                 name="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                autoComplete="off"
                 placeholder="Tìm kiếm sản phẩm..."
-                className="w-full pl-5 pr-12 py-2.5 bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border focus:border-primary focus:bg-white dark:focus:bg-dark-card rounded-full text-sm outline-none transition-all text-light-text dark:text-dark-text placeholder-light-muted dark:placeholder-dark-muted"
+                className="w-full pl-5 pr-20 py-2.5 bg-light-surface dark:bg-dark-surface border border-light-border dark:border-dark-border focus:border-primary focus:bg-white dark:focus:bg-dark-card rounded-full text-sm outline-none transition-all text-light-text dark:text-dark-text placeholder-light-muted dark:placeholder-dark-muted"
               />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput('')}
+                  aria-label="Xóa nội dung tìm kiếm"
+                  className="absolute right-11 p-1 text-light-muted hover:text-light-text dark:hover:text-dark-text transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="submit"
-                className="absolute right-3 p-1.5 text-light-muted dark:text-dark-muted hover:text-primary dark:hover:text-primary transition-colors"
+                className="absolute right-3 p-1.5 text-light-muted dark:text-dark-muted hover:text-primary dark:hover:text-primary transition-colors cursor-pointer"
                 aria-label="Tìm kiếm"
               >
                 <Search className="w-5 h-5" />
@@ -262,6 +290,8 @@ export default function Header() {
                   <input
                     type="text"
                     name="search"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
                     placeholder="Tìm kiếm..."
                     className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-dark-card border border-light-border dark:border-dark-border focus:border-primary rounded-xl text-sm outline-none transition-all text-light-text dark:text-dark-text"
                   />

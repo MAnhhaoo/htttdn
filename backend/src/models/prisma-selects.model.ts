@@ -4,6 +4,7 @@ export const VENDOR_SUMMARY_SELECT = {
   id: true,
   fullName: true,
   storeName: true,
+  email: true,
   phone: true,
   avatarUrl: true,
   address: true,

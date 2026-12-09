@@ -29,6 +29,7 @@ function extractOrderVendors(order) {
         id: vId,
         name: d.vendorName || `Gian hàng đối tác (${vId.slice(0, 8)})`,
         storeName: d.vendorName || 'Gian hàng đối tác',
+        email: d.vendorEmail || '',
         code: formatVendorCode(vId, d.vendorCode),
         phone: '0900000000',
         region: 'Kho hàng đối tác MIVA',
@@ -160,7 +161,7 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
       toast.error('Đơn hàng không chứa thông tin đối tác Vendor hợp lệ.');
       return;
     }
-    const fullNote = `[Chuyển Vendor: ${vendor.name} (${vendor.code})] SLA: ${slaHours}h. Ghi chú: ${transferNote.trim()}`;
+    const fullNote = `[Chuyển Vendor: ${vendor.name} (${vendor.email || vendor.code})] SLA: ${slaHours}h. Ghi chú: ${transferNote.trim()}`;
     try {
       setSubmitting(true);
       await ordersApi.updateStatus(order.id, {
@@ -541,8 +542,11 @@ function OrderActionModalBody({ order, mode, onClose, onSuccess }) {
                                 <span className="font-bold text-slate-800 dark:text-white">
                                   {vendor.name}
                                 </span>
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#FBF7EC] dark:bg-[#C9A84C]/15 text-[#8C6B1F] dark:text-[#DEC47E] font-semibold">
-                                  {vendor.code}
+                                <span
+                                  className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#FBF7EC] dark:bg-[#C9A84C]/15 text-[#8C6B1F] dark:text-[#DEC47E] font-semibold truncate max-w-[200px]"
+                                  title={vendor.email || vendor.code}
+                                >
+                                  {vendor.email || vendor.code}
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400">

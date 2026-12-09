@@ -38,13 +38,13 @@ export class AdminsService extends PrismaBaseService<'admin'> {
   // Lấy danh sách quản trị viên có phân trang và lọc theo trạng thái hoạt động
   async getAdmins({ status, ...query }: GetAdminsPaginationDto) {
     // Trả về danh sách quản trị viên đã phân trang
-    return this.findAdmins(query, {
+    return this.searchAdmins(query, {
       ...(status ? { status } : {}),
     });
   }
 
-  // Hàm nội bộ dựng điều kiện tìm kiếm đa trường và truy vấn danh sách admin phân trang
-  private async findAdmins(
+  // Hàm nội bộ tìm kiếm đa trường và truy vấn danh sách admin phân trang
+  private async searchAdmins(
     { page = 1, itemPerPage = 10, search }: GetAdminsPaginationDto,
     scope: Prisma.AdminWhereInput,
   ) {

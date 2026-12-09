@@ -596,17 +596,25 @@ export default function VoucherManagement() {
       />
 
       <ExtendEndDateModal
-        isOpen={extendModalOpen}
+        isOpen={extendModalOpen && Boolean(voucherToExtend)}
         onClose={() => {
           setExtendModalOpen(false);
           setVoucherToExtend(null);
         }}
-        voucher={voucherToExtend}
-        onConfirm={async (voucherId, newEndDate) => {
-          await vouchersApi.extendVoucher(voucherId, newEndDate);
-          toast.success(`Đã gia hạn voucher "${voucherToExtend?.code}" thành công`);
-          setExtendModalOpen(false);
-          setVoucherToExtend(null);
+        title={
+          voucherToExtend
+            ? `Gia hạn thời hạn Voucher: ${voucherToExtend.code}`
+            : 'Gia hạn thời gian áp dụng'
+        }
+        itemTitle={voucherToExtend?.name}
+        itemCode={voucherToExtend?.code}
+        currentEndDate={voucherToExtend?.endDate}
+        onConfirm={async (isoEnd) => {
+          if (!voucherToExtend) return;
+          await vouchersApi.extendVoucher(voucherToExtend.id, isoEnd);
+          toast.success(
+            `Đã gia hạn voucher "${voucherToExtend.code}" đến ${formatDate(isoEnd)} thành công`,
+          );
           await fetchVouchers();
         }}
       />

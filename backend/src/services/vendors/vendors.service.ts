@@ -43,13 +43,13 @@ export class VendorsService extends PrismaBaseService<'vendor'> {
   // Lấy danh sách vendor có phân trang và lọc theo trạng thái hoạt động
   async getVendors({ status, ...query }: GetVendorsPaginationDto) {
     // Trả về danh sách vendor đã phân trang theo điều kiện lọc
-    return this.findVendors(query, {
+    return this.searchVendors(query, {
       ...(status ? { status } : {}),
     });
   }
 
-  // Hàm nội bộ dựng điều kiện tìm kiếm đa trường và truy vấn danh sách vendor phân trang
-  private async findVendors(
+  // Hàm nội bộ tìm kiếm đa trường và truy vấn danh sách vendor phân trang
+  private async searchVendors(
     { page = 1, itemPerPage = 10, search }: GetVendorsPaginationDto,
     scope: Prisma.VendorWhereInput,
   ) {

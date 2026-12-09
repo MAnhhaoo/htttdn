@@ -45,7 +45,7 @@ async function main() {
       where: { vendorId: vendor.id, status: 'active', deletedAt: null, category: { deletedAt: null } },
       select: { id: true, description: true },
     });
-    const voucher = await prisma.voucher.findFirst({ where: { vendorId: vendor.id }, select: { id: true } });
+    const voucher = await prisma.voucher.findFirst({ where: { vendorId: vendor.id, deletedAt: null }, select: { id: true } });
     const vendorSurvey = await prisma.survey.findFirst({ where: { vendorId: vendor.id, deletedAt: null }, select: { id: true } });
     const adminSurvey = await prisma.survey.findFirst({ where: { adminId: admin.id, deletedAt: null }, select: { id: true } });
     const order = await prisma.order.findFirst({ where: { payment: { isNot: null } }, select: { id: true } })

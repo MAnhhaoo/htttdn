@@ -7,6 +7,7 @@ import AnalyticsHeaderBar from './components/AnalyticsHeaderBar';
 import AnalyticsRevenueCharts from './components/AnalyticsRevenueCharts';
 import AnalyticsKpiGrid from './components/AnalyticsKpiGrid';
 import AnalyticsPeriodTables from './components/AnalyticsPeriodTables';
+import AnalyticsProductQuarterlyView from './components/AnalyticsProductQuarterlyView';
 import AnalyticsFinanceModal from './components/AnalyticsFinanceModal';
 
 const DEFAULT_FINANCE_CONFIG = {
@@ -26,6 +27,9 @@ export default function Analytics() {
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth() + 1;
   const currentQuarter = Math.ceil(currentMonth / 3);
+
+  // Report sub-tab: 'revenue' | 'time' | 'employee' | 'products' | 'rankings'
+  const [activeReportTab, setActiveReportTab] = useState('revenue');
 
   // Period controls: 'all' | 'custom' | 'year' | 'quarter' | 'month' | 'week'
   const [period, setPeriod] = useState('all');
@@ -262,8 +266,10 @@ export default function Analytics() {
   } = analyticsData;
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="space-y-4 pb-8">
       <AnalyticsHeaderBar
+        activeReportTab={activeReportTab}
+        onReportTabChange={setActiveReportTab}
         loading={loading}
         exportingExcel={exportingExcel}
         onExportExcel={handleExportExcel}
@@ -286,36 +292,68 @@ export default function Analytics() {
         summary={summary}
       />
 
-      <AnalyticsKpiGrid
-        summary={summary}
-        financeConfig={financeConfig}
-        period={period}
-      />
+      {activeReportTab === 'revenue' && (
+        <>
+          <AnalyticsKpiGrid
+            summary={summary}
+            financeConfig={financeConfig}
+            period={period}
+          />
+          <AnalyticsRevenueCharts
+            period={period}
+            startDate={startDate}
+            endDate={endDate}
+            financeConfig={financeConfig}
+            chartData={chartData}
+            topVendors={topVendors}
+            topProducts={topProducts}
+          />
+        </>
+      )}
 
-      <AnalyticsRevenueCharts
-        period={period}
-        startDate={startDate}
-        endDate={endDate}
-        financeConfig={financeConfig}
-        chartData={chartData}
-        topVendors={topVendors}
-        topProducts={topProducts}
-      />
+      {activeReportTab === 'time' && (
+        <>
+          <AnalyticsKpiGrid
+            summary={summary}
+            financeConfig={financeConfig}
+            period={period}
+          />
+          <AnalyticsPeriodTables
+            selectedYear={selectedYear}
+            statisticsTables={statisticsTables}
+            lockedMode="time"
+          />
+        </>
+      )}
 
-      <AnalyticsPeriodTables
-        selectedYear={selectedYear}
-        statisticsTables={statisticsTables}
-      />
+      {activeReportTab === 'employee' && (
+        <AnalyticsPeriodTables
+          selectedYear={selectedYear}
+          statisticsTables={statisticsTables}
+          lockedMode="employee"
+        />
+      )}
 
-      <TopRankingCharts
-        year={selectedYear}
-        topProducts={topProducts}
-        topProductsByRevenue={topProductsByRevenue}
-        topVendors={topVendors}
-        topCustomersBySpend={topCustomersBySpend}
-        topCustomersByPurchase={topCustomersByPurchase}
-        top5ProductsByQuarter={top5ProductsByQuarter}
-      />
+      {activeReportTab === 'products' && (
+        <AnalyticsProductQuarterlyView
+          year={selectedYear}
+          activeFilterLabel={summary?.activeFilterLabel}
+          top5ProductsByQuarter={top5ProductsByQuarter}
+          byProduct={statisticsTables?.byProduct || []}
+        />
+      )}
+
+      {activeReportTab === 'rankings' && (
+        <TopRankingCharts
+          year={selectedYear}
+          topProducts={topProducts}
+          topProductsByRevenue={topProductsByRevenue}
+          topVendors={topVendors}
+          topCustomersBySpend={topCustomersBySpend}
+          topCustomersByPurchase={topCustomersByPurchase}
+          top5ProductsByQuarter={top5ProductsByQuarter}
+        />
+      )}
 
       <AnalyticsFinanceModal
         isOpen={isConfigOpen}

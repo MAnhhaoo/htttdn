@@ -56,6 +56,13 @@ export function createPromotionsRoutes(
     controller.toggle,
   );
   router.patch(
+    '/:id/toggle-active',
+    ...adminOnly,
+    validateUuidParam('id'),
+    validateBody(TogglePromotionCampaignSchema),
+    controller.toggle,
+  );
+  router.patch(
     '/:id',
     ...adminOnly,
     validateUuidParam('id'),

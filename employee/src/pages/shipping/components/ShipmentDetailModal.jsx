@@ -34,7 +34,7 @@ export default function ShipmentDetailModal({ isOpen, shipment, onClose }) {
             <p className="text-slate-500 dark:text-slate-400">
               {shipment.order?.vendor?.storeName || 'Miva Direct'}
               {shipment.order?.vendor?.id
-                ? ` (${formatVendorCode(shipment.order.vendor.id)})`
+                ? ` (${shipment.order.vendor.email || formatVendorCode(shipment.order.vendor.id)})`
                 : ''}
             </p>
           </div>

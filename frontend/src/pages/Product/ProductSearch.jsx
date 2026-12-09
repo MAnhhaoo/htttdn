@@ -1,8 +1,9 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { SlidersHorizontal, X, ChevronRight, Search } from 'lucide-react';
 import { useProducts } from '../../hooks/useProducts';
 import { useCategories } from '../../hooks/useCategories';
+import { parseOrSearchTerms } from '../../utils/smartSearch';
 import ProductGrid from '../../components/product/ProductGrid/ProductGrid';
 import ProductSearchFilterPanel from './components/ProductSearchFilterPanel';
 
@@ -14,6 +15,8 @@ export default function ProductSearch() {
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [showAllCategories, setShowAllCategories] = useState(false);
   const productGridRef = useRef(null);
+  const catalogContentRef = useRef(null);
+  const sidebarScrollRef = useRef(null);
 
   // Read URL params
   const q = searchParams.get('q') || '';
@@ -26,14 +29,20 @@ export default function ProductSearch() {
   const sortBy = searchParams.get('sortBy') || 'newest';
   const page = parseInt(searchParams.get('page') || '1', 10);
 
-  // Local price input state for smooth typing before applying
+  // Local draft state: giá nhập tay và riêng mục "Lọc nâng cao & Sắp xếp" (chỉ áp dụng khi nhấn Áp dụng)
   const [inputMinPrice, setInputMinPrice] = useState(minPrice);
   const [inputMaxPrice, setInputMaxPrice] = useState(maxPrice);
+  const [draftInStockOnly, setDraftInStockOnly] = useState(inStockOnly);
+  const [draftOnSaleOnly, setDraftOnSaleOnly] = useState(onSaleOnly);
+  const [draftSortBy, setDraftSortBy] = useState(sortBy);
 
   useEffect(() => {
     setInputMinPrice(minPrice);
     setInputMaxPrice(maxPrice);
-  }, [minPrice, maxPrice]);
+    setDraftInStockOnly(inStockOnly);
+    setDraftOnSaleOnly(onSaleOnly);
+    setDraftSortBy(sortBy);
+  }, [minPrice, maxPrice, inStockOnly, onSaleOnly, sortBy]);
 
   const { products, isLoading, isFetching, isError, refetch, meta } = useProducts({
     q,
@@ -47,6 +56,10 @@ export default function ProductSearch() {
     page,
     limit: ITEMS_PER_PAGE,
   });
+
+  // Phân tích các cụm từ HOẶC ngăn cách bằng dấu "," để hiển thị trực quan
+  const orSearchTerms = useMemo(() => parseOrSearchTerms(q), [q]);
+  const hasOrSearchTerms = orSearchTerms.length > 1;
 
   // Fetch all categories for filter sidebar
   const { categories, isLoading: isLoadingCategories } = useCategories({ itemPerPage: 100 });
@@ -67,6 +80,27 @@ export default function ProductSearch() {
     ? categories.find((c) => c.slug === category)?.name || category
     : '';
 
+  // Cuộn mượt đúng tới đầu vùng sản phẩm + bộ lọc (ngay dưới header cố định, không nhảy lên đầu trang hay tụt xuống footer)
+  const scrollToProductGrid = useCallback(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    requestAnimationFrame(() => {
+      const targetEl = catalogContentRef.current;
+      if (!targetEl) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const headerEl = document.querySelector('header');
+      const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 146;
+      const targetTop = Math.max(
+        0,
+        targetEl.getBoundingClientRect().top + window.scrollY - headerHeight - 16,
+      );
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    });
+  }, []);
+
   // ── Handlers ──
   const updateParams = useCallback(
     (updates) => {
@@ -82,54 +116,85 @@ export default function ProductSearch() {
       if (!('page' in updates)) {
         newParams.delete('page');
       }
-      setSearchParams(newParams);
+      setSearchParams(newParams, { preventScrollReset: true });
+      scrollToProductGrid();
     },
-    [searchParams, setSearchParams],
+    [searchParams, setSearchParams, scrollToProductGrid],
   );
 
+  // Loại sản phẩm: chọn là tìm ngay
   const handleCategoryChange = (slug) => {
     updateParams({ category: slug || '' });
     setMobileFilterOpen(false);
   };
 
+  // Khoảng giá nhập tay: áp dụng ngay khi nhấn Áp dụng giá / Enter
   const handleApplyPrice = (e) => {
     if (e) e.preventDefault();
-    const min = inputMinPrice ? Math.max(0, parseInt(inputMinPrice, 10)) : '';
-    const max = inputMaxPrice ? Math.max(0, parseInt(inputMaxPrice, 10)) : '';
-    updateParams({
-      minPrice: min,
-      maxPrice: max,
-    });
+    let min = inputMinPrice !== '' ? Math.max(0, parseInt(inputMinPrice, 10)) : '';
+    let max = inputMaxPrice !== '' ? Math.max(0, parseInt(inputMaxPrice, 10)) : '';
+    if (Number.isNaN(min)) min = '';
+    if (Number.isNaN(max)) max = '';
+    if (min !== '' && max !== '' && min > max) {
+      [min, max] = [max, min];
+    }
+    updateParams({ minPrice: min, maxPrice: max });
     setMobileFilterOpen(false);
   };
 
+  // Mức giá chọn nhanh: nhấn là tìm ngay (nhấn lại mức đang chọn để bỏ chọn)
   const handlePresetPrice = (min, max) => {
-    setInputMinPrice(min ? String(min) : '');
-    setInputMaxPrice(max ? String(max) : '');
+    const minStr = min ? String(min) : '';
+    const maxStr = max ? String(max) : '';
+    const isSame = String(minPrice) === minStr && String(maxPrice) === maxStr;
+    const nextMin = isSame ? '' : minStr;
+    const nextMax = isSame ? '' : maxStr;
+    setInputMinPrice(nextMin);
+    setInputMaxPrice(nextMax);
+    updateParams({ minPrice: nextMin, maxPrice: nextMax });
+    setMobileFilterOpen(false);
+  };
+
+  // Riêng mục "Lọc nâng cao & Sắp xếp": chỉ áp dụng khi nhấn nút Áp dụng
+  const handleApplyAdvancedFilters = () => {
     updateParams({
-      minPrice: min ? String(min) : '',
-      maxPrice: max ? String(max) : '',
+      inStockOnly: draftInStockOnly ? 'true' : '',
+      onSaleOnly: draftOnSaleOnly ? 'true' : '',
+      sortBy: draftSortBy === 'newest' ? '' : draftSortBy,
     });
     setMobileFilterOpen(false);
   };
 
   const handlePageChange = (newPage) => {
     updateParams({ page: newPage > 1 ? String(newPage) : '' });
-    setTimeout(() => {
-      productGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
   };
 
   const handleResetFilters = () => {
     setInputMinPrice('');
     setInputMaxPrice('');
-    setSearchParams({});
+    setDraftInStockOnly(false);
+    setDraftOnSaleOnly(false);
+    setDraftSortBy('newest');
+    setSearchParams({}, { preventScrollReset: true });
     setMobileFilterOpen(false);
+    if (sidebarScrollRef.current) {
+      sidebarScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    scrollToProductGrid();
   };
 
   const hasActiveFilters = Boolean(
     q || category || minPrice || maxPrice || inStockOnly || onSaleOnly || sortBy !== 'newest',
   );
+
+  const hasDraftAdvancedFilters = Boolean(
+    draftInStockOnly || draftOnSaleOnly || draftSortBy !== 'newest',
+  );
+
+  const hasPendingAdvancedChanges =
+    draftInStockOnly !== inStockOnly ||
+    draftOnSaleOnly !== onSaleOnly ||
+    draftSortBy !== sortBy;
 
   // Lock body scroll when mobile filter is open
   useEffect(() => {
@@ -162,11 +227,15 @@ export default function ProductSearch() {
     minPrice,
     maxPrice,
     onPresetPrice: handlePresetPrice,
-    inStockOnly,
-    onSaleOnly,
-    sortBy,
-    onUpdateParams: updateParams,
-    hasActiveFilters,
+    inStockOnly: draftInStockOnly,
+    onInStockChange: setDraftInStockOnly,
+    onSaleOnly: draftOnSaleOnly,
+    onSaleChange: setDraftOnSaleOnly,
+    sortBy: draftSortBy,
+    onSortByChange: setDraftSortBy,
+    onApplyAdvancedFilters: handleApplyAdvancedFilters,
+    hasPendingAdvancedChanges,
+    hasActiveFilters: hasActiveFilters || hasDraftAdvancedFilters,
     onResetFilters: handleResetFilters,
   };
 
@@ -212,6 +281,25 @@ export default function ProductSearch() {
                 </>
               )}
             </p>
+            {hasOrSearchTerms && (
+              <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-light-muted dark:text-dark-muted font-medium">
+                  Tìm nhiều từ khóa:
+                </span>
+                {orSearchTerms.map((term, idx) => (
+                  <span key={idx} className="inline-flex items-center gap-1.5">
+                    {idx > 0 && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                        HOẶC
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-card border border-light-border dark:border-dark-border font-semibold text-light-text dark:text-dark-text">
+                      {term}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Mobile filter button */}
@@ -234,7 +322,11 @@ export default function ProductSearch() {
             {category && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary">
                 Loại sản phẩm: {activeCategoryName}
-                <button onClick={() => handleCategoryChange('')} className="hover:opacity-75">
+                <button
+                  type="button"
+                  onClick={() => updateParams({ category: '' })}
+                  className="hover:opacity-75"
+                >
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -243,7 +335,11 @@ export default function ProductSearch() {
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                 Giá: {minPrice ? formatVND(Number(minPrice)) : '0đ'} -{' '}
                 {maxPrice ? formatVND(Number(maxPrice)) : 'Vô cực'}
-                <button onClick={() => handlePresetPrice('', '')} className="hover:opacity-75">
+                <button
+                  type="button"
+                  onClick={() => updateParams({ minPrice: '', maxPrice: '' })}
+                  className="hover:opacity-75"
+                >
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -315,10 +411,13 @@ export default function ProductSearch() {
         )}
 
         {/* Main Layout */}
-        <div className="flex gap-8">
+        <div ref={catalogContentRef} className="flex gap-8">
           {/* Desktop Sidebar */}
           <aside className="hidden lg:block w-64 shrink-0">
-            <div className="sticky top-24 card-surface rounded-2xl p-5 border border-light-border dark:border-dark-border">
+            <div
+              ref={sidebarScrollRef}
+              className="sticky top-40 max-h-[calc(100vh-11rem)] overflow-y-auto scroll-pb-6 card-surface rounded-2xl p-5 border border-light-border dark:border-dark-border"
+            >
               <h3 className="text-sm font-bold uppercase tracking-widest text-light-text dark:text-dark-text mb-4 font-sans flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-primary" />
                 Bộ lọc

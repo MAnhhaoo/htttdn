@@ -12,7 +12,9 @@ import {
   FileSpreadsheet,
   Loader2,
   Filter,
+  CalendarPlus,
 } from 'lucide-react';
+import { ExtendEndDateModal } from '@shared/components/common/ExtendEndDateModal';
 import { promotionsApi, excelApi, downloadBlobResponse } from '../../api';
 import { Button, Badge, Select, useToast, useConfirm } from '../../components/ui';
 import { formatCurrency, formatDate } from '../../utils/formatHelpers';
@@ -46,9 +48,11 @@ export default function PromotionManagement() {
   const [selectedCampaign, setSelectedCampaign] = useState(null);
   const [subTab, setSubTab] = useState('products'); // 'products' | 'tiers' | 'vouchers'
 
-  // Form Modal
+  // Form Modal & Extend Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
+  const [extendTarget, setExtendTarget] = useState(null); // { campaign, activateAfter }
 
   const requestKey = `${search}|${yearFilter}|${activeFilter}|${kindFilter}|${fromDate}|${toDate}|${reloadKey}`;
   const [loadedKey, setLoadedKey] = useState('');
@@ -98,30 +102,81 @@ export default function PromotionManagement() {
     };
   }, [search, yearFilter, activeFilter, kindFilter, fromDate, toDate, requestKey, toast]);
 
+  const applyCampaignUpdateInPlace = useCallback(
+    (updated) => {
+      if (!updated?.id) return;
+      setCampaigns((prev) => {
+        const mapped = prev.map((item) => (item.id === updated.id ? updated : item));
+        if (activeFilter === 'true') return mapped.filter((item) => Boolean(item.isActive));
+        if (activeFilter === 'false') return mapped.filter((item) => !item.isActive);
+        return mapped;
+      });
+      setSelectedCampaign((prev) => (prev?.id === updated.id ? updated : prev));
+    },
+    [activeFilter],
+  );
+
   const handleToggleActive = async (campaign, e) => {
     e?.stopPropagation();
+    if (togglingId === campaign.id) return;
+
     const nextState = !campaign.isActive;
+    const isExpired = Boolean(campaign.endDate && new Date(campaign.endDate) <= new Date());
+
+    // Nếu chương trình đã hết hạn và người dùng muốn bật lại -> bắt buộc thiết lập ngày kết thúc mới trước
+    if (nextState && isExpired) {
+      toast.error(
+        `Chương trình "${campaign.name}" đã hết hạn. Vui lòng thiết lập lại thời gian kết thúc mới trước khi bật lại!`,
+      );
+      setExtendTarget({ campaign, activateAfter: true });
+      return;
+    }
+
     try {
-      await promotionsApi.toggleActive(campaign.id, nextState);
+      setTogglingId(campaign.id);
+      const res = await promotionsApi.toggleActive(campaign.id, nextState);
+      const updated = res?.data ?? res;
+      applyCampaignUpdateInPlace(updated);
       toast.success(
         nextState
           ? `Đã kích hoạt chương trình "${campaign.name}" (${campaign.year})`
           : `Đã tắt chương trình "${campaign.name}"`,
       );
-      fetchCampaigns();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Thay đổi trạng thái kích hoạt thất bại');
+    } finally {
+      setTogglingId(null);
     }
+  };
+
+  const handleConfirmExtend = async (isoEnd) => {
+    if (!extendTarget?.campaign) return;
+    const { campaign, activateAfter } = extendTarget;
+    const payload = activateAfter
+      ? { endDate: isoEnd, isActive: true, status: 'active' }
+      : { endDate: isoEnd };
+    const res = await promotionsApi.update(campaign.id, payload);
+    const updated = res?.data ?? res;
+    applyCampaignUpdateInPlace(updated);
+    toast.success(
+      activateAfter
+        ? `Đã gia hạn đến ${formatDate(isoEnd)} và kích hoạt lại "${campaign.name}"!`
+        : `Đã gia hạn chương trình "${campaign.name}" đến ${formatDate(isoEnd)}!`,
+    );
   };
 
   const handleSave = async (payload) => {
     if (editingCampaign) {
-      await promotionsApi.update(editingCampaign.id, payload);
+      const res = await promotionsApi.update(editingCampaign.id, payload);
+      const updated = res?.data ?? res;
+      applyCampaignUpdateInPlace(updated);
       toast.success(`Đã cập nhật chương trình "${payload.name}"`);
-    } else {
-      await promotionsApi.create(payload);
-      toast.success(`Đã tạo chương trình khuyến mãi "${payload.name}"`);
+      setIsModalOpen(false);
+      setEditingCampaign(null);
+      return;
     }
+    await promotionsApi.create(payload);
+    toast.success(`Đã tạo chương trình khuyến mãi "${payload.name}"`);
     setIsModalOpen(false);
     setEditingCampaign(null);
     await fetchCampaigns();
@@ -276,6 +331,8 @@ export default function PromotionManagement() {
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {campaigns.map((c) => {
                 const isSelected = selectedCampaign?.id === c.id;
+                const isExpired = Boolean(c.endDate && new Date(c.endDate) <= new Date());
+                const isToggling = togglingId === c.id;
                 return (
                   <div
                     key={c.id}
@@ -295,6 +352,11 @@ export default function PromotionManagement() {
                           <span className="font-mono text-xs font-bold text-[#1A3A2C] dark:text-[#DEC47E]">
                             {c.code}
                           </span>
+                          {isExpired && (
+                            <Badge variant="error" className="text-[10px] !py-0.5 !px-1.5">
+                              Hết hạn
+                            </Badge>
+                          )}
                         </div>
                         <div className="font-semibold text-sm text-slate-800 dark:text-slate-100 mt-1 truncate">
                           {c.name}
@@ -307,16 +369,46 @@ export default function PromotionManagement() {
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
+                          disabled={isToggling}
                           onClick={(e) => handleToggleActive(c, e)}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
+                          title={
+                            !c.isActive && isExpired
+                              ? 'Chương trình đã hết hạn — bấm để gia hạn và kích hoạt lại'
+                              : c.isActive
+                                ? 'Tắt chương trình khuyến mãi'
+                                : 'Kích hoạt chương trình khuyến mãi'
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-60 ${
                             c.isActive
                               ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              : isExpired
+                                ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
-                          <Power className="w-3 h-3" />
+                          {isToggling ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Power className="w-3 h-3" />
+                          )}
                           {c.isActive ? 'ĐANG BẬT' : 'ĐANG TẮT'}
                         </button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={CalendarPlus}
+                          className={`!p-1 ${
+                            isExpired
+                              ? 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+                              : 'text-slate-500'
+                          }`}
+                          title="Gia hạn thời gian chương trình"
+                          aria-label="Gia hạn thời gian chương trình"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExtendTarget({ campaign: c, activateAfter: false });
+                          }}
+                        />
                         <Button
                           variant="ghost"
                           size="sm"
@@ -555,6 +647,30 @@ export default function PromotionManagement() {
         }}
         campaignToEdit={editingCampaign}
         onSave={handleSave}
+      />
+
+      <ExtendEndDateModal
+        isOpen={Boolean(extendTarget?.campaign)}
+        onClose={() => setExtendTarget(null)}
+        title={
+          extendTarget?.activateAfter
+            ? 'Gia hạn & Kích hoạt lại chương trình'
+            : `Gia hạn chương trình: ${extendTarget?.campaign?.code || ''}`
+        }
+        itemTitle={extendTarget?.campaign?.name}
+        itemCode={extendTarget?.campaign?.code}
+        currentEndDate={extendTarget?.campaign?.endDate}
+        description={
+          extendTarget?.activateAfter
+            ? 'Chương trình khuyến mãi này đã hết thời hạn áp dụng. Hãy thiết lập ngày kết thúc mới để mở lại.'
+            : ''
+        }
+        confirmLabel={
+          extendTarget?.activateAfter
+            ? 'Cập nhật thời hạn & Kích hoạt'
+            : 'Xác nhận gia hạn'
+        }
+        onConfirm={handleConfirmExtend}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { ChevronDown, RotateCcw } from 'lucide-react';
+import { ChevronDown, RotateCcw, Check } from 'lucide-react';
 
 const PRICE_PRESETS = [
   { label: 'Dưới 200.000đ', min: '', max: 200000 },
@@ -24,9 +24,13 @@ export default function ProductSearchFilterPanel({
   maxPrice,
   onPresetPrice,
   inStockOnly,
+  onInStockChange,
   onSaleOnly,
+  onSaleChange,
   sortBy,
-  onUpdateParams,
+  onSortByChange,
+  onApplyAdvancedFilters,
+  hasPendingAdvancedChanges,
   hasActiveFilters,
   onResetFilters,
 }) {
@@ -182,7 +186,7 @@ export default function ProductSearchFilterPanel({
 
           <button
             type="submit"
-            className="w-full py-1.5 px-3 bg-primary hover:bg-primary-dark text-white text-xs font-semibold rounded-lg transition-colors shadow-sm"
+            className="w-full py-1.5 px-3 bg-primary hover:bg-primary-dark text-white text-xs font-semibold rounded-lg transition-colors shadow-sm cursor-pointer"
           >
             Áp dụng giá
           </button>
@@ -192,13 +196,14 @@ export default function ProductSearchFilterPanel({
         <div className="mt-3 space-y-1.5">
           {PRICE_PRESETS.map((preset, idx) => {
             const isSelected =
-              String(preset.min) === String(minPrice) && String(preset.max) === String(maxPrice);
+              String(preset.min) === String(minPrice) &&
+              String(preset.max) === String(maxPrice);
             return (
               <button
                 key={idx}
                 type="button"
                 onClick={() => onPresetPrice(preset.min, preset.max)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
+                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between cursor-pointer ${
                   isSelected
                     ? 'bg-primary/10 text-primary font-semibold'
                     : 'text-light-muted dark:text-dark-muted hover:bg-light-surface dark:hover:bg-dark-surface hover:text-light-text dark:hover:text-dark-text'
@@ -224,7 +229,7 @@ export default function ProductSearchFilterPanel({
           <input
             type="checkbox"
             checked={inStockOnly}
-            onChange={(e) => onUpdateParams({ inStockOnly: e.target.checked ? 'true' : '' })}
+            onChange={(e) => onInStockChange(e.target.checked)}
             className="w-4 h-4 accent-primary"
           />
           Chỉ sản phẩm còn hàng
@@ -233,7 +238,7 @@ export default function ProductSearchFilterPanel({
           <input
             type="checkbox"
             checked={onSaleOnly}
-            onChange={(e) => onUpdateParams({ onSaleOnly: e.target.checked ? 'true' : '' })}
+            onChange={(e) => onSaleChange(e.target.checked)}
             className="w-4 h-4 accent-primary"
           />
           Đang trong đợt KM năm
@@ -241,9 +246,7 @@ export default function ProductSearchFilterPanel({
         <div>
           <select
             value={sortBy}
-            onChange={(e) =>
-              onUpdateParams({ sortBy: e.target.value === 'newest' ? '' : e.target.value })
-            }
+            onChange={(e) => onSortByChange(e.target.value)}
             className="w-full px-2.5 py-2 text-xs rounded-lg border border-light-border dark:border-dark-border bg-white dark:bg-dark-surface text-light-text dark:text-dark-text outline-none focus:border-primary"
           >
             <option value="newest">Mới nhất trước</option>
@@ -252,6 +255,20 @@ export default function ProductSearchFilterPanel({
             <option value="best_selling">Bán chạy nhất</option>
           </select>
         </div>
+
+        {/* Nút Áp dụng riêng cho mục Lọc nâng cao & Sắp xếp */}
+        <button
+          type="button"
+          onClick={onApplyAdvancedFilters}
+          className={`w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer ${
+            hasPendingAdvancedChanges
+              ? 'bg-primary hover:bg-primary-dark text-white ring-2 ring-primary/25'
+              : 'bg-[#1A3A2C] hover:bg-[#132B21] text-white'
+          }`}
+        >
+          <Check className="w-3.5 h-3.5" />
+          Áp dụng
+        </button>
       </div>
 
       {/* Reset */}
@@ -259,10 +276,11 @@ export default function ProductSearchFilterPanel({
         <>
           <div className="h-px bg-light-border dark:bg-dark-border" />
           <button
+            type="button"
             onClick={onResetFilters}
-            className="flex items-center gap-2 text-sm font-medium text-primary hover:text-primary-dark transition-colors w-full"
+            className="flex items-center justify-center gap-2 py-1 text-xs font-medium text-primary hover:text-primary-dark transition-colors w-full cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
             Xóa tất cả bộ lọc
           </button>
         </>

@@ -102,8 +102,11 @@ export default function ShipmentCard({
           <p className="font-semibold text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
             <span>{s.order?.vendor?.storeName || 'Kho Tổng Miva'}</span>
             {s.order?.vendor?.id && (
-              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FBF7EC] dark:bg-[#C9A84C]/15 text-[#8C6B1F] dark:text-[#DEC47E] border border-[#E6D39A] dark:border-[#C9A84C]/35">
-                {formatVendorCode(s.order.vendor.id)}
+              <span
+                className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FBF7EC] dark:bg-[#C9A84C]/15 text-[#8C6B1F] dark:text-[#DEC47E] border border-[#E6D39A] dark:border-[#C9A84C]/35"
+                title={s.order.vendor.email || formatVendorCode(s.order.vendor.id)}
+              >
+                {s.order.vendor.email || formatVendorCode(s.order.vendor.id)}
               </span>
             )}
           </p>
